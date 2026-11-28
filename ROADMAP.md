@@ -2187,6 +2187,13 @@ Die folgenden Punkte beschreiben ausstehende, wiederholbare Betriebs- und Freiga
   Keine Zugangsdaten oder Inhalte der verschlüsselten Einstellungen ausgegeben.
 - [x] **P1 – Berechtigung und Sitzungsentzug als wiederkehrende Freigabeprüfung ausführen**
 
+  - [x] **Schulprofil, Klassenarbeitsplanung und Eltern-Erinnerungen gegen
+    gleichzeitigen Widerruf absichern.** Die kurzen Schreibtransaktionen
+    prüfen Berechtigung nach der Kindersperre erneut und schützen Sitzung und
+    handelndes Konto bis zum Commit. Synthetische PostgreSQL-Rennen decken
+    Erstellen, Änderungen, Wiederholungen und Familienmitgliedschaftsentzug
+    ab. Die Abnahme anderer Schreibpfade bleibt gesondert erforderlich.
+
   Eltern-, Kinder- und Adminrollen auf eigene und fremde Familien, private Uploads, Noten, Export und Löschung sowie abgelaufene/widerrufene Sitzungen prüfen.
 
   **Abnahme:** die API Rechte aus der Sitzung ableitet, fremde Inhalte und Adminzugriffe auf private Inhalte abweist und Entzüge auch laufende Vorgänge vor und nach externen Aufrufen erfassen. Adminlogin behält Passwort, Rate Limits, eintägige widerrufbare Sitzung und Audit; keine öffentliche Registrierung.
