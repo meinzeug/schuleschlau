@@ -1445,6 +1445,13 @@ Bei der Bestandsaufnahme vom 31.10. waren physische Android- und aktuelle sichtb
     Entwurf bleibt bisher beim Navigieren im
     selben Konto erhalten, nicht aber nach App-Neustart oder Gerätewechsel.
 
+  - [x] **Einen Klärungsauftrag mit echtem Anbieter prüfen.** Ein einzelner
+    regulär reservierter Auftrag nutzte festes künstliches Material; die
+    gespeicherte Modellantwort enthielt eine quellgebundene Aufgabe. Die
+    vorausgehende Rückfrage war eine Testvorgabe, das Verbrauchsledger isoliert.
+    Modell, Kosten und weitere Grenzen stehen im
+    [Testbericht](docs/HOMEWORK_CLARIFY_ISOLATED_TEST.md).
+
   - [x] **Unvollständige Antwort bei der Rundenvorbereitung verständlich
     behandeln.** Fehlt die Auftragskennung, ist sie leer, hat äußere
     Leerzeichen oder ist kein Text,
