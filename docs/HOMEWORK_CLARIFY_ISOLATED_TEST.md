@@ -1,0 +1,33 @@
+# Isolierter Clarify-Test für Hausaufgaben
+
+Der standardmäßig deaktivierte Test
+`backend/tests/test_homework_clarify_real_ai_optin.py` verwendet ausschließlich
+eine fest im bestehenden künstlichen Testmaterial definierte Rechteckaufgabe.
+Eine frühere Rückfrage wird ausdrücklich als Testfixture angelegt; sie ist
+kein Beleg für eine tatsächlich erzeugte erste KI-Antwort. Ein regulärer
+`clarify`-POST erzeugt genau einen Tutorauftrag und eine Reservierung. Der
+Test führt höchstens einen Workerschritt aus, wiederholt bei Fehlern nicht und
+verwendet keinen Anbieterfallback. Er prüft die gespeicherte Rückfrage oder
+quellengebundene Übersicht sowie, dass keine Lernversuche entstehen.
+
+Für einen ausdrücklich freigegebenen echten Aufruf muss
+`SCHOOLSCHLAU_ISOLATED_CLARIFY_REAL_AI=1` gesetzt sein. Die Variablen
+`SCHOOLSCHLAU_ISOLATED_ROUTE` und `SCHOOLSCHLAU_ISOLATED_KEY` verweisen auf
+getrennte, außerhalb des Repositories liegende reguläre Dateien mit Modus
+`0600`. Die erste enthält eine ausdrücklich für den künstlichen Test geprüfte
+OpenRouter-Konfiguration ohne Schlüssel, die zweite ausschließlich den
+Zugangsschlüssel. Keine Werte in Befehle, Git oder Ausgaben schreiben. Die
+normalen Modell-, Anbieter-, Preis- und Datenschutzprüfungen bleiben aktiv.
+
+`pytest -q -s backend/tests/test_homework_clarify_real_ai_optin.py::test_fixed_clarification_with_real_provider`
+erstellt die isolierte SQLite-Testdatenbank über die bestehende Testfixture.
+Sie erhält für diesen einen Test ein Limit von einem Aufruf und höchstens zwei
+USD Gesamtreservierung. Die Ausgabe nennt Status, Modell, Kostenquelle und
+gemeldete beziehungsweise unbekannte Kosten; sie enthält keine Modelltexte.
+Nach der Prüfung sind die temporären Dateien und die Testdatenbank zu löschen.
+
+Die isolierte Testdatenbank besitzt **eigene** Verbrauchszähler. Selbst bei
+gleichen öffentlichen Routenmetadaten belegt sie weder die produktive Route
+noch die atomare Durchsetzung produktiver Limits. Die synthetischen Tests für
+Erfolg, Fehler und Testkonfiguration benutzen ausschließlich einen simulierten
+Anbieter. Ohne tatsächlichen Opt-in-Aufruf ist kein Echtanbietertest belegt.
