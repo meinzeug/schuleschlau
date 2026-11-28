@@ -1386,7 +1386,8 @@ Bei der Bestandsaufnahme vom 31.10. waren physische Android- und aktuelle sichtb
   - [x] **Leeren Prüfungsfilter im Hefter verständlich zurücksetzen.**
     Die leere Filteransicht behauptet keinen leeren Hefter; „Alle Fächer
     zeigen“ entfernt den Prüfungsfilter ebenso wie weitere Filter. Künstliche
-    Widgettests prüfen 320 und 390 Pixel, große Schrift und Kontowechsel.
+    Widgettests prüfen 320 und 390 Pixel, große Schrift und Kontowechsel,
+    zusätzlich auch im Chrome-Webrunner.
 
   - [x] **Reine Zeichnungen und unvollständige Bildseiten verständlich führen.**
     Eine gespeicherte Zeichnung ohne erkannten Text bietet keine nicht
@@ -1399,7 +1400,8 @@ Bei der Bestandsaufnahme vom 31.10. waren physische Android- und aktuelle sichtb
     filtert nur die Anzeige und sperrt keine Sprachrunde, wenn bestätigte
     Wörter verfügbar sind. Die Runde startet erst nach Bestätigung. Bei
     ausgewählter Sammlung bleibt die bestehende Prüfung erhalten. Künstliche
-    Widgetfälle prüfen kleine Ansichten, große Schrift und die Startaktion.
+    Widgetfälle prüfen kleine Ansichten, große Schrift und die Startaktion,
+    zusätzlich auch im Chrome-Webrunner.
 
   - [x] **Lernzeit auf Heute ohne Dezimalminuten anzeigen.** Liegen
     Serversekunden vor, sieht das Kind Minuten und Sekunden; bei älteren
@@ -2186,6 +2188,15 @@ Die folgenden Punkte beschreiben ausstehende, wiederholbare Betriebs- und Freiga
   decken Elternexport, fremde Familien, Adminlogin und Sperren ab. Diese
   automatisierte Freigabeprüfung ersetzt keinen unabhängigen Sicherheitstest.
 - [ ] **P1 – Datenlebenszyklus und Löschung pro Datenart prüfen**
+
+  - [x] **Kostenbelege beim Familienexport an das eigene Kind binden.**
+    Beide Exportwege prüfen die tatsächliche Kind-Familien-Zuordnung. Bei einer
+    beschädigten Belegzuordnung erhält kein fremder Haushalt den Beleg oder
+    eine fremde Kennung. Quarantänedaten werden bei Kinderlöschung und nach
+    der bestehenden Usage-Aufbewahrungsfrist entfernt. Synthetische PostgreSQL-
+    Tests decken Bildgenerierung, Bildprüfung, Export und Löschung ab. Die
+    Kostenbuchung für eine erst nach Kinderlöschung eintreffende Anbieterantwort
+    bleibt gesondert offen.
 
   - [x] **Kinderprofilentwurf an die Elternsitzung binden.** Eine neue
     Anmeldeabsicht schließt den privaten Profilentwurf und einen eventuell
