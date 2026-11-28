@@ -108,6 +108,9 @@ def select_for_topic(db, *, topic_id, subject_id, state_code, school_form_id,
               .join(MediaCurriculumLink, MediaCurriculumLink.resource_id == MediaEditorialReview.resource_id)
               .where(MediaCurriculumLink.topic_id == topic.id, MediaCurriculumLink.active.is_(True))
               .group_by(MediaEditorialReview.resource_id).subquery())
+    # Apply necessary scope checks before the scan bound so obviously stale or
+    # unsuitable rows cannot crowd out a later candidate. eligible() still
+    # performs the full fail-closed policy on every returned row.
     rows = db.execute(
         select(MediaResource, MediaCurriculumLink, MediaEditorialReview, User)
         .join(MediaCurriculumLink, MediaCurriculumLink.resource_id == MediaResource.id)
@@ -115,8 +118,15 @@ def select_for_topic(db, *, topic_id, subject_id, state_code, school_form_id,
         .join(MediaEditorialReview, (MediaEditorialReview.resource_id == latest.c.resource_id)
               & (MediaEditorialReview.review_number == latest.c.number))
         .join(User, User.id == MediaEditorialReview.reviewer_id)
-        .where(MediaCurriculumLink.topic_id == topic.id, MediaCurriculumLink.active.is_(True), MediaResource.available.is_(True),
-               MediaEditorialReview.decision == "approved", MediaEditorialReview.evidence_scope == "content")
+        .where(MediaCurriculumLink.topic_id == topic.id, MediaCurriculumLink.active.is_(True),
+               MediaCurriculumLink.topic_digest == topic.digest, MediaCurriculumLink.level_kind == level_kind,
+               MediaCurriculumLink.min_level <= level_number, MediaCurriculumLink.max_level >= level_number,
+               MediaResource.available.is_(True), MediaResource.checked_region == state_code[:2],
+               MediaResource.checked_at <= current_time, MediaResource.checked_at > current_time - METADATA_MAX_AGE,
+               MediaEditorialReview.decision == "approved", MediaEditorialReview.evidence_scope == "content",
+               MediaEditorialReview.resource_revision == MediaResource.revision,
+               MediaEditorialReview.min_age <= age, MediaEditorialReview.reviewed_at <= current_time,
+               User.role == "admin", User.verified.is_(True), User.disabled.is_(False))
         .order_by(MediaResource.id).limit(100)
     )
     result = []
