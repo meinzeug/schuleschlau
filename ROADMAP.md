@@ -2001,6 +2001,12 @@ Bei der Bestandsaufnahme vom 31.10. waren physische Android- und aktuelle sichtb
 
 - [ ] **P1 – Barrierearme mobile Führung nachweisen**
 
+  - [x] **Fotozoom und Geräteaktionen verständlich beschriften.** Die lokale
+    Fotovorschau zeigt und meldet ihren Zoomstand und deaktiviert Aktionen an
+    den Grenzen. Geräteabmeldungen sind auch bei gleichen Gerätenamen anhand
+    ihrer Position unterscheidbar. Synthetische Widgettests prüfen kleine
+    Ansichten, große Schrift und Semantik; echte Geräteabnahme bleibt offen.
+
   - [x] **Fachsuche und Rückmeldungsaktionen für Hilfstechniken benennen.**
     Das Entfernen der Fachsuche ist beschriftet und an die aktuelle Sitzung
     gebunden. Aktionen mehrerer Rückmeldungen nennen ihre Position, ohne
