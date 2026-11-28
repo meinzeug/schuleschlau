@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:schulpilot/api.dart';
 import 'package:schulpilot/learning_scene_player.dart';
+import 'package:schulpilot/learning_graphic_scope.dart';
 import 'package:schulpilot/subject_graphic.dart';
 import 'package:schulpilot/ui.dart';
 
@@ -76,6 +77,58 @@ Future<void> tapVisible(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
+  for (final (width, scale) in [
+    (320.0, 1.0),
+    (390.0, 1.0),
+    (320.0, 2.0),
+    (390.0, 2.0),
+  ]) {
+    testWidgets('Grafikreset meldet den sichtbaren Schritt bei $width/$scale', (
+      tester,
+    ) async {
+      size(tester, Size(width, 844));
+      final calls = <http.Request>[];
+      final phases = <String>[];
+      final state = actor(calls);
+      await tester.pumpWidget(
+        host(
+          LearningGraphicScope(
+            index: 0,
+            phase: 'scene-0',
+            onChanged: (_, phase) => phases.add(phase),
+            child: LearningScenePlayer(publicBlock(), state: state),
+          ),
+          size: Size(width, 844),
+          scale: scale,
+          reduced: true,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tapVisible(
+        tester,
+        find.byKey(const ValueKey('scene-direct-step-1')),
+      );
+      expect(phases.last, 'scene-1');
+      await tapVisible(tester, find.byKey(const ValueKey('scene-replay')));
+      expect(find.text('Schritt 1 von 3'), findsOneWidget);
+      expect(phases.last, 'scene-0');
+      await tapVisible(
+        tester,
+        find.byKey(const ValueKey('scene-direct-step-1')),
+      );
+      await tapVisible(tester, find.byKey(const ValueKey('scene-more')));
+      await tapVisible(tester, find.byKey(const ValueKey('scene-reset-view')));
+      expect(find.text('Schritt 1 von 3'), findsOneWidget);
+      expect(phases.last, 'scene-0');
+      await tapVisible(tester, find.byKey(const ValueKey('scene-compare')));
+      expect(find.text('Schritt 3 von 3'), findsOneWidget);
+      expect(phases.last, 'scene-2');
+      await tapVisible(tester, find.byKey(const ValueKey('scene-reset-view')));
+      expect(phases.last, 'scene-0');
+      expect(calls, isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+  }
   for (final viewport in [(320.0, 2.0), (390.0, 1.0)]) {
     testWidgets('Atlantic remains between both regions at $viewport', (
       tester,

@@ -162,7 +162,10 @@ class _LearningScenePlayerState extends State<LearningScenePlayer>
   void play({bool replay = false}) {
     if (!motion || scene!.steps.length < 2) return;
     controller.stop();
-    if (replay || controller.value >= 1) controller.value = 0;
+    if (replay || controller.value >= 1) {
+      controller.value = 0;
+      reportPhase(0);
+    }
     final duration =
         scene!.transitionMs *
         (scene!.steps.length - 1) *
@@ -175,13 +178,17 @@ class _LearningScenePlayerState extends State<LearningScenePlayer>
     setState(() {});
   }
 
+  void reportPhase(int phase) {
+    reportedPhase = phase;
+    LearningGraphicScope.report(context, 'scene-$phase');
+  }
+
   void chooseStep(int index) {
     if (!active || scene == null || scene!.steps.length < 2) return;
     controller.stop();
     final target = index.clamp(0, scene!.steps.length - 1);
     final next = target / (scene!.steps.length - 1);
-    reportedPhase = target;
-    LearningGraphicScope.report(context, 'scene-$target');
+    reportPhase(target);
     if (motion) {
       controller.animateTo(
         next,
@@ -205,6 +212,7 @@ class _LearningScenePlayerState extends State<LearningScenePlayer>
           ? 1
           : (controller.value * last).round() / last;
     });
+    reportPhase((controller.value * last).round());
   }
 
   void resetView() {
@@ -215,6 +223,7 @@ class _LearningScenePlayerState extends State<LearningScenePlayer>
       baseline = 0;
       controller.value = 0;
     });
+    reportPhase(0);
   }
 
   List<String> differences(_Scene model, int selected) {
@@ -555,8 +564,7 @@ class _LearningScenePlayerState extends State<LearningScenePlayer>
                                 if (motion) {
                                   play(replay: true);
                                 } else {
-                                  controller.stop();
-                                  controller.value = 0;
+                                  chooseStep(0);
                                 }
                               }
                             : null,
