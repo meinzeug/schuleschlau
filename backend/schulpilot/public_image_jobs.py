@@ -285,10 +285,13 @@ def process(job_id):
                 return
             db.execute(update(LearningUnit).where(LearningUnit.id == job.payload["unit_id"]).values(status=LearningUnit.status))
             db.execute(update(Child).where(Child.id == job.child_id).values(grade=Child.grade))
-            db.expire_all()
+            # The interruption reaper takes Job → Usage. Own Job before the
+            # shared build and billing rows, then recheck who won the race.
+            db.refresh(job, with_for_update=True)
             if job.status != "running":
                 remember_late_receipt(db, job, result)
                 return  # The reaper retained the unknown reservation; no result is published.
+            db.expire_all()
             _, _, (_, current_spec) = authority(db, job)
             build = db.scalar(select(PublicImageBuild).where(PublicImageBuild.lookup_key == job.payload["lookup_key"]).with_for_update())
             current = job_config(db, job, "public_image")
@@ -309,10 +312,11 @@ def process(job_id):
                 return
             db.execute(update(LearningUnit).where(LearningUnit.id == job.payload["unit_id"]).values(status=LearningUnit.status))
             db.execute(update(Child).where(Child.id == job.child_id).values(grade=Child.grade))
-            db.expire_all()
+            db.refresh(job, with_for_update=True)
             if job.status != "running":
                 remember_late_receipt(db, job, result)
                 return
+            db.expire_all()
             build = db.scalar(select(PublicImageBuild).where(PublicImageBuild.lookup_key == job.payload["lookup_key"]).with_for_update())
             if build and build.job_id == job.id and build.status == "queued":
                 build.status, build.updated = "failed", int(now())

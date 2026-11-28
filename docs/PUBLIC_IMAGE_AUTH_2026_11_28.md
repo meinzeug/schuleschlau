@@ -69,3 +69,11 @@ wiederbelebt und kein spätes Urteil veröffentlicht. Eine gültige späte
 Anbieterkennung und ein Kostenhinweis bleiben für die spätere Abrechnung
 erhalten; ohne verifizierten Preis bleibt die Reservierung bestehen. Die
 Prüfung verwendete ausschließlich künstliche Providerergebnisse.
+
+Die eigenständige Bildgenerierung zeigte denselben Reaper-Deadlock in einer
+zweiten PostgreSQL-Reproduktion. Auch dort sperren Erfolgs- und Fehlerpfad
+nach Lernrunde/Kind den Auftrag vor Build und Kostenbeleg. Vier weitere
+Parallelitätstests prüfen erfolgreichen und fehlerhaften Bildabschluss sowie
+den Vorrang des Reapers während wartender Kindersperre. In letzterem Fall
+werden weder Auftrag noch Bild wiederbelebt; die unbekannte Reservierung und
+eine gültige späte Generation-ID mit Kostenhinweis bleiben erhalten.
