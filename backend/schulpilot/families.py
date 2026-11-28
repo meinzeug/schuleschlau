@@ -750,10 +750,57 @@ def describe_missing_photos(archive, missing, missing_avatars):
         }, ensure_ascii=False, indent=2))
 
 
+def lock_export_authority(db, user_id, session_id, family_id, membership_id, permission, *, child_ids):
+    """Release a completed archive only while the original grant is still valid."""
+    from .admin_users import _target_rows
+    from .schulbuddy import lock_sender_after_child
+    from .security import Principal
+
+    # The archive was built without holding private-data locks. Before its
+    # response is authorized, fail closed rather than wait for a competing
+    # revocation while holding User/Session. A new membership does not confer
+    # authority to deliver an archive built under an older one.
+    if db.bind.dialect.name == "sqlite":
+        # SQLite has no row locks. Obtain its writer lock before revalidation,
+        # rather than allowing a revocation between the read and audit commit.
+        db.execute(update(User).where(User.id == user_id).values(display_name=User.display_name))
+    session = lock_sender_after_child(db, user_id, session_id)
+    locked = _target_rows(db, select(Membership.id).where(
+        Membership.id == membership_id, Membership.user_id == user_id,
+        Membership.family_id == family_id), nowait=True)
+    if not locked:
+        raise HTTPException(409, "Die Familienberechtigung wurde geändert. Bitte erneut beginnen.")
+    # The archive can contain multiple children. Do not deliver data for a
+    # child deleted or moved while the ZIP was built. NOWAIT avoids reversing
+    # an erasure transaction's Child -> Session lock order.
+    expected_children = set(child_ids)
+    current_children = set(_target_rows(db, select(Child.id).where(
+        Child.id.in_(expected_children), Child.family_id == family_id).order_by(Child.id), nowait=True))
+    if current_children != expected_children:
+        raise HTTPException(409, "Die Kinderkonten wurden geändert. Bitte den Export erneut beginnen.")
+    if not _target_rows(db, select(Family.id).where(Family.id == family_id), nowait=True):
+        raise HTTPException(409, "Die Familie wurde geändert. Bitte den Export erneut beginnen.")
+    db.expire_all()
+    user = db.get(User, user_id, populate_existing=True)
+    principal = Principal(user, session)
+    family, membership = family_access(db, principal, family_id)
+    # Family exports contain owner-only order data. A surviving membership
+    # with a lower role must not receive an archive built under higher rights.
+    if membership.id != membership_id or membership.permission != permission:
+        raise HTTPException(409, "Die Familienberechtigung wurde geändert. Bitte erneut beginnen.")
+    for child_id in expected_children:
+        child = child_access(db, principal, child_id)
+        if child.family_id != family.id:
+            raise HTTPException(409, "Das Kind gehört nicht mehr zu dieser Familie.")
+
+
 @router.get("/children/{child_id}/export")
 def export_one_child(child_id: str, include_photos: bool = True, p=Depends(parent), db=Depends(get_db)):
     """Explicit private child export; no other child, account, billing or receipts."""
     child = child_access(db, p, child_id)
+    family, membership = family_access(db, p, child.family_id)
+    user_id, session_id, family_id, membership_id, permission = (
+        p.user.id, p.session.id, family.id, membership.id, membership.permission)
     directory = settings.data_dir / "exports"
     directory.mkdir(exist_ok=True, mode=0o700)
     with tempfile.NamedTemporaryFile(prefix="child-", suffix=".zip", dir=directory, delete=False) as temporary:
@@ -772,7 +819,8 @@ def export_one_child(child_id: str, include_photos: bool = True, p=Depends(paren
                     missing_avatars.append({"typ": "kind", "kind_id": child.id})
                 materials = db.scalars(select(Material).where(Material.child_id == child.id, Material.path.is_not(None)))
                 describe_missing_photos(archive, add_material_photos(archive, materials), missing_avatars)
-        audit(db, p.user.id, "child.export" if include_photos else "child.export_without_photos", child.id)
+        lock_export_authority(db, user_id, session_id, family_id, membership_id, permission, child_ids=[child_id])
+        audit(db, user_id, "child.export" if include_photos else "child.export_without_photos", child_id)
         db.commit()
         return FileResponse(output, media_type="application/zip", filename="schuleschlau-kinderexport.zip",
             background=BackgroundTask(output.unlink, missing_ok=True))
@@ -793,7 +841,9 @@ def export_family(family_id: str, p=Depends(parent), db=Depends(get_db)):
     from .visual_positions import export_user as visual_position_export
 
     family, membership = family_access(db, p, family_id)
+    user_id, session_id, membership_id, permission = p.user.id, p.session.id, membership.id, membership.permission
     children = list(db.scalars(select(Child).where(Child.family_id == family.id)))
+    child_ids = [child.id for child in children]
     directory = settings.data_dir / "exports"
     directory.mkdir(exist_ok=True, mode=0o700)
     with tempfile.NamedTemporaryFile(prefix="family-", suffix=".zip", dir=directory, delete=False) as temporary:
@@ -846,7 +896,8 @@ def export_family(family_id: str, p=Depends(parent), db=Depends(get_db)):
                 materials = db.scalars(select(Material).where(Material.child_id == c.id, Material.path.is_not(None)))
                 missing_photos.extend(add_material_photos(archive, materials))
             describe_missing_photos(archive, missing_photos, missing_avatars)
-        audit(db, p.user.id, "family.export", family.id)
+        lock_export_authority(db, user_id, session_id, family_id, membership_id, permission, child_ids=child_ids)
+        audit(db, user_id, "family.export", family_id)
         db.commit()
         return FileResponse(
             output,
