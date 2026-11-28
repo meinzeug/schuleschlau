@@ -77,6 +77,13 @@ Bei einer erkannten Nenneraddition unterscheidet die Lernbegleitung nun
 gleiche und ungleiche Nenner: Bereits gleichnamige Brüche müssen nicht erst
 erweitert werden; bei ungleichen Nennern empfiehlt der Tipp das Erweitern nur
 dort, wo es nötig ist. Die Hinweise verraten das Endergebnis nicht.
+Die gezielte Nenner-Rückmeldung setzt nun eine als Ganzes erkannte einfache
+Bruchaddition voraus. Ist nur eine Teilsumme innerhalb einer zusammengesetzten
+Rechnung erkennbar, wird sie weder als gesamte Aufgabe bewertet noch ein
+passender Additionstipp behauptet; die Bewertung bleibt offen. Ein künstlicher
+API-Ablauf prüft außerdem erhaltene Hilfemarkierung und gespeicherte Antwort.
+Nicht vollständig erkannte Formulierungen können dadurch ebenfalls offen
+bleiben; ein allgemeiner Rechner für zusammengesetzte Terme ist das nicht.
 Eine vollständige fach- und geräteübergreifende Browserprüfung steht weiter aus.
 Die bei automatischen
 Etappen beobachtete Lernstandsänderung ist noch nicht atomar vollständig

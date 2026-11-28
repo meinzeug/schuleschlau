@@ -90,6 +90,50 @@ def test_unequal_denominator_hint_expands_only_where_needed():
     assert "jeden Bruch" not in hints[2]
 
 
+def test_composite_fraction_expression_is_not_evaluated_using_its_partial_sum():
+    from schulpilot.answer_evaluation import fraction_addition_hint
+
+    for prompt in ("Berechne 1/4 + 2/4 × 2.", "Berechne 2 × (1/4 + 2/4).",
+                   "Berechne 1/4 + 2/4 + 1/4.", "Berechne (1/4 + 2/4."):
+        for kind in ("short", "choice"):
+            q = {"id": "sum", "type": kind, "prompt": prompt, "answer": "3/4", "accepted": [],
+                 "options": ["3/4", "3/8"] if kind == "choice" else [], "hints": [], "explanation": ""}
+            assert fraction_addition_hint(q, "3/8") == []
+            assert evaluate(q, "3/8")["outcome"] == "uncertain"
+            assert evaluate(q, "3/4")["outcome"] == "uncertain"
+            assert "Nenner 4 bleibt" not in next_hint(q, "3/8", [])
+
+
+def test_parenthesized_simple_fraction_sum_remains_supported():
+    from schulpilot.answer_evaluation import fraction_addition_hint
+
+    q = {"id": "sum", "type": "short", "prompt": "Berechne (1/4 + 2/4).", "answer": "3/4",
+         "accepted": [], "options": [], "hints": [], "explanation": ""}
+    assert fraction_addition_hint(q, "3/8")
+    assert evaluate(q, "3/8")["outcome"] == "incorrect"
+    assert evaluate(q, "3/4")["outcome"] == "correct"
+
+
+def test_composite_fraction_question_keeps_real_interaction_uncertain(api):
+    demo, unit_id = prepared(api)
+    with DB.begin() as db:
+        unit = db.get(LearningUnit, unit_id)
+        unit.questions = [{"id": "q1", "type": "short", "prompt": "Berechne 1/4 + 2/4 × 2.",
+                           "answer": "3/4", "accepted": [], "options": [],
+                           "hints": ["Schau auf die Rechenzeichen."], "explanation": ""}]
+    with child_client(demo) as kid:
+        assert kid.post(f"/api/units/{unit_id}/start").status_code == 200
+        hint = kid.post(f"/api/units/{unit_id}/questions/q1/hint",
+                        headers={"Idempotency-Key": "synthetic-composite-hint-001"})
+        assert hint.status_code == 200, hint.text
+        assert hint.json()["hint"] == "Schau auf die Rechenzeichen."
+        answer = kid.post(f"/api/units/{unit_id}/questions/q1/answer",
+                          json={"answer": "3/8", "request_id": "synthetic-composite-sum-001"})
+        assert answer.status_code == 200, answer.text
+        assert answer.json()["outcome"] == "uncertain"
+        assert answer.json()["assisted"] is True
+
+
 def test_biology_solution_graphics_are_private_until_deliberate_help_or_feedback():
     for text, kind in (("Die Wurzel nimmt Wasser auf und gibt der Pflanze Halt.", "plant"),
         ("Bei der Bestäubung gelangt Pollen auf die Narbe. Bei der Befruchtung verschmilzt eine männliche Keimzelle mit der Eizelle.", "forms")):

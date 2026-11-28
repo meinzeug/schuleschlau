@@ -21,15 +21,33 @@ CIRCUIT_VERSION = "circuit_interruption_v1"
 HEART_DIRECTION_VERSION = "heart_pump_direction_v1"
 
 
+def isolated_fraction_calculation(prompt):
+    """Recognize the whole small two-fraction question, not a substring."""
+    if not isinstance(prompt, str):
+        return None
+    match = re.fullmatch(
+        r"\s*(?:(?:übung|aufgabe|neue aufgabe|neues übungsbeispiel|selbst erstellte übung)\s*:\s*)?"
+        r"(?:(?:berechne|rechne|addiere|subtrahiere|wie viel ist|was ist|was ergibt|ergänze die summe)\s+)?"
+        r"(?P<open>\()?\s*(?P<a>\d{1,4})\s*/\s*(?P<b>[1-9]\d{0,3})\s*(?P<op>[+−-])\s*"
+        r"(?P<c>\d{1,4})\s*/\s*(?P<d>[1-9]\d{0,3})\s*(?P<close>\))?"
+        r"(?:\s*=\s*(?:_{2,}|□|\?+))?\s*[.!?]?"
+        r"(?:\s*(?:(?:kürze(?:\s+das\s+ergebnis)?(?:\s+vollständig)?)|"
+        r"(?:gib\s+(?:den\s+vollständigen\s+bruch|das\s+ergebnis\s+als\s+bruch\s+mit\s+dem\s+nenner\s+\d+)\s+an)|"
+        r"(?:als\s+bruch\s+mit\s+dem\s+nenner\s+\d+))\s*[.!?]?)?\s*",
+        prompt, re.I,
+    )
+    return match if match and bool(match["open"]) == bool(match["close"]) else None
+
+
 def fraction_addition_hint(question, answer):
     """Recognize a denominator-sum mistake, without showing the full solution."""
     if question.get("language") or re.search(r"zähler|nenner|faktor|teiler", question["prompt"], re.I):
         return []
-    expression = re.search(r"(\d{1,3})\s*/\s*([1-9]\d{0,2})\s*\+\s*(\d{1,3})\s*/\s*([1-9]\d{0,2})", question["prompt"])
+    expression = isolated_fraction_calculation(question["prompt"])
     supplied, key = fraction_parts(answer), fraction_parts(question["answer"])
-    if not expression or not supplied or not key:
+    if not expression or expression["op"] != "+" or not supplied or not key:
         return []
-    a, b, c, d = map(int, expression.groups())
+    a, b, c, d = map(int, (expression["a"], expression["b"], expression["c"], expression["d"]))
     total = Fraction(a, b) + Fraction(c, d)
     if total != Fraction(*key) or total == Fraction(*supplied) or supplied[1] != b + d:
         return []
@@ -277,7 +295,7 @@ def lcm_short_answer(question, answer):
 
 
 def arithmetic(question, answer):
-    if question["type"] not in ("short", "gap"):
+    if question["type"] not in ("short", "gap", "choice"):
         return None
     prompt = question["prompt"]
     instruction = fraction_instruction(prompt)
@@ -293,6 +311,10 @@ def arithmetic(question, answer):
         return None
     calculation = re.search(r"berechne|rechne|ergibt|ergebnis|summe|addiere|subtrahiere|wie viel", prompt, re.I)
     equation_gap = re.search(r"=\s*(?:_{2,}|□|\?+)\s*[.!?]?\s*$", prompt)
+    if expression and (calculation or equation_gap) and not isolated_fraction_calculation(prompt):
+        return result("uncertain", "Diese Rechnung muss noch geprüft werden. Wir können das Ergebnis hier noch nicht sicher bewerten.")
+    if question["type"] == "choice":
+        return None
     if not instruction and not (expression and (calculation or equation_gap)):
         return None
     key, supplied = fraction_parts(question["answer"]), fraction_parts(answer)
