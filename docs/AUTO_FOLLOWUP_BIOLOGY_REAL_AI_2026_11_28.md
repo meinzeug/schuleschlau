@@ -29,3 +29,43 @@ Ein weiterer lokaler Schritt ergänzt `photosynthesis-facts-1`: Wenige ausdrück
 Ein weiterer eigenständiger künstlicher Echtlauf nach dem Faktenanker-Baustein bestätigte und prüfte das Foto, scheiterte aber beim Paket; eine Runde oder Folgeetappe wurde nicht gespeichert. Der Lauf stoppte ohne automatischen Retry. Die neue statische, inhaltsfreie Diagnose lautete `prepared_graphic_photosynthesis_anchor`: Der Pflanzenanker war vorhanden, das zum bestätigten Beleg gehörende Wort „Fotosynthese“ fehlte in der betreffenden Frage. Der künstliche Quelltext enthielt das Wort. Das zeigt die konkret verletzte Bedingung, erklärt aber nicht, warum das Modell den gebundenen Anker nicht einhielt.
 
 Die drei regulär verbuchten Aufträge kosteten 0,001166 USD für Luna-OCR, 0,017704 USD für Sol-Gegenprüfung und 0,027800 USD für das abgewiesene Sol-Paket, zusammen **0,046670 USD**; sämtliche Kosten waren `reported`. Mit den sechs vorangegangenen Läufen beträgt der dokumentierte Gesamtverbrauch **0,387463 USD**. Eine fachliche Abnahme neuer Aufgaben, Hinweise oder einer Folgeetappe war in diesem Lauf nicht möglich. Das aktuelle Faktenanker-Modul bleibt ohne erfolgreiche Echtabnahme des vollständigen Biologielernwegs.
+
+## Zwei isolierte Nachtests mit festem künstlichem Foto
+
+Der erste Nachtest verwendete zwei servergeplante, quellgebundene Einstiegsfragen.
+Das Einstiegspaket wurde gespeichert, die zusätzliche automatische Etappe aber
+bei der Grafikprüfung verworfen. Ihre Prozessreferenz wurde nun tatsächlich
+angeboten; der enge Binder blieb inaktiv, weil einer der vom allgemeinen
+Etappenplaner ausgewählten wörtlichen Anker einen anderen Zusammenhang
+betraf. Die konkrete beanstandete Modellausgabe wurde nicht gespeichert.
+Die vier regulär verbuchten Aufrufe kosteten 0,001205 USD, 0,019494 USD,
+0,020076 USD und 0,047632 USD, zusammen **0,088407 USD**.
+
+Nach einer gezielten lokalen Korrektur wurde ein eigenständiger neuer Lauf
+ausgeführt. Zwei Fotoerkennungen, Einstiegspaket und genau eine automatische
+Folgeetappe wurden erfolgreich gespeichert; keine Antwort wurde übermittelt.
+Die Einstiegs- und Folgefragen waren jeweils vor dem Anbieteraufruf aus einer
+einzelnen passenden Quelle vorgeplant, und die Prozessgrafik war an diese
+Quelle gebunden. Die Lösungsgrafiken wurden vor Antworten serverseitig nicht
+ausgeliefert. Die vier Kosten betrugen 0,001330 USD, 0,017594 USD,
+0,020180 USD und 0,027712 USD, zusammen **0,066816 USD**. Alle Kosten waren
+`reported`; für beide Nachtests zusammen **0,155223 USD**, für alle hier
+dokumentierten künstlichen Biologietests **0,542686 USD**.
+
+Die vier Fragen, Antworten und Hinweise wurden anhand der künstlichen Quelle
+fachlich geprüft: Die Einstiegsfragen behandeln Wasseraufnahme und
+Zuckernutzung, die beiden unterschiedlichen Auswahlfragen Lichtaufnahme und
+Wasserweg; die richtigen Auswahlpositionen unterscheiden sich. Die Grafik
+zeigt Wasser und Kohlenstoffdioxid als Ausgangsstoffe sowie Zucker und
+Sauerstoff als Produkte korrekt. **Offen bleibt**, dass diese allgemeine
+Prozessgrafik weder den Blattfarbstoff noch den Wasserweg durch den Stängel
+unmittelbar zeigt. Deshalb ist die aufgabenspezifische grafische Erklärung
+nicht vollständig abgenommen. Der erfolgreiche Lauf war ein lokaler API-/
+Worker-Test; Browser, Android und Push wurden dabei nicht getestet.
+
+Die dabei erprobten vorläufigen Planungsänderungen werden nicht als fertiger
+Fix übernommen: Die Prozessgrafik ist kein aufgabenspezifischer Nachweis für
+die Lichtaufnahme oder den Wassertransport. Dafür fehlen geprüfte, jeweils
+quellen- und aufgabengebundene Darstellungen. Der erfolgreiche Lauf belegt
+deshalb weder eine ausreichend anschauliche Erklärung noch einen Abschluss
+des offenen Roadmap-Punkts. Der Produktivstand wurde nicht verändert.
