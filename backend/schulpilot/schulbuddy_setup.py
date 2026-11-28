@@ -62,6 +62,17 @@ def probe_once():
             current = configured(db, verify_catalog=True, probe=True)
         except (HTTPException, ProviderError):
             failure = "Die Schulbuddy-Freigabe ist nach der Prüfung nicht mehr gültig. Keine Aktivierung."
+        # A successful probe updates the binding row after accounting. Lock
+        # both provider rows first, in the same order as normal Schulbuddy
+        # publication, so no Bucket → binding cycle can lose the cost receipt.
+        # The potentially external catalogue check above is already complete.
+        list(db.scalars(select(ProviderConfig.id).where(ProviderConfig.id.in_((1, 2)))
+                        .order_by(ProviderConfig.id).with_for_update()))
+        try:
+            current = configured(db, probe=True)
+        except (HTTPException, ProviderError):
+            current = None
+            failure = "Die Schulbuddy-Freigabe ist nach der Prüfung nicht mehr gültig. Keine Aktivierung."
         same = current and (binding_key(current) == binding_key(config) and db.get(ProviderConfig, 1).revision == base_revision)
         if not same:
             failure = "Modellbindung oder globale Anbieterrevision während der Prüfung geändert. Keine Aktivierung."

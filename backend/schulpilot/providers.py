@@ -1054,6 +1054,11 @@ def settle(db, usage, result=None, failed=False):
         if usage.settlement_version:
             return
         usage.settlement_version = 1
+    known = result is not None and result.cost_micros is not None
+    estimated = (result is not None and getattr(usage, "provider", None) == "openrouter"
+                 and result.cost_source not in ("reported", "generation", "cancelled"))
+    if estimated:
+        known = result.cost_micros == 0 and result.input_tokens == 0 and result.output_tokens == 0
     # Fees can exceed a reservation even if the model charge alone does not.
     # When neither overrun path exists, do not wait on an operator: a failed
     # provider lock must still be able to record an ordinary billed result.
@@ -1063,11 +1068,10 @@ def settle(db, usage, result=None, failed=False):
         from .child_cost_models import UsageCostBalance
 
         fee_quote = usage_quote(usage, balance=db.get(UsageCostBalance, usage.id))
-    candidate_cost = result.cost_micros if result is not None else getattr(usage, "cost_micros", None)
+    candidate_cost = (result.cost_micros if known else None) if result is not None else getattr(usage, "cost_micros", None)
     if (candidate_cost is not None and
             (fee_quote is not None or candidate_cost > usage.reserved_micros)):
         lock_accounting_provider(db)
-    known = result is not None and result.cost_micros is not None
     if persistent and result:
         telemetry = dict(result.telemetry or {})
         receipt = getattr(result, "request_receipt", None) or {}
@@ -1083,9 +1087,8 @@ def settle(db, usage, result=None, failed=False):
         usage.cost_source = result.cost_source
     # Token estimates are kept apart from billed amounts, including operator
     # probes which have no child Usage row.
-    if result and getattr(usage, "provider", None) == "openrouter" and result.cost_source not in ("reported", "generation", "cancelled"):
+    if estimated:
         usage.estimated_micros = result.cost_micros
-        known = result.cost_micros == 0 and result.input_tokens == 0 and result.output_tokens == 0
         if not known:
             usage.cost_source = "unknown"
     usage.status = ("failed_billed" if known else "failed_unknown") if failed else "completed"

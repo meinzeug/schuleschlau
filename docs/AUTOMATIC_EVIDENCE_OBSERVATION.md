@@ -315,3 +315,20 @@ mit zwei Kindern prüfen getrennt Modellpreis- und Gebührenüberläufe, erhalte
 Buchungen und den Notfallstopp. Ein gesperrter Anbieter kann bei einem
 tatsächlichen Überlauf den Fehlerabschluss bis zum Ende der Betreiberänderung
 verzögern. Diese Tests belegen nicht die Deadlockfreiheit aller Datenbankpfade.
+
+Positive OpenRouter-Schätzungen ohne bestätigten Kostenbeleg gelten weiterhin
+als unbekannt und lösen keine Überlaufsperre aus. Getestet sind sowohl der
+persistente Auftrag als auch die nichtpersistente Operatorabrechnung bei
+gleichzeitig gesperrter Anbieterzeile; Reservierung und unbekannter Beleg
+bleiben erhalten. Bestätigte Modell- oder Gebührenüberläufe aktivieren den
+Notfallstopp weiterhin.
+
+Ein weiterer isoliert reproduzierter Zyklus betraf eine künstliche
+Schulbuddy-Operatorprobe mit bekanntem Kostenbeleg: Deren Bucketbuchung
+erfolgte vor der späteren Änderung der Modellbindung, während eine reguläre
+Veröffentlichung die Modellbindungen vor dem Bucket sperrt. Die Probe sperrt
+nun nach dem externen Katalogtest und vor ihrer Buchung beide Bindungen in
+stabiler Reihenfolge und prüft sie erneut. Zwei PostgreSQL-Tests belegen, dass
+eine konkurrierende Änderung an Anbieterzeile 1 oder 2 den Operatorbeleg und
+einen bestehenden Notfallstopp nicht verliert. Die tatsächlichen Kosten einer
+Codex-Kontoanmeldung können weiterhin unbekannt sein.
