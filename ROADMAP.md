@@ -24,6 +24,13 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
   vorbereitung angepasst; Lernbeginn und weitere Antworten bleiben bewusst.
   [Architektur, Reihenfolge und offene Abnahme](docs/AUTO_ROUND_PLAN_2026_11_28.md).
 
+  - [x] **Nach ausdrücklichem Löschen übrige gültige Etappen fortsetzen.**
+    Ein bewusst gelöschter Block wird aus einer noch aktuellen Warteschlange
+    entfernt und nicht neu erzeugt. Geänderte Quellen, Elternplanung oder
+    widerrufene Autorisierung bleiben geschützt; laufende Aufträge sperren
+    die Löschung. Neun synthetische Fälle bestanden auf SQLite und isoliertem
+    PostgreSQL. Der fach- und geräteübergreifende Hauptpunkt bleibt offen.
+
   - [x] **Identische Tagesfotos mit unterschiedlichen Uploadschlüsseln nicht
     doppelt verarbeiten.** Exakt gleiche normalisierte Fotos desselben Kindes
     und Schultags werden bei Uploads mit Schlüssel auf eine erhaltene Seite
