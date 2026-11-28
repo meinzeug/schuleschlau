@@ -103,6 +103,20 @@ def task_briefs(items, previous_prompts, phase, count, *, contents=None):
     return result
 
 
+def day_fraction_history(db, day_id, payload, *, prompts=None):
+    """Keep source-backed exclusions local while bounding provider context."""
+    from .study_fraction_integer import source_rule, used_products
+
+    if prompts is None:
+        prompts = [q["prompt"] for unit in db.scalars(
+            select(LearningUnit).where(LearningUnit.school_day_id == day_id)) for q in unit.questions]
+    if source_rule(payload):
+        payload["_fraction_integer_history"] = [list(item) for item in sorted(
+            (n, d, k) for n, d, k in used_products(prompts)
+            if 1 <= n < d <= 10 and 3 <= d and 2 <= k <= 6)]
+    return prompts[-120:]
+
+
 def validate_fraction_comparison_application(subject, topic, phase, contents, questions):
     """Do not present component-only questions as a sourced comparison stage."""
     from fractions import Fraction
@@ -696,11 +710,12 @@ def process(job_id):
             from .commerce import usage_terms
 
             usage_terms(db, db.get(Family, child.family_id), enforce=True)
-            previous_prompts = [
+            all_previous_prompts = [
                 q["prompt"]
                 for u in db.scalars(select(LearningUnit).where(LearningUnit.school_day_id == day.id))
                 for q in u.questions
-            ][-120:]
+            ]
+            previous_prompts = all_previous_prompts[-120:]
             from .grades import subject_key
             from .learning_guidance import strategies
             from .learning_sources import project
@@ -725,6 +740,9 @@ def process(job_id):
                 },
                 "previous_prompts": previous_prompts,
             }
+            # The compact exclusions stay local and cover the complete day;
+            # normal provider prompts remain limited to the latest 120.
+            payload["previous_prompts"] = day_fraction_history(db, day.id, payload, prompts=all_previous_prompts)
             from .catalog_ai import with_catalog_context
 
             payload = with_catalog_context(db, child, payload)

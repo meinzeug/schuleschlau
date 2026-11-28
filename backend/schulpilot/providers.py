@@ -1318,6 +1318,10 @@ def request_provider(config, function, payload, image_bytes=None, *, synthetic_f
                 error.billing_result = Result({}, 0, 0, 0,
                     telemetry={"pre_dispatch": True}, cost_source="cancelled")
             raise
+        # The complete historical exclusions are internal planner input only.
+        # Do not send even the compact representation to the provider.
+        if "_fraction_integer_history" in payload:
+            payload = {key: value for key, value in payload.items() if key != "_fraction_integer_history"}
         if math_examples:
             payload = {**payload, "math_tasks": math_examples}
             if payload.get("homework_practice"):

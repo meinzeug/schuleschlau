@@ -95,3 +95,50 @@ def test_provider_schema_binds_both_new_actions_before_dispatch(arithmetic_trans
     for branch, task in zip(schema["$defs"]["Question"]["anyOf"], planned, strict=True):
         assert branch["properties"]["answer"]["enum"] == [task["answer"]]
     assert [q["answer"] for q in output.data["questions"]] == [q["answer"] for q in planned]
+
+
+@pytest.mark.parametrize("expression", [
+    r"\frac{3}{8}\cdot12", r"12\times\frac{3}{8}",
+    r"\dfrac { 3 } { 8 } \times 12", r"12 \cdot \dfrac{3}{8}",
+    r"\tfrac{3}{8} · 12", r"12 * \tfrac {3} {8}",
+    r"\(\frac{3}{8}\) \cdot 12", r"$12\times\frac{3}{8}$",
+    "3 / 8 mal 12", "12 × 3/8",
+])
+def test_product_history_reads_supported_notation_in_both_orders(expression):
+    from schulpilot.study_fraction_integer import used_products
+
+    assert used_products([expression]) == {(3, 8, 12)}
+
+
+@pytest.mark.parametrize("expression", [r"\frac{1+2}{8}\cdot 4", "3⁄8 × 4", r"4\times\frac{3}{a}", "½ × 4", "3/8 (4)"])
+def test_unreadable_product_notation_is_not_silently_skipped(expression):
+    from schulpilot.providers import ProviderError
+    from schulpilot.study_fraction_integer import used_products
+
+    with pytest.raises(ProviderError, match="nicht eindeutig"):
+        used_products([expression])
+
+
+def test_compact_history_is_excluded_before_provider_transport(arithmetic_transport):
+    from schulpilot.providers import request_provider
+    from test_math_provider import submitted_request
+
+    config, _, calls, _, _ = arithmetic_transport
+    data = payload()
+    data["study_block"]["tasks"] = []
+    data["_fraction_integer_history"] = [[n, d, k] for d in range(3, 11)
+        for n in range(1, d) for k in range(2, 7) if (n, d, k) not in {(1, 3, 2), (1, 3, 3)}]
+    result = request_provider(config, "unit", data)
+    sent, _, _ = submitted_request(config, calls[0])
+    assert "_fraction_integer_history" not in sent
+    assert {q["prompt"].split("Berechne ")[1].split(".")[0] for q in result.data["questions"]} == {"1/3 · 2", "1/3 · 3"}
+
+
+def test_exhausted_full_history_never_recycles_an_old_product():
+    from schulpilot.providers import ProviderError
+
+    data = payload()
+    data["_fraction_integer_history"] = [[n, d, k] for d in range(3, 11)
+        for n in range(1, d) for k in range(2, 7)]
+    with pytest.raises(ProviderError, match="fehlen neue"):
+        plan(data)
