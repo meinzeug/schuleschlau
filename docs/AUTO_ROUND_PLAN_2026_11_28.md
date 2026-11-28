@@ -62,6 +62,9 @@ einfache Produkte eingelesen: Für diese nicht unterstützten Schreibweisen wird
 die Planung vor dem Anbieteraufruf vorsichtig angehalten. Der Test verwendet
 synthetische Beispiele; eine allgemeine Erkennung solcher Rechnungen oder ein
 realer Vorfall ist damit nicht belegt.
+Auch Produkte mit Dezimalzahlen im Nenner, in Bruchschreibweise oder LaTeX,
+werden dabei nicht als ganzzahlige Nenner abgeschnitten oder übersehen; Punkt
+und Komma ohne anschließende Ziffer bleiben normale Satzzeichen.
 Eine vollständige fach- und geräteübergreifende Browserprüfung steht weiter aus.
 Die bei automatischen
 Etappen beobachtete Lernstandsänderung ist noch nicht atomar vollständig

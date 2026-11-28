@@ -58,11 +58,18 @@ def used_products(texts):
                           + r"|" + times + r"[^.!?]{0,80}" + maybe_fraction
                           + r"|" + maybe_fraction + r"\s*\(\s*\d"
                           + r"|\d\s*\(\s*" + maybe_fraction + r")", re.I)
+    decimal_denominator = (r"(?:\d+\s*[/⁄:]\s*\d+\s*[.,]\s*\d+"
+                           r"|\\(?:d|t)?frac\s*\{\s*\d+\s*\}\s*"
+                           r"\{\s*\d+\s*[.,]\s*\d+\s*\})")
+    decimal_product = re.compile(r"(?:" + decimal_denominator + r"\s*\)?\s*" + times
+                                 + r"|" + times + r"\s*\(?\s*" + decimal_denominator + r")", re.I)
     found = set()
     for raw in texts:
         if not isinstance(raw, str):
             continue
         text = raw.replace(r"\left", "").replace(r"\right", "").replace(r"\(", "").replace(r"\)", "").replace("$", "")
+        if decimal_product.search(text):
+            raise ProviderError("Frühere Bruchaufgaben konnten nicht eindeutig verglichen werden.")
         mask = list(text)
         for pattern in (first, second):
             for match in pattern.finditer(text):

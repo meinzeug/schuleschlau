@@ -131,13 +131,14 @@ def test_mixed_negative_or_decimal_products_are_not_misread_as_simple_products(e
         used_products([expression])
 
 
-def test_ambiguous_history_stops_before_provider_dispatch(arithmetic_transport):
+@pytest.mark.parametrize("previous", ["Berechne 1 3/8 · 2.", "Berechne 3/8.5 × 2."])
+def test_ambiguous_history_stops_before_provider_dispatch(arithmetic_transport, previous):
     from schulpilot.providers import ProviderError, request_provider
 
     config, _, calls, _, _ = arithmetic_transport
     data = payload()
     data["study_block"]["tasks"] = []
-    data["previous_prompts"] = ["Berechne 1 3/8 · 2."]
+    data["previous_prompts"] = [previous]
     with pytest.raises(ProviderError, match="nicht eindeutig"):
         request_provider(config, "unit", data)
     assert calls == []
@@ -147,6 +148,30 @@ def test_sentence_punctuation_without_following_decimal_is_supported():
     from schulpilot.study_fraction_integer import used_products
 
     assert used_products(["Berechne 3/8 · 2. Danach kürzen."]) == {(3, 8, 2)}
+
+
+@pytest.mark.parametrize("expression", [
+    "2 × 3/8,5", "2 × 3/8.5", "3/8,5 × 2", "3/8.5 × 2",
+    r"2 \times \frac{3}{8.5}", r"\frac{3}{8,5} \cdot 2",
+])
+def test_decimal_denominator_products_cannot_be_truncated_or_skipped(expression):
+    from schulpilot.providers import ProviderError
+    from schulpilot.study_fraction_integer import used_products
+
+    with pytest.raises(ProviderError, match="nicht eindeutig"):
+        used_products([expression])
+
+
+@pytest.mark.parametrize("text", [
+    "Berechne 2 × 3/8. Danach kürzen.",
+    "Berechne 2 × 3/8, danach kürzen.",
+    "Berechne 3/8 × 2. Danach kürzen.",
+    "Berechne 3/8 × 2, danach kürzen.",
+])
+def test_product_followed_by_sentence_punctuation_still_parses(text):
+    from schulpilot.study_fraction_integer import used_products
+
+    assert used_products([text]) == {(3, 8, 2)}
 
 
 def test_compact_history_is_excluded_before_provider_transport(arithmetic_transport):
