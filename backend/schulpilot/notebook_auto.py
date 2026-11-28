@@ -217,6 +217,9 @@ def validate_job_origin(db, job):
         return
     if (marked and marker["id"] != intent.id) or ((marked or legacy_auto) and intent.status != "queued"):
         raise ProviderError("Die Anmeldung für diese Runde ist nicht mehr gültig.")
+    if (marked or legacy_auto) and job.idempotency != (
+            f"{intent.user_id}:notebook-auto:{intent.material_id}:{intent.revision}"):
+        raise ProviderError("Die Vorbereitung dieser Runde ist nicht mehr gültig.")
     origin = payload.get("completion_origin")
     if (not isinstance(origin, dict) or not isinstance(origin.get("user_id"), str)
             or not isinstance(origin.get("session_id"), str)

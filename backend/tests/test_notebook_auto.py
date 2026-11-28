@@ -485,6 +485,7 @@ def test_auto_job_with_lost_intent_link_never_publishes_or_retries(notebook, mon
     assert result["cost"] == (0 if when == "before" else 200)
     notebook_auto.advance_one()
     with DB() as db:
+        assert db.get(NotebookAutoIntent, intent_id).status == "blocked"
         assert db.scalar(select(func.count()).select_from(LearningUnit)) == before_units
         assert db.scalar(select(func.count()).select_from(Attempt)) == before_attempts
         assert db.scalar(select(func.count()).select_from(Job).where(Job.child_id == notebook.child["id"])) == 1
@@ -530,3 +531,41 @@ def test_legacy_auto_with_valid_intent_still_works_without_sending_private_marke
     result, calls = notebook_tests.process(notebook, monkeypatch, job_id, 3)
     assert result["status"] == "completed" and len(calls) == 1
     assert "automatic_notebook_intent" not in calls[0]
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+@pytest.mark.parametrize("when", ["before", "during"])
+@pytest.mark.parametrize("wrong", ["user", "material", "revision"])
+def test_auto_job_with_mismatched_idempotency_source_never_publishes(notebook, monkeypatch, when, legacy, wrong):
+    intent_id, _ = prepare(notebook)
+    notebook_auto.advance_one()
+    with DB.begin() as db:
+        intent = db.get(NotebookAutoIntent, intent_id)
+        job = db.get(Job, intent.job_id)
+        job_id = job.id
+        wrong_user = ("b" if intent.user_id == "a" * 32 else "a") * 32 if wrong == "user" else intent.user_id
+        wrong_page = notebook.refs[1]["id"] if wrong == "material" else intent.material_id
+        wrong_revision = intent.revision + 1 if wrong == "revision" else intent.revision
+        wrong_key = f"{wrong_user}:notebook-auto:{wrong_page}:{wrong_revision}"
+        before_units = db.scalar(select(func.count()).select_from(LearningUnit))
+        before_attempts = db.scalar(select(func.count()).select_from(Attempt))
+        if legacy:
+            job.payload = {key: value for key, value in job.payload.items() if key != "automatic_notebook_intent"}
+        if when == "before":
+            job.idempotency = wrong_key
+
+    def alter_key():
+        if when == "during":
+            with DB.begin() as db:
+                db.get(Job, job_id).idempotency = wrong_key
+
+    result, calls = notebook_tests.process(notebook, monkeypatch, job_id, 3, callback=alter_key)
+    assert result["status"] == "failed"
+    assert len(calls) == (0 if when == "before" else 1)
+    assert result["cost"] == (0 if when == "before" else 200)
+    notebook_auto.advance_one()
+    with DB() as db:
+        assert db.get(NotebookAutoIntent, intent_id).status == "blocked"
+        assert db.scalar(select(func.count()).select_from(LearningUnit)) == before_units
+        assert db.scalar(select(func.count()).select_from(Attempt)) == before_attempts
+        assert db.scalar(select(func.count()).select_from(Job).where(Job.child_id == notebook.child["id"])) == 1

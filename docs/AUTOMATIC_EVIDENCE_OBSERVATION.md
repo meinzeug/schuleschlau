@@ -311,6 +311,19 @@ Sperrtests dort übersprungen), zehn gezielte PostgreSQL-Fälle und sieben
 vorhandene PostgreSQL-Sperr-/Widerrufstests. Dabei wurde kein echter Anbieter
 aufgerufen; die Verlustfälle verwendeten eine simulierte Kostenbuchung.
 
+Ergänzend wird bei erkannten automatischen Aufträgen auch die interne
+Idempotenzkennung vor und nach dem Anbieteraufruf mit Benutzer, Quellseite
+und Revision des gespeicherten Intents verglichen. Bei künstlich verändertem
+Schlüssel wird keine Runde veröffentlicht; bei einer Änderung während des
+simulierten Aufrufs bleibt die simulierte Kostenbuchung erhalten. Der Intent
+wird blockiert und nicht automatisch wiederholt. Intakte alte Aufträge und
+manuelle Aufträge außerhalb des internen Namensraums bleiben verwendbar.
+Dieser synthetisch reproduzierte Integritätsfall belegt keinen entsprechenden
+Vorfall im Betrieb und keine vollständige Absicherung beschädigter Daten.
+Zwölf Kombinationen aus falschem Benutzer, falscher Seite und Revision, vor
+und während des Aufrufs sowie mit neuer und historischer Kennzeichnung wurden
+mit SQLite und PostgreSQL geprüft; ein echter Anbieter wurde nicht aufgerufen.
+
 ### Automatische Folgeetappen und Abrechnung bei Preisüberschreitung
 
 Der automatische Tagesplan sperrt vor der Reservierung zusätzlich Benutzer
