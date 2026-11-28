@@ -1439,8 +1439,10 @@ Bei der Bestandsaufnahme vom 31.10. waren physische Android- und aktuelle sichtb
     künstlicher API-/Queue-Test prüft Buchung, Idempotenz und den Altclient;
     die Hausaufgabensuite besteht mit 76 PostgreSQL-Fällen. Mobile Widget- und
     Chrome-Webrunnertests prüfen Eingabe, Status, Fehler und Wiederaufnahme. Ein
-    echter freigegebener Modellaufruf und die tatsächliche Browserabnahme
-    stehen noch aus. Ein ungesendeter Entwurf bleibt bisher beim Navigieren im
+    einzelner echter Modellaufruf mit künstlichem Material und vorbesetzter
+    Rückfrage ist [dokumentiert](docs/HOMEWORK_CLARIFY_ISOLATED_TEST.md); eine
+    durchgehende tatsächliche Browserabnahme steht noch aus. Ein ungesendeter
+    Entwurf bleibt bisher beim Navigieren im
     selben Konto erhalten, nicht aber nach App-Neustart oder Gerätewechsel.
 
   - [x] **Unvollständige Antwort bei der Rundenvorbereitung verständlich
