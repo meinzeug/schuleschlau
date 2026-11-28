@@ -24,6 +24,16 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
   vorbereitung angepasst; Lernbeginn und weitere Antworten bleiben bewusst.
   [Architektur, Reihenfolge und offene Abnahme](docs/AUTO_ROUND_PLAN_2026_11_28.md).
 
+  - [x] **Eng belegten Biologie-Einstieg samt Folgeetappe prüfen.** Für vier
+    vorab festgelegte Fotosynthesefragen einer vollständig bestätigten Quelle
+    werden Fragen, zurückhaltende Tipps und je ein quellengebundenes
+    Lösungsschema geprüft. Ein isolierter Lauf mit echten KI-Aufrufen und
+    künstlichem Foto erzeugte Einstieg und eine automatische Folgeetappe;
+    Lösungen blieben vor der Antwort verborgen. Die Darstellungen sind
+    einfache Text-/Pfeilschemata. Allgemeine Themenabdeckung, hochwertige
+    Fachbilder und die vollständige Geräteabnahme bleiben offen. Kosten und
+    Grenzen stehen im [Bericht](docs/AUTO_FOLLOWUP_BIOLOGY_REAL_AI_2026_11_28.md).
+
   - [x] **Nach ausdrücklichem Löschen übrige gültige Etappen fortsetzen.**
     Ein bewusst gelöschter Block wird aus einer noch aktuellen Warteschlange
     entfernt und nicht neu erzeugt. Geänderte Quellen, Elternplanung oder
