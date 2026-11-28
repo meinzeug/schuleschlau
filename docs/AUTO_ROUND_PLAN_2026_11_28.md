@@ -51,8 +51,13 @@ verschieden sind; alle akzeptierten Schlüssel bleiben wiederholbar. Der
 Fotoverlauf benennt die bereits gespeicherte Seite. Unterschiedliche Fotos,
 andere Tage und andere Bereiche bleiben getrennt. Ältere Uploads ohne Schlüssel
 behalten ihren ausdrücklichen Duplikathinweis; eine allgemeine Erkennung nur
-ähnlicher Fotos findet nicht statt. Eine erfolgreiche echte KI-Probe für die neuen Abläufe
-und ihre vollständige Browserprüfung stehen noch aus. Die bei automatischen
+ähnlicher Fotos findet nicht statt. Ein isolierter künstlicher Mathematikfall
+erzeugte inzwischen mit echten KI-Aufrufen eine Einstiegsrunde und eine
+zusätzliche Folgeetappe; ein weiterer echter künstlicher Biologiefall scheiterte
+an der fachlichen Grafikprüfung und wird untersucht. Einzelheiten und Grenzen
+des Mathematikfalls stehen im [Testbericht](AUTO_FOLLOWUP_ISOLATED_EVIDENCE_2026_11_28.md).
+Eine vollständige fach- und geräteübergreifende Browserprüfung steht weiter aus.
+Die bei automatischen
 Etappen beobachtete Lernstandsänderung ist noch nicht atomar vollständig
 abgesichert; siehe [Evidenzbeobachtung](AUTOMATIC_EVIDENCE_OBSERVATION.md).
 Deshalb bleibt der übergeordnete Punkt offen.
