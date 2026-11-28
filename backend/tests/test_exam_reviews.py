@@ -159,6 +159,187 @@ def finish():
     return job_id
 
 
+@pytest.mark.parametrize('phase', ['reserve', 'publish'])
+@pytest.mark.parametrize('change', ['session', 'user'])
+def test_exam_review_serializes_account_change(paper, transport, monkeypatch, phase, change):
+    """Account changes cannot commit between the source check and a review write."""
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    from schulpilot.db import engine
+    from sqlalchemy import text
+    from sqlalchemy.exc import OperationalError
+
+    if engine.dialect.name != 'postgresql':
+        pytest.skip('Requires independent PostgreSQL row locks')
+    entered, release = threading.Event(), threading.Event()
+    original = exam_review.source_context
+    if phase == 'reserve':
+        body = context(paper)
+        headers = dict(paper['client'].headers)
+
+        def action():
+            with TestClient(app, headers=headers) as client:
+                return client.post(paper['path'] + '/analyze', json=body,
+                                   headers={'Idempotency-Key': 'artificial-exam-race-key'})
+    else:
+        queued = analyze(paper)
+        with DB.begin() as db:
+            job = db.get(Job, queued['id'])
+            job.status = 'running'
+            jid = job.id
+
+        def action():
+            return exam_review.process(jid)
+
+    def pause(db, exam, child, **kwargs):
+        value = original(db, exam, child, **kwargs)
+        entered.set()
+        assert release.wait(timeout=15), 'test did not release review transaction'
+        return value
+
+    monkeypatch.setattr(exam_review, 'source_context', pause)
+    if phase == 'reserve':
+        with DB() as db:
+            session_id = db.scalar(select(Session.id).where(Session.token_hash ==
+                digest(paper['client'].headers['Authorization'][7:])))
+    else:
+        with DB() as db:
+            session_id = db.get(Job, jid).payload['session_id']
+        # Pause only final publication: processing calls source_context both
+        # before and after the synthetic provider response.
+        calls = 0
+
+        def pause_final(db, exam, child, **kwargs):
+            nonlocal calls
+            calls += 1
+            if calls != 2:
+                return original(db, exam, child, **kwargs)
+            return pause(db, exam, child, **kwargs)
+
+        monkeypatch.setattr(exam_review, 'source_context', pause_final)
+    blocked = False
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(action)
+        try:
+            assert entered.wait(timeout=15), 'review did not reach its source check'
+            try:
+                with DB.begin() as revoker:
+                    revoker.execute(text("SET LOCAL lock_timeout = '500ms'"))
+                    if change == 'session':
+                        revoker.execute(update(Session).where(Session.id == session_id).values(revoked=True))
+                    else:
+                        user_id = revoker.scalar(select(Session.user_id).where(Session.id == session_id))
+                        revoker.execute(update(User).where(User.id == user_id).values(disabled=True))
+            except OperationalError as error:
+                assert getattr(error.orig, 'sqlstate', None) == '55P03'
+                blocked = True
+        finally:
+            release.set()
+        result = future.result(timeout=30)
+    assert blocked, f'{change} change committed during review {phase}'
+    if phase == 'reserve':
+        assert result.status_code == 202, result.text
+    else:
+        with DB() as db:
+            assert db.get(Job, jid).status == 'completed'
+
+
+def test_exam_review_publication_serializes_real_page_confirmation(api, paper, transport, monkeypatch):
+    """A parent correction waits for publication; old feedback becomes stale."""
+    import threading
+    from concurrent.futures import ThreadPoolExecutor, TimeoutError
+
+    from schulpilot import materials
+    from schulpilot.db import engine
+
+    if engine.dialect.name != 'postgresql':
+        pytest.skip('Requires independent PostgreSQL row locks')
+    queued = analyze(paper)
+    with DB.begin() as db:
+        job = db.get(Job, queued['id'])
+        job.status = 'running'
+        jid = job.id
+    entered, release, correction_ready = threading.Event(), threading.Event(), threading.Event()
+    source_context = exam_review.source_context
+    material_locks = materials.lock_material_units
+    calls = 0
+
+    def pause_final(db, exam, child, **kwargs):
+        nonlocal calls
+        result = source_context(db, exam, child, **kwargs)
+        calls += 1
+        if calls == 2:
+            entered.set()
+            assert release.wait(timeout=15), 'test did not release the review publisher'
+        return result
+
+    def announce_correction(*args, **kwargs):
+        result = material_locks(*args, **kwargs)
+        correction_ready.set()
+        return result
+
+    monkeypatch.setattr(exam_review, 'source_context', pause_final)
+    monkeypatch.setattr(materials, 'lock_material_units', announce_correction)
+    parent_headers = dict(api.headers)
+    body = {'revision': 1, 'subject': 'Mathematik', 'topic': 'Brüche',
+            'content': TEXT + '\nZusätzliche künstliche Notiz.', 'homework': [],
+            'uncertainties_resolved': True, 'task_decisions': []}
+
+    def correct():
+        with TestClient(app, headers=parent_headers) as client:
+            return client.put(f"/api/materials/{paper['material_id']}/confirm", json=body)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        publication = pool.submit(exam_review.process, jid)
+        try:
+            assert entered.wait(timeout=15)
+            correction = pool.submit(correct)
+            assert correction_ready.wait(timeout=15)
+            with pytest.raises(TimeoutError):
+                correction.result(timeout=0.5)
+        finally:
+            release.set()
+        publication.result(timeout=30)
+        response = correction.result(timeout=30)
+    assert response.status_code == 200, response.text
+    view = paper['client'].get(paper['path'])
+    assert view.status_code == 200
+    assert view.json()['status'] == 'stale' and view.json()['tasks'] == []
+    with DB() as db:
+        assert db.get(Material, paper['material_id']).revision == 2
+        assert db.get(Job, jid).status == 'completed'
+
+
+def test_exam_review_account_lock_conflict_never_waits(paper):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from schulpilot.db import engine
+
+    if engine.dialect.name != 'postgresql':
+        pytest.skip('Requires independent PostgreSQL row locks')
+    body = context(paper)
+    headers = dict(paper['client'].headers)
+    with DB() as db:
+        session = db.scalar(select(Session).where(Session.token_hash ==
+            digest(paper['client'].headers['Authorization'][7:])))
+        user_id = session.user_id
+
+    def request():
+        with TestClient(app, headers=headers) as client:
+            return client.post(paper['path'] + '/analyze', json=body,
+                               headers={'Idempotency-Key': 'artificial-exam-account-lock'})
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with DB.begin() as blocker:
+            blocker.execute(update(User).where(User.id == user_id).values(disabled=User.disabled))
+            response = pool.submit(request).result(timeout=15)
+            assert response.status_code == 409, response.text
+    with DB() as db:
+        assert db.scalar(select(func.count()).select_from(Job).where(Job.kind == 'exam_review')) == 0
+        assert db.scalar(select(func.count()).select_from(ExamReview)) == 0
+
+
 def ready(paper, transport):
     analyze(paper)
     finish()

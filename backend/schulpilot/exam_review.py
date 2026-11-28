@@ -63,6 +63,20 @@ def access(db, p, exam_id, *, write=False):
 
     p = fresh_actor(db, p) if write else p
     exam, child = access_exam(db, p, exam_id, write=write)
+    if write:
+        # The child lock protects sources, but a logout or account change can
+        # otherwise commit after its check and before a review/job is saved.
+        # This guard takes User SHARE NOWAIT before Session without waiting
+        # while holding Child, matching the tutor/evidence lock order.
+        from .schulbuddy import lock_sender_after_child
+
+        child_id = child.id
+        lock_sender_after_child(db, p.user.id, p.session.id)
+        db.expire_all()
+        exam = db.get(Exam, exam_id, populate_existing=True)
+        if not exam or exam.child_id != child_id:
+            raise HTTPException(404, "Klassenarbeit nicht gefunden.")
+        child = child_access(db, p, child_id, write=True)
     if write and exam.archived:
         raise HTTPException(409, "Diese Arbeit ist archiviert.")
     return exam, child
