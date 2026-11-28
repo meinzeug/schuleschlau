@@ -302,16 +302,84 @@ def get_material(db, p, material_id, write=False):
     return material, child
 
 
+def image_source_snapshot(material, child):
+    return (material.id, child.id, child.family_id, material.path, material.revision, material.image_digest)
+
+
+def check_material_image_bytes(data, snapshot):
+    digest = snapshot[-1]
+    if digest is not None and (not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest)
+                               or hashlib.sha256(data).hexdigest() != digest):
+        raise HTTPException(409, "Das Heftfoto wurde geändert. Bitte die aktuelle Seite öffnen.")
+
+
+def release_material_image(db, user_id, session_id, snapshot, *, block_index=None, region=None, block_id=None):
+    """Revalidate after image IO; serialize only the final delivery decision."""
+    from sqlalchemy.exc import OperationalError
+
+    from .db import Session, User
+    from .security import Principal
+
+    material_id, child_id, family_id, path, revision, digest = snapshot
+    db.rollback()  # Discard the authorization snapshot held during filesystem IO.
+    if db.bind.dialect.name == "sqlite":
+        db.execute(update(User).where(User.id == user_id).values(display_name=User.display_name))
+    elif db.bind.dialect.name != "postgresql":
+        raise RuntimeError("Image authorization requires PostgreSQL or SQLite")
+
+    def read_locked(statement):
+        if db.bind.dialect.name == "postgresql":
+            statement = statement.with_for_update(read=True, nowait=True)
+        try:
+            return db.scalar(statement.execution_options(populate_existing=True))
+        except OperationalError as error:
+            if getattr(error.orig, "sqlstate", None) != "55P03":
+                raise
+            db.rollback()
+            raise HTTPException(409, "Die Seite wird gerade geändert. Bitte versuche es erneut.") from None
+
+    # Shared locks prevent writes, deletion and revocation but let several
+    # notebook thumbnails from the same session load concurrently.
+    user = read_locked(select(User).where(User.id == user_id))
+    session = read_locked(select(Session).where(Session.id == session_id))
+    if (not user or user.disabled or not user.verified or not session or session.user_id != user_id
+            or session.revoked or session.expires <= now() or now() - session.seen > 7 * 86400):
+        raise HTTPException(401, "Bitte erneut anmelden.")
+    child = read_locked(select(Child).where(Child.id == child_id, Child.family_id == family_id))
+    current = read_locked(select(Material).where(Material.id == material_id, Material.child_id == child_id))
+    family = read_locked(select(Family).where(Family.id == family_id))
+    if not child or not current or not family:
+        raise HTTPException(404, "Material nicht gefunden.")
+    child_access(db, Principal(user, session), child_id)
+    if not current or (current.child_id, current.path, current.revision, current.image_digest) != (child_id, path, revision, digest):
+        raise HTTPException(409, "Die Heftseite wurde geändert. Bitte die aktuelle Seite öffnen.")
+    if block_index is not None:
+        blocks = material_data(current)["source_blocks"]
+        if not 0 <= block_index < min(len(blocks), 80) or blocks[block_index].get("image_region") != region:
+            raise HTTPException(409, "Die Abbildung wurde geändert. Bitte die aktuelle Seite öffnen.")
+    if block_id is not None:
+        from .source_lineage import block_data
+
+        if not any(item["block_id"] == block_id and item["block_index"] == block_index for item in block_data(current)):
+            raise HTTPException(409, "Der Quellenabschnitt wurde geändert. Bitte die aktuelle Seite öffnen.")
+    # Release locks before transmitting bytes to a potentially slow client.
+    db.commit()
+
+
 @router.get("/materials/{material_id}/image")
 def image(material_id: str, p=Depends(authenticated), db=Depends(get_db)):
-    material, _ = get_material(db, p, material_id)
+    user_id, session_id = p.user.id, p.session.id
+    material, child = get_material(db, p, material_id)
     if not material.path:
         raise HTTPException(404, "Dieses synthetische Beispiel hat keinen Foto-Upload.")
     from .private_images import read
 
+    snapshot = image_source_snapshot(material, child)
     data = read(material.path)
     if data is None:
         raise HTTPException(404, "Bild nicht mehr vorhanden.")
+    check_material_image_bytes(data, snapshot)
+    release_material_image(db, user_id, session_id, snapshot)
     return Response(data, media_type="image/jpeg",
         headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
 
@@ -466,7 +534,12 @@ def source_history_item(material_id: str, snapshot_id: str, p=Depends(authentica
 @router.get("/materials/{material_id}/regions/{block_index}")
 def source_figure(material_id: str, block_index: int, revision: int,
                   p=Depends(authenticated), db=Depends(get_db)):
-    material, _ = get_material(db, p, material_id)
+    return render_source_figure(material_id, block_index, revision, p, db)
+
+
+def render_source_figure(material_id, block_index, revision, p, db, *, block_id=None):
+    user_id, session_id = p.user.id, p.session.id
+    material, child = get_material(db, p, material_id)
     if material.revision != revision:
         raise HTTPException(409, "Die Heftseite wurde geändert. Bitte die aktuelle Seite öffnen.")
     blocks = material_data(material)["source_blocks"]
@@ -475,6 +548,7 @@ def source_figure(material_id: str, block_index: int, revision: int,
     region = blocks[block_index].get("image_region")
     if not region:
         raise HTTPException(404, "Diesen Abschnitt findest du im vollständigen Heftfoto.")
+    snapshot = image_source_snapshot(material, child)
     from .private_images import read
 
     # Decoding a large source region in the API can temporarily allocate far
@@ -489,6 +563,7 @@ def source_figure(material_id: str, block_index: int, revision: int,
         data = read(material.path)
         if data is None:
             raise HTTPException(404, "Das Heftfoto ist nicht mehr verfügbar.")
+        check_material_image_bytes(data, snapshot)
         try:
             with Image.open(io.BytesIO(data)) as original:
                 # Old or damaged stored sources did not necessarily pass the
@@ -508,6 +583,7 @@ def source_figure(material_id: str, block_index: int, revision: int,
             raise HTTPException(422, "Bitte die Abbildung im vollständigen Heftfoto ansehen.") from None
         # Derived on demand from authenticated original pixels; no disk copy,
         # provider call, progress write, or public image cache.
+        release_material_image(db, user_id, session_id, snapshot, block_index=block_index, region=region, block_id=block_id)
         return Response(output.getvalue(), media_type="image/jpeg",
             headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
     finally:
@@ -524,7 +600,7 @@ def source_block_image(material_id: str, block_id: str, revision: int,
     block = next((row for row in block_data(material) if row["block_id"] == block_id), None)
     if not block:
         raise HTTPException(404, "Quellenabschnitt nicht gefunden.")
-    return source_figure(material_id, block["block_index"], revision, p, db)
+    return render_source_figure(material_id, block["block_index"], revision, p, db, block_id=block_id)
 
 
 @router.post("/materials/{material_id}/task-preview")
