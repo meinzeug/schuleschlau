@@ -267,12 +267,16 @@ def lock_publication_policy(db, job, function, *, revision, model):
     db.refresh(base)
     current = job_config(db, job, function)
     usage = db.scalar(select(Usage).where(Usage.job_id == job.id))
-    if (not usage or usage.child_id != job.child_id or usage.family_id != job.payload.get("family_id")
-            or usage.function != function or usage.reserved_micros != current.reserve_micros
+    if (not usage or usage.child_id != job.child_id
+            or usage.function != function
             or usage.status != "reserved" or usage.settlement_version != 0
             or (usage.provider, usage.model, usage.config_revision) != (current.provider, current.model, current.revision)
             or (current.revision, current.model) != (revision, model)):
         raise HTTPException(409, "Die KI-Einstellung für das Bild wurde geändert.")
+    if usage.family_id != job.payload.get("family_id") or usage.reserved_micros != current.reserve_micros:
+        from .billing_integrity import BillingBindingMismatch
+
+        raise BillingBindingMismatch("family" if usage.family_id != job.payload.get("family_id") else "reservation")
     external_allowed(current, image=function == "public_image_review", image_output=function == "public_image", db=db)
     return current
 
@@ -353,7 +357,12 @@ def process(job_id):
                 build.status, build.updated = "failed", int(now())
             if result is None and not sent:
                 result = Result({}, 0, 0, 0, cost_source="cancelled")
-            settle(db, db.scalar(select(Usage).where(Usage.job_id == job.id)), result, failed=True)
+            from .billing_integrity import BillingBindingMismatch, quarantine
+
+            if isinstance(error, BillingBindingMismatch):
+                quarantine(db, job, result, error.reason)
+            else:
+                settle(db, db.scalar(select(Usage).where(Usage.job_id == job.id)), result, failed=True)
             from .job_failures import failure_code
 
             category = getattr(error, "category", "")

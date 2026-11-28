@@ -58,6 +58,19 @@ Json policy(int revision) => {
 };
 
 void main() {
+  testWidgets('quarantined billing receipts remain visible without a model in the period', (t) async {
+    final calls = <http.Request>[];
+    final s = ops.admin((r) async {
+      calls.add(r);
+      return ops.reply({'models': <String, dynamic>{}, 'billing_integrity': {'quarantined_calls': 1}});
+    });
+    await ops.mount(t, AiCostPanel(s));
+    expect(find.textContaining('1 Kostenbelege brauchen Klärung.'), findsOneWidget);
+    expect(find.textContaining('nicht in den gebuchten Summen enthalten'), findsOneWidget);
+    expect(calls.every((r) => r.method == 'GET'), isTrue);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets(
     'AA012 the whole KI overview card opens saved configuration with GET only',
     (t) async {

@@ -345,7 +345,12 @@ def process(job_id):
                 row.status, row.updated = 'unavailable', int(now())
             if result is None and not sent:
                 result = Result({}, 0, 0, 0, cost_source='cancelled')
-            settle(db, db.scalar(select(Usage).where(Usage.job_id == job.id)), result, failed=True)
+            from .billing_integrity import BillingBindingMismatch, quarantine
+
+            if isinstance(error, BillingBindingMismatch):
+                quarantine(db, job, result, error.reason)
+            else:
+                settle(db, db.scalar(select(Usage).where(Usage.job_id == job.id)), result, failed=True)
             from .job_failures import failure_code
 
             job.error_code = failure_code(error)

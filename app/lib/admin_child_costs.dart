@@ -803,13 +803,21 @@ class _AdminCostCallsState extends State<AdminCostCalls>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  row['receipt_state'] == 'verified_generation'
+                  row['receipt_state'] == 'billing_review'
+                      ? 'Reservierung muss manuell geprüft werden'
+                      : row['receipt_state'] == 'verified_generation'
                       ? 'Mit OpenRouter-Generierungsbeleg abgeglichen'
                       : row['receipt_state'] == 'reported'
                       ? 'Anbieterpreis gemeldet · Belegabgleich offen'
                       : 'Tatsächlicher Preis unbekannt',
                 ),
                 Text('Anbieter: ${amount(row['provider_usd_micros'], 'USD')}'),
+                if (row['receipt_state'] == 'billing_review' &&
+                    row['billing_integrity'] is Map &&
+                    row['billing_integrity']['reported_cost_micros'] is num)
+                  Text(
+                    'Gemeldeter Preis, noch nicht verbucht: ${amount(row['billing_integrity']['reported_cost_micros'], 'USD')}',
+                  ),
                 if (row['created'] is int)
                   Text(
                     DateTime.fromMillisecondsSinceEpoch(row['created'] * 1000)
@@ -832,6 +840,7 @@ class _AdminCostCallsState extends State<AdminCostCalls>
                   ),
                 if (row['provider'] == 'openrouter' &&
                     row['receipt_state'] != 'verified_generation' &&
+                    row['receipt_state'] != 'billing_review' &&
                     row['status'] != 'reserved')
                   TextButton(
                     onPressed: loading

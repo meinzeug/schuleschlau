@@ -80,3 +80,43 @@ def test_malformed_historical_generation_keeps_hold_and_does_not_block_next_tick
         assert result.cost_micros is None and result.reserved_micros == 10000
         assert result.telemetry["reconcile_attempts"] == 3
         assert result.telemetry["reconcile_error"] == "invalid_generation_id"
+
+
+def test_quarantine_during_metadata_request_preserves_receipt(api, household, monkeypatch):
+    """A metadata response cannot overwrite a concurrently quarantined receipt."""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    parent, child = household
+    family_id = parent["families"][0]["id"]
+    setup_policy(family_id)
+    with DB.begin() as db:
+        item = pending(family_id, child["id"], {"generation_id": "gen-race-test"}, created=int(now()))
+        db.add(item)
+        db.flush()
+        usage_id = item.id
+    requested, release = Event(), Event()
+
+    def metadata(*args, **kwargs):
+        requested.set()
+        assert release.wait(10)
+        return httpx.Response(200, json={"data": {"id": "gen-race-test", "total_cost": "0.0004"}})
+
+    monkeypatch.setattr(httpx, "get", metadata)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(reconcile_one)
+        try:
+            assert requested.wait(10)
+            with DB.begin() as db:
+                item = db.get(Usage, usage_id)
+                item.telemetry = {**item.telemetry, "billing_integrity": {"state": "quarantined",
+                    "reason": "reservation", "reported_cost_micros": 3000, "reported_cost_source": "reported"}}
+                item.settlement_version = 1
+        finally:
+            release.set()
+        assert future.result(timeout=10) is True
+    with DB() as db:
+        item = db.get(Usage, usage_id)
+        assert item.cost_micros is None and item.reserved_micros == 10000
+        assert item.telemetry["billing_integrity"]["reported_cost_micros"] == 3000
+        assert not db.get(ProviderConfig, 1).emergency_stop

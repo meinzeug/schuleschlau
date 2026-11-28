@@ -104,6 +104,10 @@ def usage_quote(usage, fallback=None, balance=None):
 
 def sync_balance(db, usage, fallback=None):
     """One balance per original Usage; recomputation cannot double-book money."""
+    from .billing_integrity import integrity
+
+    if integrity(usage):
+        return db.get(UsageCostBalance, usage.id)
     # With autoflush intentionally disabled, a balance created earlier in the
     # same settlement is not yet in the database or the identity map. Reuse it
     # instead of enqueueing a second INSERT with the same primary key.
@@ -155,6 +159,8 @@ def windows(zone, current):
 
 
 def rollups(db, child_id, policy, *, current=None, fallback=None):
+    from .billing_integrity import integrity
+
     current = now() if current is None else current
     ranges = windows(policy["timezone"], current)
     start = min(value[1] for value in ranges.values())
@@ -170,13 +176,17 @@ def rollups(db, child_id, policy, *, current=None, fallback=None):
             "fee_known_eur_micros": 0, "fee_reserved_eur_micros": 0, "held_eur_micros": 0,
             "accounted_eur_micros": 0, "cost_basis": BASIS, "unconverted_calls": 0,
             "fee_unsettled_calls": 0, "fee_adjustment_calls": 0, "receipt_pending_calls": 0,
-            "receipt_unavailable_calls": 0}
+            "receipt_unavailable_calls": 0, "integrity_pending_calls": 0}
         for usage in usages:
             if not begin <= usage.created < finish:
                 continue
             value["calls"] += 1
             value["unknown_calls"] += usage.cost_micros is None
             value["provider_usd_micros"] += usage.cost_micros or 0
+            if integrity(usage):
+                value["integrity_pending_calls"] += 1
+                value["unconverted_calls"] += 1
+                continue
             if usage.provider == "openrouter" and usage.cost_source not in ("generation", "cancelled"):
                 value["receipt_pending_calls"] += 1
                 value["receipt_unavailable_calls"] += bool(not (usage.telemetry or {}).get("generation_id")
@@ -191,7 +201,7 @@ def rollups(db, child_id, policy, *, current=None, fallback=None):
             value["known_provider_eur_micros"] += amounts["provider_eur_micros"] or 0
             for field in ("fee_known_eur_micros", "fee_reserved_eur_micros", "held_eur_micros", "accounted_eur_micros"):
                 value[field] += amounts[field] or 0
-        value["remaining_eur_micros"] = None if limit is None else max(0, limit - value["accounted_eur_micros"])
+        value["remaining_eur_micros"] = None if limit is None or value["integrity_pending_calls"] else max(0, limit - value["accounted_eur_micros"])
         value["state"] = "unavailable" if value["unconverted_calls"] else "unlimited" if limit is None else "limit_reached" if not value["remaining_eur_micros"] else "available"
         result[kind] = value
     return result
@@ -381,6 +391,8 @@ def save_control(child_id: str, data: PolicyUpdate, idempotency_key: str = Heade
 @router.get("/admin/children/{child_id}/cost-calls")
 def cost_calls(child_id: str, limit: int = Query(30, ge=1, le=50), cursor: str | None = Query(None, max_length=32),
                p=Depends(admin), db=Depends(get_db)):
+    from .billing_integrity import integrity
+
     if not db.get(Child, child_id):
         raise HTTPException(404, "Kinderzugang nicht gefunden.")
     statement = select(Usage).where(Usage.child_id == child_id)
@@ -389,15 +401,18 @@ def cost_calls(child_id: str, limit: int = Query(30, ge=1, le=50), cursor: str |
     rows = list(db.scalars(statement.order_by(Usage.id).limit(limit + 1)))
     values = []
     for usage in rows[:limit]:
+        quarantine = integrity(usage)
         balance = db.get(UsageCostBalance, usage.id)
         quote = usage_quote(usage, balance=balance)
         values.append({"id": usage.id, "created": usage.created, "provider": usage.provider, "model": usage.model,
-            "status": usage.status, "provider_usd_micros": usage.cost_micros, "reserved_usd_micros": usage.reserved_micros,
+            "status": usage.status, "provider_usd_micros": usage.cost_micros,
+            "reserved_usd_micros": None if quarantine else usage.reserved_micros,
             "cost_source": usage.cost_source, "conversion": quote,
-            "receipt_state": "verified_generation" if usage.cost_source == "generation" else
+            "receipt_state": "billing_review" if quarantine else "verified_generation" if usage.cost_source == "generation" else
                 "reported" if usage.cost_micros is not None else "unknown",
+            "billing_integrity": quarantine,
             "metadata_attempts": (usage.telemetry or {}).get("reconcile_attempts", 0),
-            **(balance_value(usage, quote, balance) if quote else {"accounted_eur_micros": None})})
+            **(balance_value(usage, quote, balance) if quote and not quarantine else {"accounted_eur_micros": None})})
     return {"items": values, "next_cursor": rows[limit - 1].id if len(rows) > limit else None}
 
 
@@ -405,6 +420,7 @@ def cost_calls(child_id: str, limit: int = Query(30, ge=1, le=50), cursor: str |
 def refresh_cost(usage_id: str, idempotency_key: str = Header("", alias="Idempotency-Key"),
                  p=Depends(admin), db=Depends(get_db)):
     from .ai_accounting import identifier
+    from .billing_integrity import integrity
 
     if not re.fullmatch(r"[A-Za-z0-9_-]{16,80}", idempotency_key, re.ASCII):
         raise HTTPException(422, "Bitte einen eindeutigen Speicherschlüssel verwenden.")
@@ -414,6 +430,8 @@ def refresh_cost(usage_id: str, idempotency_key: str = Header("", alias="Idempot
     fresh_admin(db, p)
     if not usage:
         raise HTTPException(404, "Kostenbeleg nicht gefunden.")
+    if integrity(usage):
+        raise HTTPException(409, "Reservierung und Kostenstelle müssen vor dem Belegabgleich untersucht werden.")
     if usage.cost_source == "generation":
         return {"status": "verified", "usage_id": usage.id}
     if usage.provider != "openrouter" or usage.status == "reserved" or not identifier((usage.telemetry or {}).get("generation_id")):

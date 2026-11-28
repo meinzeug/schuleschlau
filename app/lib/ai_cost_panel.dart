@@ -85,6 +85,17 @@ class _AiCostPanelState extends State<AiCostPanel> {
           Text(
             '${number(data['peak_calls_per_minute'])} Aufrufe / Minute in der Spitze · ${number(data['escalations'])} schwierige Fälle',
           ),
+          if ((Json.from(data['billing_integrity'] ?? {})['quarantined_calls'] as num? ?? 0) > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: SurfaceInset(
+                child: Text(
+                  '${number(Json.from(data['billing_integrity'])['quarantined_calls'])} Kostenbelege brauchen Klärung. '
+                  'Reservierung und Salden sind ungeprüft; gemeldete Preise sind nicht in den gebuchten Summen enthalten.',
+                  style: TextStyle(color: context.palette.warningInk),
+                ),
+              ),
+            ),
           const SizedBox(height: 10),
           if ((data['models'] as Map? ?? {}).isEmpty)
             const Padding(

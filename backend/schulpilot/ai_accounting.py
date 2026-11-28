@@ -115,8 +115,12 @@ def allocate_fee(db, amount):
 
 
 def settle_child(db, usage):
+    from .billing_integrity import integrity
     from .child_cost_controls import balance_value, sync_balance, usage_quote
     from .child_cost_models import UsageCostBalance
+
+    if integrity(usage):
+        return
     previous = db.get(UsageCostBalance, usage.id)
     quote = usage_quote(usage, balance=previous)
     if not quote:
@@ -194,6 +198,7 @@ def reconcile_one():
         # with exhausted attempts must never starve newer billable requests.
         row = db.scalar(select(Usage).where(
             Usage.provider == "openrouter", Usage.cost_source.not_in(("generation", "cancelled")), Usage.status != "reserved",
+            func.coalesce(Usage.telemetry["billing_integrity"]["state"].as_string(), "") != "quarantined",
             generation.is_not(None), func.length(generation).between(1, 180),
             func.coalesce(Usage.telemetry["reconcile_attempts"].as_integer(), 0) < 3,
             func.coalesce(Usage.telemetry["reconcile_after"].as_float(), 0) <= now(),
@@ -225,6 +230,10 @@ def reconcile_one():
         with DB.begin() as db:
             row = db.scalar(select(Usage).where(Usage.id == usage_id).with_for_update())
             if not row or row.cost_source == "generation" or row.status == "reserved":
+                return True
+            from .billing_integrity import integrity
+
+            if integrity(row):
                 return True
             from .providers import lock_accounting_provider
 
@@ -268,6 +277,8 @@ def percentile(values, fraction):
 
 
 def report(db, since):
+    from .billing_integrity import integrity
+
     rows = list(db.scalars(select(Usage).where(Usage.created >= since)))
     grouped, children, minutes = {}, {}, {}
     for row in rows:
@@ -286,9 +297,13 @@ def report(db, since):
         import hashlib
 
         child = hashlib.sha256(("ai-cost:" + row.child_id).encode()).hexdigest()[:16]
-        cost = children.setdefault(child, {"calls": 0, "held_micros_usd": 0, "billed_micros_usd": 0})
+        cost = children.setdefault(child, {"calls": 0, "held_micros_usd": 0, "billed_micros_usd": 0,
+                                           "held_unknown_calls": 0})
         cost["calls"] += 1
-        cost["held_micros_usd"] += row.cost_micros if row.cost_micros is not None else row.reserved_micros
+        if integrity(row):
+            cost["held_unknown_calls"] += 1
+        else:
+            cost["held_micros_usd"] += row.cost_micros if row.cost_micros is not None else row.reserved_micros
         cost["billed_micros_usd"] += row.cost_micros or 0
         minute = row.created // 60
         minutes[minute] = minutes.get(minute, 0) + 1
@@ -297,11 +312,11 @@ def report(db, since):
         item.update(p50_ms=percentile(values, .5), p95_ms=percentile(values, .95))
     policy = None
     from .db import Attempt, Job, LearningUnit, OperatorJob, ProviderConfig
-    from .model_routing import enabled
+    from .model_routing import BudgetPolicy, enabled
 
     config = db.get(ProviderConfig, 1)
     if enabled(config):
-        policy = config.routing_policy["budget"]
+        policy = BudgetPolicy.model_validate(config.routing_policy["budget"]).model_dump()
     budgets = []
     if policy:
         for bucket in db.scalars(select(ChildCostBucket).where(ChildCostBucket.period == datetime.fromtimestamp(now(), timezone.utc).strftime("%Y-%m"))):
@@ -333,7 +348,16 @@ def report(db, since):
     goal_units = {unit_id for unit_id, _ in practiced_goals}
     goal_cost = sum(r.cost_micros for unit_id in goal_units for r in attributed[unit_id])
     probes = [item for job in db.scalars(select(OperatorJob).where(OperatorJob.created >= since)) for item in job.report]
+    # Unresolved integrity incidents remain actionable beyond the report window.
+    quarantine = [value for row in db.scalars(select(Usage).where(
+        Usage.telemetry["billing_integrity"]["state"].as_string() == "quarantined"))
+        if (value := integrity(row))]
+    reported = [value["reported_cost_micros"] for value in quarantine
+                if type(value.get("reported_cost_micros")) is int and value["reported_cost_micros"] >= 0]
     return {"models": grouped, "cost_centres": sorted(children.items(), key=lambda r: -r[1]["held_micros_usd"])[:20],
+        "billing_integrity": {"quarantined_calls": len(quarantine),
+            "reported_cost_hint_micros_usd": sum(reported), "reported_cost_hint_calls": len(reported),
+            "notice": "Reservierung und Salden ungeklärt; gemeldete Preise sind nicht in den gebuchten Summen enthalten."},
         "operator_probes": {"calls": len(probes), "billed_micros_usd": sum(item.get("cost_micros_usd") or 0 for item in probes),
             "unknown_calls": sum(item.get("cost_micros_usd") is None for item in probes)},
         "child_budgets": budgets, "budget_policy": policy,

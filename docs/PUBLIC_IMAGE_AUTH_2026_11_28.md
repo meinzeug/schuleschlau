@@ -103,10 +103,15 @@ Sperren werden nicht während der Netzwerkanfrage gehalten; ein Entzug kann
 einen bereits ausgelösten Aufruf nicht rückwirkend verhindern.
 
 Die Abschlussprüfung bindet den Kostenbeleg auch an die Auftragsfamilie und
-die reservierte Routenobergrenze. Vier künstlich manipulierte Usage-Fälle
-(fremde Familie oder veränderte Reservierung, jeweils Bild/Prüfung) speichern
-kein Ergebnis und erhalten den gemeldeten Preis als fehlgeschlagenen Beleg.
-Sie beweisen keine Wiederherstellung korrekter Bucket-Salden nach Beschädigung
-der gespeicherten Reservierung: Die bestehende Abrechnung verwendet diese
-gespeicherte Zahl für die Buchungsdifferenz. Eine solche Datenkorruption muss
-gesondert untersucht und bilanziell repariert werden.
+die zur gleichen Providerrevision gehörende Reservierung. Wird dort eine
+Abweichung erkannt, werden weder Bild noch Urteil veröffentlicht. Der Beleg
+wird zur administrativen Klärung isoliert; ein gemeldeter Anbieterpreis bleibt
+als unverbuchter Hinweis erhalten. USD- und EUR-Buckets bleiben unverändert,
+ein automatischer oder manueller Preisabgleich darf die Isolation nicht umgehen.
+Die Betreiberansicht zeigt ungeklärte Fälle auch außerhalb des Berichtszeitraums.
+
+Der ursprüngliche Haltebetrag ist nicht sicher rekonstruierbar: Routenobergrenze
+und tatsächliche Reservierung können voneinander abweichen; ein unveränderlicher
+Einzelbeleg für den ursprünglichen Betrag fehlt. Die Isolation korrigiert weder
+frühere Schäden noch solche, die außerhalb dieser Abschlussprüfung auftreten.
+Für eine bilanzielle Korrektur müssen unabhängige Belege herangezogen werden.

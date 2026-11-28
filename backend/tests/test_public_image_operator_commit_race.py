@@ -7,13 +7,16 @@ import pytest
 from conftest import HEADERS, register
 from fastapi.testclient import TestClient
 from schulpilot import providers, public_image_jobs, public_image_review, worker
-from schulpilot.db import DB, Installation, Job, ProviderConfig, Usage, engine
+from schulpilot.db import DB, Audit, Installation, Job, ProviderConfig, Usage, UsageBucket, engine
+from schulpilot.child_cost_models import UsageCostBalance
 from schulpilot.main import app
 from schulpilot.providers import Result
 from schulpilot.public_image_models import PublicImage, PublicImageReview
+from schulpilot.public_image_contract import ImageReceipt
 from schulpilot.security import encrypt
 from sqlalchemy import event, select, update
 from test_public_image_jobs import start
+from test_material_auto_review import operator as operator
 from test_public_image_review import case as case
 from test_public_image_review import generated
 from test_public_image_review import image_case as image_case
@@ -188,7 +191,7 @@ def test_busy_operator_fails_closed_and_preserves_billed_receipt(api, image_case
 
 @pytest.mark.parametrize("kind", ["image", "review"])
 @pytest.mark.parametrize("corruption", ["family", "reservation"])
-def test_corrupt_usage_binding_does_not_publish_or_lose_price(api, image_case, mailbox, monkeypatch, kind, corruption):
+def test_corrupt_usage_binding_does_not_publish_or_lose_price(api, image_case, mailbox, monkeypatch, operator, kind, corruption):
     foreign_family = None
     if corruption == "family":
         with TestClient(app, headers=HEADERS) as other:
@@ -198,11 +201,27 @@ def test_corrupt_usage_binding_does_not_publish_or_lose_price(api, image_case, m
     module = public_image_jobs if kind == "image" else public_image_review
     name = "request_resolved_image" if kind == "image" else "request_review"
     original = getattr(module, name)
+    bucket_before = []
+    balance_before = []
 
     def corrupt_after_response(*args, **kwargs):
         result = original(*args, **kwargs)
+        if kind == "image":
+            result = ImageReceipt(result.png, result.width, result.height,
+                                  {**result.billing, "telemetry": {"generation_id": "gen-quarantine-test"}})
+        else:
+            result.telemetry = {"generation_id": "gen-quarantine-test"}
         with DB.begin() as db:
             usage = db.scalar(select(Usage).where(Usage.job_id == job_id))
+            balance = db.get(UsageCostBalance, usage.id)
+            if balance is None:
+                balance = UsageCostBalance(usage_id=usage.id, child_id=usage.child_id, created=usage.created,
+                    fee_reserved_eur_micros=55, held_eur_micros=2000, accounted_eur_micros=2055,
+                    fee_state="estimated", fx_snapshot={"source": "synthetic"})
+                db.add(balance)
+            balance_before.append((balance.held_eur_micros, balance.accounted_eur_micros, balance.fee_state, balance.fx_snapshot))
+            bucket_before.extend((row.id, row.encumbered_micros, row.known_cost_micros, row.unknown_calls)
+                for row in db.scalars(select(UsageBucket).where(UsageBucket.id.in_(usage.bucket_ids)).order_by(UsageBucket.id)))
             if corruption == "family":
                 usage.family_id = foreign_family
             else:
@@ -214,9 +233,44 @@ def test_corrupt_usage_binding_does_not_publish_or_lose_price(api, image_case, m
     with DB() as db:
         assert db.get(Job, job_id).status == "failed"
         usage = db.scalar(select(Usage).where(Usage.job_id == job_id))
-        assert usage.status == "failed_billed" and usage.cost_micros == (3000 if kind == "image" else 1000)
+        assert usage.status == "failed_unknown" and usage.cost_micros is None and usage.settlement_version == 1
+        detail = usage.telemetry["billing_integrity"]
+        assert detail == {"state": "quarantined", "reason": corruption,
+            "reported_cost_micros": 3000 if kind == "image" else 1000, "reported_cost_source": "reported"}
+        assert [(row.id, row.encumbered_micros, row.known_cost_micros, row.unknown_calls)
+                for row in db.scalars(select(UsageBucket).where(UsageBucket.id.in_(usage.bucket_ids)).order_by(UsageBucket.id))] == bucket_before
+        balance = db.get(UsageCostBalance, usage.id)
+        assert (balance.held_eur_micros, balance.accounted_eur_micros, balance.fee_state, balance.fx_snapshot) == balance_before[0]
+        assert db.scalar(select(Audit.id).where(Audit.action == "billing.reservation_quarantined", Audit.target == usage.id))
+        from schulpilot.ai_accounting import report
+        from schulpilot.child_cost_controls import cost_calls
+
+        summary = report(db, 0)["billing_integrity"]
+        assert summary["quarantined_calls"] == 1
+        assert summary["reported_cost_hint_micros_usd"] == detail["reported_cost_micros"]
+        assert report(db, usage.created + 1)["billing_integrity"]["quarantined_calls"] == 1
+        entry = next(item for item in cost_calls(usage.child_id, limit=50, cursor=None, p=None, db=db)["items"]
+                     if item["id"] == usage.id)
+        assert entry["receipt_state"] == "billing_review" and entry["reserved_usd_micros"] is None
+        assert entry["accounted_eur_micros"] is None and entry["billing_integrity"] == detail
+        usage_id = usage.id
         if kind == "image":
             assert db.scalar(select(PublicImage.cache_key)) is None
         else:
             review = db.scalar(select(PublicImageReview))
             assert review.status == "unavailable" and review.assessment is None
+    cost_view = operator.get("/api/admin/ai-costs")
+    assert cost_view.status_code == 200
+    assert cost_view.json()["billing_integrity"]["quarantined_calls"] == 1
+    refresh = operator.post(f"/api/admin/usage/{usage_id}/refresh-cost",
+                            headers={"Idempotency-Key": "quarantine-manual-refresh"})
+    assert refresh.status_code == 409
+    import httpx
+    from schulpilot.ai_accounting import reconcile_one
+
+    monkeypatch.setattr(httpx, "get", lambda *a, **kw: pytest.fail("Quarantined receipt must not be refreshed"))
+    reconcile_one()
+    with DB() as db:
+        usage = db.get(Usage, usage_id)
+        assert usage.telemetry["generation_id"] == "gen-quarantine-test"
+        assert usage.telemetry["billing_integrity"]["state"] == "quarantined" and usage.cost_micros is None
