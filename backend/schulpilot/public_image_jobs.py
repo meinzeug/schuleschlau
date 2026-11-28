@@ -267,7 +267,8 @@ def lock_publication_policy(db, job, function, *, revision, model):
     db.refresh(base)
     current = job_config(db, job, function)
     usage = db.scalar(select(Usage).where(Usage.job_id == job.id))
-    if (not usage or usage.child_id != job.child_id or usage.function != function
+    if (not usage or usage.child_id != job.child_id or usage.family_id != job.payload.get("family_id")
+            or usage.function != function or usage.reserved_micros != current.reserve_micros
             or usage.status != "reserved" or usage.settlement_version != 0
             or (usage.provider, usage.model, usage.config_revision) != (current.provider, current.model, current.revision)
             or (current.revision, current.model) != (revision, model)):
