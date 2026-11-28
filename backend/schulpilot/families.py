@@ -381,13 +381,37 @@ def invitations(family_id: str, p=Depends(parent), db=Depends(get_db)):
 
 @router.delete("/families/{family_id}/invitations/{invitation_id}")
 def revoke_invite(family_id: str, invitation_id: str, p=Depends(parent), db=Depends(get_db)):
-    family_access(db, p, family_id, owner=True)
+    from .admin_users import _target_rows
+    from .schulbuddy import lock_sender_after_child
+
+    user_id, session_id = p.user.id, p.session.id
+    _, initial_membership = family_access(db, p, family_id, owner=True)
+    membership_id = initial_membership.id
+    if db.bind.dialect.name == 'sqlite':
+        # Obtain the SQLite writer lock before the final authorization read.
+        db.execute(update(Family).where(Family.id == family_id).values(name=Family.name))
+    elif db.bind.dialect.name != 'postgresql':
+        raise RuntimeError('Invitation changes require PostgreSQL or SQLite')
+    # Invitation acceptance and account deletion lock Token before Family.
+    # Do not wait while holding one row for another account operation.
+    _target_rows(db, select(Token.id).where(Token.id == invitation_id, Token.family_id == family_id,
+                 Token.purpose == 'invite'), nowait=True)
+    if not _target_rows(db, select(Family.id).where(Family.id == family_id), nowait=True):
+        raise HTTPException(404, 'Familie nicht gefunden.')
+    lock_sender_after_child(db, user_id, session_id)
+    if not _target_rows(db, select(Membership.id).where(Membership.id == membership_id,
+                        Membership.family_id == family_id, Membership.user_id == user_id), nowait=True):
+        raise HTTPException(404, 'Familie nicht gefunden.')
+    db.expire_all()
+    _, current_membership = family_access(db, p, family_id, owner=True)
+    if current_membership.id != membership_id:
+        raise HTTPException(409, 'Die Familienberechtigung hat sich geändert. Bitte erneut versuchen.')
     db.execute(
         update(Token)
         .where(Token.id == invitation_id, Token.family_id == family_id, Token.purpose == "invite")
         .values(used=True)
     )
-    audit(db, p.user.id, "family.invite_revoke", invitation_id)
+    audit(db, user_id, "family.invite_revoke", invitation_id)
     db.commit()
     return {"message": "Einladung widerrufen."}
 
