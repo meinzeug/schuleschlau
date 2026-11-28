@@ -310,6 +310,9 @@ def process(job_id):
             if (not row or row.status != 'pending' or row.job_id != job.id or current_spec != spec
                     or (current.revision, current.model) != (revision, model)):
                 raise HTTPException(409, 'Die Bildprüfung ist nicht mehr aktuell.')
+            from .public_image_jobs import lock_publication_policy
+
+            lock_publication_policy(db, job, 'public_image_review', revision=revision, model=model)
             verdict = result.data['verdict']
             row.status = {'consistent': 'approved', 'incorrect': 'rejected', 'uncertain': 'uncertain'}[verdict]
             row.reviewer_model, row.reviewer_upstream = model, route['route']['upstreams'][0]

@@ -250,6 +250,32 @@ def authority(db, job):
     return child, unit, resolved
 
 
+def lock_publication_policy(db, job, function, *, revision, model):
+    """Close the operator-policy race in a short post-inference transaction."""
+    from .model_routing import job_config
+    from .providers import external_allowed
+    from .schulbuddy import lock_installation_for_commit, lock_provider_for_commit
+
+    # A concurrent editor never waits on this transaction while it owns the
+    # operator rows: a NOWAIT conflict rolls publication back, and the worker's
+    # separate failure transaction records any already billed provider result.
+    lock_provider_for_commit(db)
+    lock_installation_for_commit(db)
+    base = db.get(ProviderConfig, 1)
+    if not base:
+        raise HTTPException(503, "Die KI-Einstellung ist nicht mehr verfügbar.")
+    db.refresh(base)
+    current = job_config(db, job, function)
+    usage = db.scalar(select(Usage).where(Usage.job_id == job.id))
+    if (not usage or usage.child_id != job.child_id or usage.function != function
+            or usage.status != "reserved" or usage.settlement_version != 0
+            or (usage.provider, usage.model, usage.config_revision) != (current.provider, current.model, current.revision)
+            or (current.revision, current.model) != (revision, model)):
+        raise HTTPException(409, "Die KI-Einstellung für das Bild wurde geändert.")
+    external_allowed(current, image=function == "public_image_review", image_output=function == "public_image", db=db)
+    return current
+
+
 def process(job_id):
     from .config import settings
     from .model_routing import job_config, selection
@@ -302,6 +328,7 @@ def process(job_id):
             if (not build or build.status != "queued" or build.job_id != job.id or current_spec != spec
                     or (current.revision, current.model) != (config_revision, model)):
                 raise ImageContractError("build_changed")
+            lock_publication_policy(db, job, "public_image", revision=config_revision, model=model)
             image = publish(db, selector, spec, receipt, model=model, upstream=upstream, region=region)
             build.status, build.image_key, build.updated = "ready", image.cache_key, int(now())
             settle(db, db.scalar(select(Usage).where(Usage.job_id == job.id)), result)

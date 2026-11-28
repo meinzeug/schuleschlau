@@ -87,3 +87,17 @@ erhält aber einen schon gemeldeten Preis. Vier künstliche PostgreSQL-Rennen
 prüfen Benutzer- und Sitzungsänderungen vor dem Commit sowie Konflikte mit
 bereits gehaltenen Sperren. Ein Widerruf nach Versand kann den bereits
 erfolgten Anbieteraufruf nicht zurückholen.
+
+Auch ein Betreiberentzug nach der bisherigen letzten Providerprüfung konnte
+vor dem Bildcommit stattfinden; ein künstlicher PostgreSQL-Test zeigte, dass
+der Bildauftrag trotzdem als abgeschlossen gespeichert wurde. Für die
+Bildgenerierung und die unabhängige Bildprüfung sperrt der Worker nun nach
+der Ergebnis- und Quellenprüfung die Provider- und Installationszeilen kurz
+ohne Warten und kontrolliert die reservierte Modellrevision und die aktuelle
+Datenschutzfreigabe erneut. Gewinnt der Betreiberentzug oder ist eine Zeile
+belegt, bleibt das Ergebnis unveröffentlicht; ein bekannter Providerpreis
+wird im Fehlerabschluss verbucht. Gewinnt der Abschluss die Sperren, wartet
+die Betreiberänderung bis zum Commit. Zwölf künstliche PostgreSQL-Rennen
+prüfen beide Reihenfolgen und belegte Sperren für beide Bildpfade. Die
+Sperren werden nicht während der Netzwerkanfrage gehalten; ein Entzug kann
+einen bereits ausgelösten Aufruf nicht rückwirkend verhindern.
