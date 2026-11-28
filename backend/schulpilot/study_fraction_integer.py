@@ -50,7 +50,7 @@ def used_products(texts):
                 r"|\\(?:d|t)?frac\s*\{{\s*(?P<{p}tn>\d{{1,2}})\s*\}}\s*"
                 r"\{{\s*(?P<{p}td>[1-9]\d?)\s*\}})(?:\s*\))?")
     first = re.compile(r"(?<![\d/])" + fraction.format(p="a") + r"\s*" + times
-                       + r"\s*(?P<k>\d{1,2})(?![\d/])", re.I)
+                       + r"\s*(?P<k>\d{1,2})(?![\d/]|[.,]\s*\d)", re.I)
     second = re.compile(r"(?<![\d/])(?P<k>\d{1,2})\s*" + times + r"\s*"
                         + fraction.format(p="a") + r"(?![\d/])", re.I)
     maybe_fraction = r"(?:\\[a-z]*frac|\d\s*[/⁄:]\s*\d|[¼½¾⅐-⅞])"
@@ -66,6 +66,12 @@ def used_products(texts):
         mask = list(text)
         for pattern in (first, second):
             for match in pattern.finditer(text):
+                # A mixed/negative number or a decimal factor may otherwise
+                # match only its unsigned integer/fraction suffix. Refuse the
+                # ambiguous history instead of pretending it was a simple
+                # fraction-times-integer example.
+                if re.search(r"(?:\d\s+|[-−]\s*|\d[.,]\s*)$", text[:match.start()]):
+                    raise ProviderError("Frühere Bruchaufgaben konnten nicht eindeutig verglichen werden.")
                 n = match["an"] or match["atn"]
                 d = match["ad"] or match["atd"]
                 found.add((int(n), int(d), int(match["k"])))

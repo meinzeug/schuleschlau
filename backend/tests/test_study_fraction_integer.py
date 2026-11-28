@@ -119,6 +119,36 @@ def test_unreadable_product_notation_is_not_silently_skipped(expression):
         used_products([expression])
 
 
+@pytest.mark.parametrize("expression", [
+    "1 3/8 · 2", r"1 \frac{3}{8} \cdot 2", "−3/8 · 2", "-3/8 · 2",
+    "0,5 · 3/8", "0.5 · 3/8", "3/8 · 2,5", "3/8 · 2.5",
+])
+def test_mixed_negative_or_decimal_products_are_not_misread_as_simple_products(expression):
+    from schulpilot.providers import ProviderError
+    from schulpilot.study_fraction_integer import used_products
+
+    with pytest.raises(ProviderError, match="nicht eindeutig"):
+        used_products([expression])
+
+
+def test_ambiguous_history_stops_before_provider_dispatch(arithmetic_transport):
+    from schulpilot.providers import ProviderError, request_provider
+
+    config, _, calls, _, _ = arithmetic_transport
+    data = payload()
+    data["study_block"]["tasks"] = []
+    data["previous_prompts"] = ["Berechne 1 3/8 · 2."]
+    with pytest.raises(ProviderError, match="nicht eindeutig"):
+        request_provider(config, "unit", data)
+    assert calls == []
+
+
+def test_sentence_punctuation_without_following_decimal_is_supported():
+    from schulpilot.study_fraction_integer import used_products
+
+    assert used_products(["Berechne 3/8 · 2. Danach kürzen."]) == {(3, 8, 2)}
+
+
 def test_compact_history_is_excluded_before_provider_transport(arithmetic_transport):
     from schulpilot.providers import request_provider
     from test_math_provider import submitted_request

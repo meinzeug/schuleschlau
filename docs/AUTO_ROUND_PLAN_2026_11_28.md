@@ -56,6 +56,12 @@ erzeugte inzwischen mit echten KI-Aufrufen eine Einstiegsrunde und eine
 zusätzliche Folgeetappe; ein weiterer echter künstlicher Biologiefall scheiterte
 an der fachlichen Grafikprüfung und wird untersucht. Einzelheiten und Grenzen
 des Mathematikfalls stehen im [Testbericht](AUTO_FOLLOWUP_ISOLATED_EVIDENCE_2026_11_28.md).
+Bei der besonderen Planung von Bruch-mal-Ganzzahl-Aufgaben werden gemischte,
+negative oder dezimale Produkte im Aufgabenverlauf nicht mehr als scheinbar
+einfache Produkte eingelesen: Für diese nicht unterstützten Schreibweisen wird
+die Planung vor dem Anbieteraufruf vorsichtig angehalten. Der Test verwendet
+synthetische Beispiele; eine allgemeine Erkennung solcher Rechnungen oder ein
+realer Vorfall ist damit nicht belegt.
 Eine vollständige fach- und geräteübergreifende Browserprüfung steht weiter aus.
 Die bei automatischen
 Etappen beobachtete Lernstandsänderung ist noch nicht atomar vollständig
