@@ -655,6 +655,14 @@ Bei der Bestandsaufnahme vom 31.10. waren physische Android- und aktuelle sichtb
   Hilfewertung. Eine allgemeine fachliche Abnahme aller KI-Hinweise ersetzt
   dieser eng begrenzte Fall nicht.
 
+- [x] **Bruchaddition bei gleichen Nennern und zusammengesetzten Termen
+  verständlich behandeln.** Bei gleichen Nennern empfehlen gestufte Hinweise
+  kein unnötiges Erweitern. Zusammengesetzte Ausdrücke werden nicht anhand
+  einer erkannten Teilsumme bewertet; das Ergebnis bleibt bei dieser Regel
+  unklar. Synthetische Tests prüfen einfache Aufgaben, Auswahl- und freie
+  Antworten sowie den gespeicherten Ablauf. Allgemeine Termauswertung bleibt
+  gesondert offen.
+
 - [x] **Anschlussübung nach unklarer Antwort sicher erneut anfordern.**
   Bei Servern mit ausgewiesener Auftragskennung verwendet ein bewusster
   erneuter Klick für dieselbe angezeigte Auftragsgeneration denselben
