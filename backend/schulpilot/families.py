@@ -575,6 +575,23 @@ def delete_account(data: s.ConfirmPassword, p=Depends(parent), db=Depends(get_db
     }
 
 
+def export_usage(db, family_id, *, child_id=None):
+    """The Child relationship, never the receipt's mutable family ID, grants access."""
+    query = select(Usage).join(Child, Child.id == Usage.child_id).where(Child.family_id == family_id)
+    if child_id is not None:
+        query = query.where(Child.id == child_id)
+    values = []
+    for row in db.scalars(query.order_by(Usage.created, Usage.id)):
+        value = {column.name: getattr(row, column.name) for column in Usage.__table__.columns}
+        if row.family_id != family_id:
+            # A corrupted reference is not an authority and must not disclose
+            # another household's identifier even to the rightful child owner.
+            value["family_id"] = None
+            value["family_binding_mismatch"] = True
+        values.append(value)
+    return values
+
+
 def export_child(db, child):
     from .catalog_models import CatalogRefresh, LearningTipContext, LearningTipInteraction
     from .db import (
@@ -671,6 +688,7 @@ def export_child(db, child):
     result["visual_positions"] = visual_positions.export_user(db, child.user_id)
     result["competences"] = competences.export_child(db, child.id)
     result["child_cost_controls"] = child_cost_controls.export_child(db, child.id)
+    result["ai_cost_receipts"] = export_usage(db, child.family_id, child_id=child.id)
     result["curriculum"] = curriculum.export_child(db, child)
     result["exams"] = export_exams(db, child.id)
     result.update(export_review(db, child.id))
@@ -812,10 +830,7 @@ def export_family(family_id: str, p=Depends(parent), db=Depends(get_db)):
                         "notification_reads": [{"event_key": row.event_key, "created": row.created}
                             for row in db.scalars(select(NotificationRead).where(
                                 NotificationRead.user_id == p.user.id, NotificationRead.child_id.in_([c.id for c in children])))],
-                        "usage": [
-                            {column.name: getattr(record, column.name) for column in Usage.__table__.columns}
-                            for record in db.scalars(select(Usage).where(Usage.family_id == family.id))
-                        ],
+                        "usage": export_usage(db, family.id),
                     },
                     ensure_ascii=False,
                     indent=2,

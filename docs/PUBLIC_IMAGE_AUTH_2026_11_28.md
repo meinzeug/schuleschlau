@@ -115,3 +115,14 @@ und tatsächliche Reservierung können voneinander abweichen; ein unveränderlic
 Einzelbeleg für den ursprünglichen Betrag fehlt. Die Isolation korrigiert weder
 frühere Schäden noch solche, die außerhalb dieser Abschlussprüfung auftreten.
 Für eine bilanzielle Korrektur müssen unabhängige Belege herangezogen werden.
+
+Familien- und Kinderexport ordnen Kostenbelege über das tatsächlich zur Familie
+gehörige Kind zu, nicht über die im Beleg möglicherweise beschädigte Familien-ID.
+Eine abweichende Fremd-ID wird im Export nicht offengelegt. Der Kinderexport
+enthält seine eigenen Kostenbelege unter `ai_cost_receipts`. Isolierte
+PostgreSQL-Tests mit zwei künstlichen Familien prüfen sowohl Exportrechte als
+auch das Löschen von Bild- und Bildprüfungsaufträgen. Gemeinsame öffentliche
+Bilder bleiben erhalten. Die bestehende 90-Tage-Frist für Usage und die
+Kinderlöschung entfernen auch quarantänisierte Belege: Die Warnung ist daher
+nicht unbegrenzt verfügbar. Diese Änderung verlängert keine Speicherfrist und
+ersetzt keine rechtzeitige administrative Klärung oder unabhängige Finanzbelege.
