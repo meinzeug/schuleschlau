@@ -12,7 +12,7 @@ SCRIPT = r'''
 import sys
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import MetaData, Table, select
+from sqlalchemy import MetaData, Table, inspect, select
 from schulpilot.db import DB, engine, Family, User, Child
 config = Config('backend/alembic.ini')
 command.upgrade(config, '0044')
@@ -43,6 +43,13 @@ else:
     raise AssertionError('unsafe preferences downgrade must fail closed')
 with engine.connect() as connection:
     assert connection.exec_driver_sql('select version_num from alembic_version').scalar_one()=='0047'
+command.upgrade(config, '0071')
+with engine.begin() as connection:
+    intents = Table('notebook_auto_intents', MetaData(), autoload_with=connection)
+    assert 'ix_notebook_auto_job_id' not in {index['name'] for index in inspect(connection).get_indexes('notebook_auto_intents')}
+    revision = connection.execute(select(Table('materials', MetaData(), autoload_with=connection))).mappings().one()['revision']
+    connection.execute(intents.insert().values(id='i'*32, child_id='c'*32, material_id='m'*32,
+        revision=revision, family_id='f'*32, selection={}, status='pending', created=1))
 command.upgrade(config, 'head')
 from alembic.script import ScriptDirectory
 expected_head = ScriptDirectory.from_config(config).get_current_head()
@@ -50,9 +57,9 @@ with engine.begin() as connection:
     assert connection.exec_driver_sql('select version_num from alembic_version').scalar_one() == expected_head
     row = connection.execute(select(Table('materials', MetaData(), autoload_with=connection))).mappings().one()
     assert row['content'] == 'Originaltext' and row['visual_observations'] == []
-    intents = Table('notebook_auto_intents', MetaData(), autoload_with=connection)
-    connection.execute(intents.insert().values(id='i'*32, child_id='c'*32, material_id='m'*32,
-        revision=row['revision'], family_id='f'*32, selection={}, status='pending', created=1))
+    indexes = inspect(connection).get_indexes('notebook_auto_intents')
+    assert any(index['name'] == 'ix_notebook_auto_job_id' and index['column_names'] == ['job_id'] for index in indexes)
+    assert connection.execute(select(Table('notebook_auto_intents', MetaData(), autoload_with=connection))).mappings().one()['id'] == 'i'*32
 try:
     command.downgrade(config, '0046')
 except RuntimeError as error:

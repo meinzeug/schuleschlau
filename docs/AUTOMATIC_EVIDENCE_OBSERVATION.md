@@ -324,6 +324,16 @@ Zwölf Kombinationen aus falschem Benutzer, falscher Seite und Revision, vor
 und während des Aufrufs sowie mit neuer und historischer Kennzeichnung wurden
 mit SQLite und PostgreSQL geprüft; ein echter Anbieter wurde nicht aufgerufen.
 
+Auch bei alten Aufträgen ohne Marker bestimmt eine noch vorhandene
+Intent-Job-Verknüpfung deren Herkunft: Beschädigte oder leere Kennungen und
+ungültige Quellenmetadaten werden vor und nach dem simulierten Anbieteraufruf
+abgewiesen. Mehrere Intents für denselben Job sind widersprüchlich und werden
+ebenfalls nicht veröffentlicht. Ein nicht-eindeutiger Index auf `job_id`
+unterstützt diese Prüfung; Migration 0072 erhält bestehende Datensätze.
+Unverknüpfte manuelle Aufträge bleiben unverändert. Fehlen bei alten
+Aufträgen sowohl die Verknüpfung als auch die interne Kennung, ist die
+Herkunft weiterhin nicht zuverlässig feststellbar.
+
 ### Automatische Folgeetappen und Abrechnung bei Preisüberschreitung
 
 Der automatische Tagesplan sperrt vor der Reservierung zusätzlich Benutzer

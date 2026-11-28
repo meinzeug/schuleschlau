@@ -18,4 +18,5 @@ class NotebookAutoIntent(Base):
     job_id = Column(ForeignKey("jobs.id", ondelete="SET NULL"))
     created = Column(Integer, nullable=False, default=lambda: int(now()))
     __table_args__ = (UniqueConstraint("material_id", "revision", name="uq_notebook_auto_revision"),
-                      Index("ix_notebook_auto_status_created", "status", "created", "id"))
+                      Index("ix_notebook_auto_status_created", "status", "created", "id"),
+                      Index("ix_notebook_auto_job_id", "job_id"))

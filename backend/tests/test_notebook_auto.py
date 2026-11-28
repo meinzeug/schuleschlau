@@ -569,3 +569,55 @@ def test_auto_job_with_mismatched_idempotency_source_never_publishes(notebook, m
         assert db.scalar(select(func.count()).select_from(LearningUnit)) == before_units
         assert db.scalar(select(func.count()).select_from(Attempt)) == before_attempts
         assert db.scalar(select(func.count()).select_from(Job).where(Job.child_id == notebook.child["id"])) == 1
+
+
+@pytest.mark.parametrize("when", ["before", "during"])
+@pytest.mark.parametrize("broken", ["key", "missing_key", "payload"])
+def test_legacy_job_with_linked_intent_rejects_unrecognizable_identity(notebook, monkeypatch, when, broken):
+    intent_id, _ = prepare(notebook)
+    notebook_auto.advance_one()
+    with DB.begin() as db:
+        intent = db.get(NotebookAutoIntent, intent_id)
+        job = db.get(Job, intent.job_id)
+        job_id = job.id
+        job.payload = {key: value for key, value in job.payload.items() if key != "automatic_notebook_intent"}
+        before_units = db.scalar(select(func.count()).select_from(LearningUnit))
+        before_attempts = db.scalar(select(func.count()).select_from(Attempt))
+
+    def corrupt():
+        with DB.begin() as db:
+            job = db.get(Job, job_id)
+            if broken == "payload":
+                job.payload = {key: value for key, value in job.payload.items() if key != "material_revision"}
+                job.idempotency = "invalid-legacy-key"
+            else:
+                job.idempotency = "" if broken == "missing_key" else "invalid-legacy-key"
+
+    if when == "before":
+        corrupt()
+    result, calls = notebook_tests.process(
+        notebook, monkeypatch, job_id, 3, callback=corrupt if when == "during" else None)
+    assert result["status"] == "failed"
+    assert len(calls) == (0 if when == "before" else 1)
+    assert result["cost"] == (0 if when == "before" else 200)
+    notebook_auto.advance_one()
+    with DB() as db:
+        assert db.get(NotebookAutoIntent, intent_id).status == "blocked"
+        assert db.scalar(select(func.count()).select_from(LearningUnit)) == before_units
+        assert db.scalar(select(func.count()).select_from(Attempt)) == before_attempts
+        assert db.scalar(select(func.count()).select_from(Job).where(Job.child_id == notebook.child["id"])) == 1
+
+
+def test_duplicate_intent_job_link_fails_closed(notebook, monkeypatch):
+    intent_id, _ = prepare(notebook)
+    notebook_auto.advance_one()
+    with DB.begin() as db:
+        intent = db.get(NotebookAutoIntent, intent_id)
+        job_id = intent.job_id
+        db.add(NotebookAutoIntent(
+            child_id=intent.child_id, material_id=intent.material_id, revision=intent.revision + 1,
+            user_id=intent.user_id, session_id=intent.session_id, family_id=intent.family_id,
+            selection=intent.selection, status="queued", job_id=job_id,
+        ))
+    result, calls = notebook_tests.process(notebook, monkeypatch, job_id, 3)
+    assert result["status"] == "failed" and result["cost"] == 0 and calls == []

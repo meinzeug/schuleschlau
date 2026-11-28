@@ -198,26 +198,27 @@ def validate_job_origin(db, job):
     # key is conservatively subject to the same origin check.
     legacy_auto = isinstance(job.idempotency, str) and bool(re.fullmatch(
         r"[a-f0-9]{32}:notebook-auto:[a-f0-9]{32}:[1-9][0-9]*", job.idempotency))
+    linked = list(db.scalars(select(NotebookAutoIntent).where(NotebookAutoIntent.job_id == job.id).limit(2)))
+    if len(linked) > 1:
+        raise ProviderError("Die Anmeldung für diese Runde ist nicht mehr gültig.")
+    intent = linked[0] if linked else None
     if marked and (not isinstance(marker, dict) or set(marker) != {"version", "id"}
                    or type(marker.get("version")) is not int or marker["version"] != 1
                    or not isinstance(marker.get("id"), str)
                    or not re.fullmatch(r"[a-f0-9]{32}", marker["id"])):
         raise ProviderError("Die Anmeldung für diese Runde ist nicht mehr gültig.")
     if not payload.get("notebook_practice") or not material_id or type(revision) is not int:
-        if marked or legacy_auto:
+        if marked or legacy_auto or intent:
             raise ProviderError("Die Anmeldung für diese Runde ist nicht mehr gültig.")
         return
-    intent = db.scalar(select(NotebookAutoIntent).where(
-        NotebookAutoIntent.material_id == material_id, NotebookAutoIntent.revision == revision,
-        NotebookAutoIntent.child_id == job.child_id, NotebookAutoIntent.job_id == job.id,
-    ))
     if not intent:
         if marked or legacy_auto:
             raise ProviderError("Die Anmeldung für diese Runde ist nicht mehr gültig.")
         return
-    if (marked and marker["id"] != intent.id) or ((marked or legacy_auto) and intent.status != "queued"):
+    if (intent.material_id != material_id or intent.revision != revision or intent.child_id != job.child_id
+            or (marked and marker["id"] != intent.id) or intent.status != "queued"):
         raise ProviderError("Die Anmeldung für diese Runde ist nicht mehr gültig.")
-    if (marked or legacy_auto) and job.idempotency != (
+    if job.idempotency != (
             f"{intent.user_id}:notebook-auto:{intent.material_id}:{intent.revision}"):
         raise ProviderError("Die Vorbereitung dieser Runde ist nicht mehr gültig.")
     origin = payload.get("completion_origin")
