@@ -105,13 +105,6 @@ def queue(db, unit, child, user, session, image, selector, spec, *, explicit=Fal
                 raise HTTPException(409, 'Dieser Anfrageschlüssel gehört zu einer anderen Auswahl.')
             recheck()
             return review_view(db, image)
-    config = db.scalar(select(ProviderConfig).where(ProviderConfig.id == 1).with_for_update())
-    child, unit = recheck()
-    if not config or not enabled(config):
-        raise HTTPException(503, 'Die Bildprüfung ist momentan nicht verfügbar.')
-    route = select_route(config, 'public_image_review')
-    if route.provider != 'openrouter' or not route.image_capable or route.model == image.model:
-        raise HTTPException(503, 'Für die Bildprüfung fehlt eine unabhängige Bildroute.')
     spec2, public_input = public_review_input(db, selector, image)
     if spec2 != spec:
         raise HTTPException(409, 'Das öffentliche Thema wurde geändert.')
@@ -122,6 +115,16 @@ def queue(db, unit, child, user, session, image, selector, spec, *, explicit=Fal
               'updated': int(now())}
     db.execute(insert(PublicImageReview).values(**values).on_conflict_do_nothing(index_elements=['image_key']))
     review = db.scalar(select(PublicImageReview).where(PublicImageReview.image_key == image.cache_key).with_for_update())
+    # Worker completion takes Review → Provider while settling a known charge.
+    # Requests for the same shared image must use that same order, including
+    # requests from a different family, or they can deadlock across children.
+    config = db.scalar(select(ProviderConfig).where(ProviderConfig.id == 1).with_for_update())
+    child, unit = recheck()
+    if not config or not enabled(config):
+        raise HTTPException(503, 'Die Bildprüfung ist momentan nicht verfügbar.')
+    route = select_route(config, 'public_image_review')
+    if route.provider != 'openrouter' or not route.image_capable or route.model == image.model:
+        raise HTTPException(503, 'Für die Bildprüfung fehlt eine unabhängige Bildroute.')
     if (review.image_sha256 != image.png_sha256 or review.specification_digest != digest(spec)
             or review.review_version != REVIEW_VERSION):
         raise HTTPException(409, 'Das Bild oder die Prüfgrundlage wurde geändert.')

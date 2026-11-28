@@ -45,3 +45,16 @@ den regulären Endpunkt: Seine private Runde und sein Bildauftrag verschwinden;
 ein anderes berechtigtes Kind kann das ausschließlich aus öffentlicher
 Kataloggrundlage erzeugte Bild weiterhin nutzen. Bildinhaltsprüfung und
 Katalogrechte bleiben davon getrennt. Es wurde kein realer Anbieter aufgerufen.
+
+Ein weiteres PostgreSQL-Rennen mit zwei künstlichen Familien reproduzierte
+einen Deadlock: Der neue Prüfauftrag sperrte Provider vor der gemeinsamen
+Bildprüfungszeile, der fertige Prüfauftrag für seine Kostenbuchung dieselben
+Zeilen in umgekehrter Reihenfolge. Das betraf explizite Anforderungen ebenso
+wie den automatischen Aufruf nach Bildgenerierung. Beide Anforderungen sperren
+nun die Bildprüfungszeile vor dem Provider, wie der Ergebnisworker. Die Route
+und die Familienrechte werden nach dem Warten erneut geprüft. Ein vorhandenes
+Prüfurteil bleibt wiederverwendbar, ohne zweiten Auftrag oder zweite
+Reservierung. Vier künstliche PostgreSQL-Rennen prüfen beide Aufrufer, die
+erhaltene Abrechnung sowie einen während des Wartens aktivierten Notstopp.
+Sie belegen diesen Ablauf, keine allgemeine Deadlockfreiheit. Für diese Tests
+wurden kein Bildanbieter aufgerufen und keine echten Kinderdaten verwendet.
