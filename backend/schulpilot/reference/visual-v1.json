@@ -447,6 +447,17 @@
       "scope": "unit_composition_only"
     },
     {
+      "id": "math.fraction.integer_product",
+      "version": 1,
+      "subjects": ["Mathematik"],
+      "kind": "fraction",
+      "purpose": "Quellengebundenes Bruchprodukt: Ein vorab geprüftes Ergebnis wird als Ganze und Rest dargestellt. Ausschließlich für die gebundene servergeplante Aufgabe und erst nach der Lösung.",
+      "terms": [],
+      "interaction": "fraction_parts",
+      "variant": null,
+      "scope": "unit_composition_only"
+    },
+    {
       "id": "math.fraction.expansion",
       "version": 1,
       "subjects": [

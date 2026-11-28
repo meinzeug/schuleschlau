@@ -70,7 +70,7 @@ def candidates(db, subject, text="", *, package_prepared=False, decimal_prepared
 
             if not (package_prepared or decimal_prepared) or evidence(text) is None:
                 continue
-        if row.id in ("math.fraction.wholes_remainder", "math.fraction.expansion", "math.fraction.reduction", "math.fraction.comparison", "math.multiples.common", "math.multiples.verified_sequence", "math.divisibility.verified_product", "math.divisibility.verified_set"):
+        if row.id in ("math.fraction.wholes_remainder", "math.fraction.expansion", "math.fraction.integer_product", "math.fraction.reduction", "math.fraction.comparison", "math.multiples.common", "math.multiples.verified_sequence", "math.divisibility.verified_product", "math.divisibility.verified_set"):
             continue  # Only the dedicated Unit proof binder may offer this recipe.
         # AI exploration templates are NEVER a vetted source-bound recipe.
         if recipe.get("scope") == "exploration_only":
@@ -213,6 +213,9 @@ def with_visual_context(db, child, payload, sources, *, groups=None):
     from .study_fraction_expansions import add_reference as add_expansion_reference
 
     value = add_expansion_reference(db, value)
+    from .study_fraction_product_graphics import add_reference as add_product_reference
+
+    value = add_product_reference(db, value)
     from .notebook_fraction_expansions import add_reference as add_notebook_expansion
 
     value = add_notebook_expansion(db, value)
@@ -434,6 +437,14 @@ def validate_steps(db, steps, subject, context, *, question=None, group_id=None,
             if subject != "Mathematik":
                 raise ValueError("Ungültiger geplanter Bruchbeweis.")
             validate_visual_step(db, step, context, question, group_id=group_id, introduction=introduction)
+            checked.append(step.model_dump())
+            continue
+        if stored.id == "math.fraction.integer_product":
+            from .study_fraction_product_graphics import validate_question_step
+
+            if introduction or subject != "Mathematik" or group_id is not None:
+                raise ValueError("Ungültiger vorabgeprüfter Bruchproduktbeweis.")
+            validate_question_step(step, context, question)
             checked.append(step.model_dump())
             continue
         if stored.id == "math.fraction.reduction":

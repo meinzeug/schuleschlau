@@ -1983,6 +1983,18 @@ def request_provider(config, function, payload, image_bytes=None, *, synthetic_f
                         telemetry={"pre_dispatch": True}, cost_source="cancelled"),
                 ) from None
         if unit_composition is None:
+            from .study_fraction_product_graphics import ERROR as PRODUCT_ERROR
+            from .study_fraction_product_graphics import UNREPRESENTABLE as PRODUCT_UNREPRESENTABLE
+            from .study_fraction_product_graphics import bind_schema as bind_study_product
+
+            try:
+                unit_composition = bind_study_product(schema, payload)
+            except ValueError as error:
+                if error.args not in ((PRODUCT_ERROR,), (PRODUCT_UNREPRESENTABLE,)):
+                    raise
+                raise ProviderError(PRODUCT_UNREPRESENTABLE, code="invalid_output",
+                    billing_result=Result({}, 0, 0, 0, telemetry={"pre_dispatch": True}, cost_source="cancelled")) from None
+        if unit_composition is None:
             from .coach_fraction_expansions import bind_schema as bind_coach_expansion
 
             try:

@@ -32,7 +32,13 @@ def source_rule(payload):
     start = previous_paragraph + 2 if previous_paragraph >= 0 else 0
     end = content.find("\n\n", match.end())
     passage = content[start:end if end >= 0 else len(content)]
-    if re.search(r"\b(?:falsch|fehlerhaft|niemals|nicht|ausschließlich|lediglich|nur\s+(?:mit|für)\s+\d+)\b", passage, re.I):
+    # This exact separate sentence is a correct statement about cancellation,
+    # not a negation of the preceding multiplication rule. Do not discard
+    # other negations or infer sentence boundaries from an OCR line break.
+    sentences = re.split(r"(?<=[.!?])\s+", passage)
+    passage_to_check = " ".join(sentence for sentence in sentences if not re.fullmatch(
+        r"Der\s+Wert\s+des\s+Bruchs\s+ändert\s+sich\s+beim\s+Kürzen\s+nicht\.", sentence.strip(), re.I))
+    if re.search(r"\b(?:falsch|fehlerhaft|niemals|nicht|ausschließlich|lediglich|nur\s+(?:mit|für)\s+\d+)\b", passage_to_check, re.I):
         return None
     return match.group().strip()
 
@@ -83,8 +89,13 @@ def plan(payload):
     # The complete day is compacted locally; only the latest prompts are sent.
     seen = used_products([content, *previous])
     seen.update(tuple(item) for item in payload.get("_fraction_integer_history", []))
+    visual_required = (payload.get("visual_context") or {}).get("required") is True
+    # Four fraction blocks are available: at most four whole models or three
+    # whole models plus a remainder. Exclude unsupported products before task
+    # selection; never truncate, round or reuse an older example.
     candidates = [(n, d, k) for d in range(3, 11) for n in range(1, d)
-                  for k in range(2, 7) if (n, d, k) not in seen]
+                  for k in range(2, 7) if (n, d, k) not in seen
+                  and (not visual_required or n * k <= 4 * d)]
     seed = "\n".join([topic, *[p for p in previous if isinstance(p, str)]])
     candidates.sort(key=lambda item: hashlib.sha256(f"{seed}|{item}".encode()).digest())
     if len(candidates) < count:
