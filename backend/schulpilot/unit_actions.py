@@ -73,7 +73,7 @@ def confirm(unit_id: str, data: DeleteConfirm, p=Depends(authenticated), db=Depe
         ensure_idle(db, child.id)
         if unit_erasure.snapshot(db, [unit.id]) != token["snapshot"]:
             raise HTTPException(409, "Die Lernrunde wurde inzwischen geändert. Bitte die Vorschau neu öffnen.")
-        result = unit_erasure.remove(db, child, [unit.id])
+        result = unit_erasure.remove(db, child, [unit.id], preserve_remaining_auto=True)
         from .learning import record
         from .security import audit
 

@@ -125,7 +125,44 @@ def references(value, ids):
     return False
 
 
-def remove(db, child, ids, *, journal=True):
+def _remaining_automatic_rounds(db, day, child, removed_blocks):
+    """Reconcile only a still-current explicitly deleted saved auto stage.
+
+    The caller holds the usual Child lock and has verified that no job is
+    active. This never rearms a blocked/old preparation or an erasure replay.
+    """
+    from .providers import ProviderError
+    from .school_day import planning_fingerprint
+    from .school_preparation import _check_sources, _state
+    from .study_path import plan_sources_current
+
+    state = _state(day)
+    auto = state.get("auto_rounds")
+    if not isinstance(auto, dict) or auto.get("status") != "pending" or state.get("status") != "ready":
+        return None
+    queue, position = auto.get("blocks"), auto.get("position")
+    if (not isinstance(queue, list) or any(not isinstance(value, str) or not value for value in queue)
+            or len(set(queue)) != len(queue) or type(position) is not int or not 0 <= position <= len(queue)
+            or auto.get("run_id") != state.get("run_id") or not state.get("run_id")
+            or not removed_blocks or not removed_blocks <= set(queue)
+            or auto.get("source_hash") != (day.learning_plan or {}).get("source_hash")
+            or db.scalar(select(Job.id).where(Job.child_id == child.id, Job.status.in_(("queued", "running"))))):
+        return None
+    try:
+        _check_sources(db, day, state)
+        if not plan_sources_current(db, day) or planning_fingerprint(db, child) != auto.get("planning"):
+            return None
+    except ProviderError:
+        return None
+    remaining = [value for value in queue if value not in removed_blocks]
+    new_position = position - sum(value in removed_blocks for value in queue[:position])
+    adjusted = {**auto, "blocks": remaining, "position": new_position}
+    if new_position == len(remaining):
+        adjusted["status"] = "complete"
+    return {**state, "auto_rounds": adjusted}
+
+
+def remove(db, child, ids, *, journal=True, preserve_remaining_auto=False):
     """Remove only selected rounds; preserve other rounds and parent orders."""
     from .assessments import rebuild_mastery
     from .erasure import request
@@ -155,9 +192,16 @@ def remove(db, child, ids, *, journal=True):
         plan = day.learning_plan or {}
         blocks = [b for b in plan.get("blocks", []) if b.get("unit_id") not in ids]
         if blocks != plan.get("blocks", []):
+            removed_blocks = {b.get("id") for b in plan.get("blocks", []) if b.get("unit_id") in ids}
+            state = (_remaining_automatic_rounds(db, day, child, removed_blocks)
+                     if preserve_remaining_auto else None)
             # Do not turn deleted blocks back into pending generation requests.
             day.learning_plan = {**plan, "blocks": blocks}
             day.revision += 1
+            if state is not None:
+                # Only the explicitly removed round changed: keep the source
+                # snapshot and original authority, but align the day revision.
+                day.preparation = {**state, "day_revision": day.revision}
     for project in db.scalars(
         select(LanguageProject).where(LanguageProject.child_id == child.id, LanguageProject.unit_id.in_(ids))
     ):

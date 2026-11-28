@@ -80,6 +80,14 @@ Ein weiterer synthetischer Test widerruft Kindersitzung beziehungsweise
 Eltern-Familienmitgliedschaft vor und während des Aufrufs und prüft dasselbe
 Erhaltungs- und Abrechnungsverhalten auf SQLite und PostgreSQL. Das ist keine
 Prüfung des Push-Opt-ins oder einer Gerätezustellung.
+Ein weiterer künstlicher Wiederaufnahmefall deckt das bewusste Löschen einer
+gerade vorbereiteten Runde ab: War der Hintergrundzähler noch nicht oder
+bereits darüber hinausgeschaltet, wird ausschließlich der gelöschte Block
+aus einer unveränderten laufenden Warteschlange entfernt und die Position
+angepasst. Die Runde wird dabei nicht erneut erzeugt; die übrigen Blöcke können
+weiterlaufen. Veraltete Quellen, geänderte Planung, blockierte Läufe und
+Löschjournal-Wiederholungen werden nicht wieder aktiviert. Läuft bereits ein
+anderer Auftrag, bleibt die Löschung durch die bestehende Sperre untersagt.
 Weitere synthetische PostgreSQL-Renntests prüfen beide Reihenfolgen zwischen
 Worker-Veröffentlichung und Wiederherstellung eines unterbrochenen Auftrags:
 Ein verspätetes Ergebnis wird zurückgerollt; bei zuerst abgeschlossener
