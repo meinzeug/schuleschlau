@@ -69,6 +69,14 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
   und tatsächlicher Prüfumfang sind verbindlich; keine erfundenen Quellen.
   [Abhängigkeiten und elf offene Arbeitsschritte](docs/MEDIAEXPLORER_PLAN_2026_11_28.md).
 
+  - [x] **Offensichtlich unpassende Medien vor der Auswahlgrenze filtern.**
+    Veraltete Prüfungen und Datensätze außerhalb der bekannten Region oder
+    Klassenstufe verdrängen keine passenden Treffer in der begrenzten Auswahl.
+    Die vollständige fachliche Prüfung jedes Treffers bleibt erhalten. Ein
+    synthetischer Fall mit 101 Medien bestand auf SQLite und PostgreSQL.
+    Andere erst bei der Schlussprüfung erkannte Mängel können Treffer weiterhin
+    verdrängen; vollständige Katalogabdeckung bleibt offen.
+
   - [x] **Öffentliche Lehrplanthemen revisionsgebunden zuordnen.** Eine
     administrative API prüft die Herkunft des Themas, den belegten
     Klassenbereich und die Medienregion. Wiederholte Zuordnungen sind
@@ -1405,7 +1413,8 @@ Bei der Bestandsaufnahme vom 31.10. waren physische Android- und aktuelle sichtb
     erhält das Kind eine kurze Fehlermeldung statt einer Aufforderung, den
     Lernweg zu prüfen. Die Ansicht öffnet keinen ungültigen Auftrag und
     startet keine automatische Wiederholung. Vier künstliche Flutterfälle
-    prüfen fehlende, leere und typfremde Kennungen; die umfassende
+    prüfen fehlende, leere und typfremde Kennungen auf der VM und im
+    Chrome-Webrunner; die umfassende
     Kinderabnahme bleibt offen.
 
   - [x] **Fehlerhafte Brucheingaben verständlich erklären.** Ungültige Zähler,
