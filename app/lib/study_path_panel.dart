@@ -340,13 +340,14 @@ class _StudyPathPanelState extends State<StudyPathPanel>
         {'Idempotency-Key': requestKey(id)},
       );
       if (!mounted || version != generation || !ownerMatches) return;
-      if (job['id'] == null) {
+      final jobId = job['id'];
+      if (jobId is! String || jobId.trim().isEmpty) {
         throw ApiError(
-          'Die Vorbereitung wurde noch nicht bestätigt. Prüfe kurz deinen Lernweg.',
+          'Das hat gerade nicht geklappt. Versuch es später noch einmal.',
         );
       }
       setState(() {
-        activeJob = job['id'].toString();
+        activeJob = jobId;
         openingJob = foreground && routeVisible ? activeJob : null;
       });
       await load();

@@ -697,6 +697,50 @@ void main() {
       'Die KI-Ausgabe erfüllt die Aufgabenprüfung nicht. Es wurden keine Ersatzaufgaben erstellt. Prüfstellen: units.0.questions.0',
     ),
   ];
+  for (final invalidId in [null, '', '  ', 42]) {
+    testWidgets(
+      'Unvollständige Auftragsantwort $invalidId verwirrt Kinder nicht',
+      (tester) async {
+        _viewport(tester);
+        final requests = <http.Request>[];
+        final state = _state(
+          MockClient((request) async {
+            requests.add(request);
+            if (request.method == 'POST') return _json({'id': invalidId});
+            expect(request.url.path, '/api/school-days/day/study-path');
+            return _json(_path());
+          }),
+        );
+        final router = await _open(tester, state);
+        await _tap(tester, 'Runde vorbereiten');
+        expect(
+          find.text(
+            'Das hat gerade nicht geklappt. Versuch es später noch einmal.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.textContaining('Prüfe kurz deinen Lernweg'), findsNothing);
+        expect(
+          requests.where((request) => request.method == 'POST'),
+          hasLength(1),
+        );
+        await tester.pump(const Duration(seconds: 5));
+        expect(
+          requests.where((request) => request.method == 'POST'),
+          hasLength(1),
+        );
+        expect(
+          requests.where(
+            (request) => request.url.path.startsWith('/api/jobs/'),
+          ),
+          isEmpty,
+        );
+        expect(tester.takeException(), isNull);
+        await _dispose(tester, router);
+        state.dispose();
+      },
+    );
+  }
   testWidgets(
     'Planning and preparing are explicit; a completed job opens its real unit',
     (tester) async {
