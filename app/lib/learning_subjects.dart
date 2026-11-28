@@ -368,7 +368,9 @@ class _LearningSubjectsState extends State<LearningSubjectsScreen> {
             alignment: Alignment.centerLeft,
             child: InputChip(
               label: Text('Suche: ${search.text}'),
+              deleteButtonTooltipMessage: 'Fachsuche entfernen',
               onDeleted: () {
+                if (!current) return;
                 searchFocus.unfocus();
                 setState(search.clear);
                 remember();

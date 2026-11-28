@@ -11,6 +11,8 @@ import 'package:schulpilot/api.dart';
 import 'package:schulpilot/learning_subjects.dart';
 import 'package:schulpilot/ui.dart';
 
+import 'page_tools_test_helpers.dart' as tools;
+
 const math = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const german = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 
@@ -175,6 +177,54 @@ Future<void> tap(WidgetTester t, Finder finder) async {
 }
 
 void main() {
+  for (final (width, scale) in [
+    (320.0, 1.0),
+    (390.0, 1.0),
+    (320.0, 2.0),
+    (390.0, 2.0),
+  ]) {
+    testWidgets(
+      'Fachsuche kann bei $width/$scale verständlich entfernt werden',
+      (t) async {
+        final calls = <http.Request>[];
+        await open(t, calls, width: width, scale: scale);
+        await tools.openPageTools(t, 'learning-subject-tools');
+        await t.enterText(
+          find.widgetWithText(TextField, 'Fach suchen'),
+          'Mathe',
+        );
+        await tools.closePageTools(t, 'learning-subject-tools');
+        expect(find.text('Mathematik'), findsOneWidget);
+        expect(find.text('Deutsch'), findsNothing);
+        final semantics = t.ensureSemantics();
+        final clear = find.byTooltip('Fachsuche entfernen');
+        expect(clear, findsOneWidget);
+        expect(t.getSemantics(clear).tooltip, 'Fachsuche entfernen');
+        await tap(t, clear);
+        expect(find.text('Deutsch'), findsOneWidget);
+        expect(calls.every((r) => r.method == 'GET'), isTrue);
+        expect(t.takeException(), isNull);
+        semantics.dispose();
+      },
+    );
+  }
+  testWidgets('Alte Fachsuche-Aktion bleibt bei Anmeldung unwirksam', (
+    t,
+  ) async {
+    final calls = <http.Request>[];
+    final (state, _) = await open(t, calls);
+    await tools.openPageTools(t, 'learning-subject-tools');
+    await t.enterText(find.widgetWithText(TextField, 'Fach suchen'), 'Mathe');
+    await tools.closePageTools(t, 'learning-subject-tools');
+    final callback = t.widget<InputChip>(find.byType(InputChip)).onDeleted!;
+    final before = calls.length;
+    state.beginAuthentication();
+    callback();
+    await t.pump();
+    expect(calls, hasLength(before));
+    expect(find.text('Mathematik'), findsNothing);
+    expect(t.takeException(), isNull);
+  });
   testWidgets(
     'Opening a subject during authentication makes no private requests',
     (t) async {
