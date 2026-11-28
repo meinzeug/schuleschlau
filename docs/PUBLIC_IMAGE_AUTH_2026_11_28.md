@@ -101,3 +101,12 @@ die Betreiberänderung bis zum Commit. Zwölf künstliche PostgreSQL-Rennen
 prüfen beide Reihenfolgen und belegte Sperren für beide Bildpfade. Die
 Sperren werden nicht während der Netzwerkanfrage gehalten; ein Entzug kann
 einen bereits ausgelösten Aufruf nicht rückwirkend verhindern.
+
+Die Abschlussprüfung bindet den Kostenbeleg auch an die Auftragsfamilie und
+die reservierte Routenobergrenze. Vier künstlich manipulierte Usage-Fälle
+(fremde Familie oder veränderte Reservierung, jeweils Bild/Prüfung) speichern
+kein Ergebnis und erhalten den gemeldeten Preis als fehlgeschlagenen Beleg.
+Sie beweisen keine Wiederherstellung korrekter Bucket-Salden nach Beschädigung
+der gespeicherten Reservierung: Die bestehende Abrechnung verwendet diese
+gespeicherte Zahl für die Buchungsdifferenz. Eine solche Datenkorruption muss
+gesondert untersucht und bilanziell repariert werden.

@@ -4,8 +4,11 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
+from conftest import HEADERS, register
+from fastapi.testclient import TestClient
 from schulpilot import providers, public_image_jobs, public_image_review, worker
 from schulpilot.db import DB, Installation, Job, ProviderConfig, Usage, engine
+from schulpilot.main import app
 from schulpilot.providers import Result
 from schulpilot.public_image_models import PublicImage, PublicImageReview
 from schulpilot.security import encrypt
@@ -172,6 +175,42 @@ def test_busy_operator_fails_closed_and_preserves_billed_receipt(api, image_case
     finally:
         release.set()
         event.remove(engine, "handle_error", capture)
+    with DB() as db:
+        assert db.get(Job, job_id).status == "failed"
+        usage = db.scalar(select(Usage).where(Usage.job_id == job_id))
+        assert usage.status == "failed_billed" and usage.cost_micros == (3000 if kind == "image" else 1000)
+        if kind == "image":
+            assert db.scalar(select(PublicImage.cache_key)) is None
+        else:
+            review = db.scalar(select(PublicImageReview))
+            assert review.status == "unavailable" and review.assessment is None
+
+
+@pytest.mark.parametrize("kind", ["image", "review"])
+@pytest.mark.parametrize("corruption", ["family", "reservation"])
+def test_corrupt_usage_binding_does_not_publish_or_lose_price(api, image_case, mailbox, monkeypatch, kind, corruption):
+    foreign_family = None
+    if corruption == "family":
+        with TestClient(app, headers=HEADERS) as other:
+            parent = register(other, mailbox, email="artificial-other-billing@example.org")
+            foreign_family = parent["families"][0]["id"]
+    job_id, run = queued(api, image_case, monkeypatch, kind)
+    module = public_image_jobs if kind == "image" else public_image_review
+    name = "request_resolved_image" if kind == "image" else "request_review"
+    original = getattr(module, name)
+
+    def corrupt_after_response(*args, **kwargs):
+        result = original(*args, **kwargs)
+        with DB.begin() as db:
+            usage = db.scalar(select(Usage).where(Usage.job_id == job_id))
+            if corruption == "family":
+                usage.family_id = foreign_family
+            else:
+                usage.reserved_micros += 1
+        return result
+
+    monkeypatch.setattr(module, name, corrupt_after_response)
+    run(job_id)
     with DB() as db:
         assert db.get(Job, job_id).status == "failed"
         usage = db.scalar(select(Usage).where(Usage.job_id == job_id))
