@@ -242,12 +242,28 @@ def delete_avatar(
 def get_avatar(revision: str, p=Depends(expected_owner), db=Depends(get_db)):
     if not REVISION.fullmatch(revision):
         raise HTTPException(422, "Profilfoto-Revision ist ungültig.")
-    row = db.get(UserAvatar, p.user.id)
+    user_id, session_id = p.user.id, p.session.id
+    row = db.get(UserAvatar, user_id)
     if not row or row.revision != revision:
         raise HTTPException(404, "Profilfoto nicht gefunden.")
-    data = image_bytes(p.user.id, row)
+    original_digest = row.image_digest
+    data = image_bytes(user_id, row)
     if data is None:
         raise HTTPException(404, "Profilfoto nicht gefunden.")
+    # Do not hold account locks over filesystem IO. Revalidate and serialize
+    # the final in-memory response with logout, disable, replacement or delete.
+    db.rollback()
+    if db.bind.dialect.name == "sqlite":
+        lock_owner(db, user_id)  # SQLite requires a writer lock for serialization.
+    from .schulbuddy import lock_sender_after_child
+
+    lock_sender_after_child(db, user_id, session_id)
+    current = db.get(UserAvatar, user_id, populate_existing=True)
+    if not current or current.revision != revision or current.image_digest != original_digest:
+        raise HTTPException(404, "Profilfoto nicht gefunden.")
+    # The permission decision is complete; do not keep database locks while
+    # the ASGI server transmits the in-memory response to a slow client.
+    db.commit()
     return Response(
         data, media_type="image/jpeg", headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
     )
