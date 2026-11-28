@@ -132,5 +132,16 @@ def test_reviewed_fixture_normalization_matches_server_allowlist():
             output = io.BytesIO()
             image.save(output, format="JPEG", quality=95)
         actual[case["file"]] = hashlib.sha256(output.getvalue()).hexdigest()
-    assert frozenset(actual.values()) == access.REFERENCE_DIGESTS
+    # The OCR regression corpus may grow independently of the explicitly
+    # reviewed, bounded set permitted for this private provider test.
+    approved_names = (
+        "01_bruch_tabelle.png",
+        "02_deutsch_verdeckt.png",
+        "03_wasser_schief.jpg",
+        "04_ki_bruchheft.png",
+    )
+    assert frozenset(actual[name] for name in approved_names) == access.REFERENCE_DIGESTS
+    unapproved = frozenset(actual[name] for name in actual.keys() - set(approved_names))
+    assert unapproved
+    assert all(not (unapproved & approved_set) for approved_set in access.APPROVED_SETS)
     assert frozenset(actual[name] for name in ("01_bruch_tabelle.png", "03_wasser_schief.jpg")) == access.REFERENCE_PAIR
