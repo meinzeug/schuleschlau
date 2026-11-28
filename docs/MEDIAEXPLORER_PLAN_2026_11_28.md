@@ -105,11 +105,27 @@ Inhaltsart eine Einordnung beziehungsweise Gegenperspektive voraus; eine
 vorsorgliche Sperre ist auch ohne Inhaltsprüfung möglich. Die eigene
 Bestätigung ist keine unabhängige technische Bestätigung der Sichtung.
 Sitzungswechsel verwerfen den Entwurf und spätere Antworten der alten Sitzung.
-Die Oberfläche startet keine Recherche oder Provideraufträge, importiert
-keine Kandidaten und bedient noch nicht die Themenzuordnung; nach einem
+Die Oberfläche startet keine Recherche oder Provideraufträge und importiert
+keine Kandidaten; nach einem
 Revisionskonflikt muss das Medium bewusst neu geöffnet werden. Geprüft wurde
 mit künstlichen Widgetdaten; echte Quellen-, Rechts- und Kinderabnahme bleiben
 offen.
+
+Im Medieneditor sind jetzt die gespeicherten aktiven und entfernten
+Lehrplanzuordnungen erreichbar. Die Redaktion sucht ausschließlich vorhandene
+öffentliche Themen und sieht vor einer Änderung den nachgeprüften Lehrplan,
+Abschnitt, belegte Klassen und die Medienregion. Anlegen und Korrigieren
+übermitteln die geprüften Revisionen; Entfernen und Wiederherstellen erfordern
+eine ausdrückliche Bestätigung. Auch eine bereits ungültige Zuordnung bleibt
+entfernbar, ohne ihr einen erfundenen Titel zu geben. Die Ergebnislisten sind
+begrenzt und suchen nur in der eigenen Datenbank. Öffentliche Themen,
+Dokumente und Fächer für eine Zuordnungsseite werden gebündelt geladen; ein
+SQL-Abfragezähler vergleicht künstlich fünf und 30 Einträge auf SQLite und
+PostgreSQL. Private oder nicht mehr gültige Fachbelege geben dabei keinen
+Thementitel an die Administration aus. Ein fehlender Quellenbeleg,
+ein Konflikt oder eine unklare Schreibantwort verhindert stilles Weiterarbeiten;
+es gibt keinen automatischen Schreibretry. Die Kinderausgabe und tatsächliche
+Quellenprüfung sind weiterhin getrennte offene Aufgaben.
 
 Die von der Netzschicht unabhängige YouTube-Metadatenprüfung kann in
 synthetischen Tests bereits Suchergebnisse und Videoantworten auf tatsächlich

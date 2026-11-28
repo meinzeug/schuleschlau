@@ -6,7 +6,7 @@ import test_media_explorer_topic_assignment as shared
 from conftest import HEADERS
 from fastapi.testclient import TestClient
 from schulpilot.curriculum_models import CurriculumTopic
-from schulpilot.db import DB, Audit, Session, User, now
+from schulpilot.db import DB, Audit, Session, Subject, User, now
 from schulpilot.main import app
 from schulpilot.media_explorer_models import (
     MediaCurriculumLink,
@@ -108,9 +108,43 @@ def test_removal_works_for_corrupted_source_but_restore_does_not(operator, sourc
     with DB.begin() as db:
         db.get(CurriculumTopic, source["id"]).title = "Ungültige Änderung"
     url = endpoint(source)
+    listing = operator.get("/api/admin/media-explorer/" + "a" * 32 + "/topics").json()
+    assert listing["items"][0]["topic_id"] == source["id"]
+    assert listing["items"][0]["topic_title"] is None
+    assert listing["items"][0]["source_matches"] is False
     assert operator.post(url + "/remove", json={"resource_revision": 1, "assignment_revision": 1}).status_code == 200
     assert operator.post(url + "/change", json=assignment(source, assignment_revision=2)).status_code == 409
     assert select_resource(source) == []
+
+
+def test_private_subject_never_exposes_topic_title_to_admin_list(operator, source, household):
+    with DB.begin() as db:
+        db.add(MediaCurriculumLink(resource_id="a" * 32, topic_id=source["id"], topic_digest=source["digest"],
+                                   level_kind="klasse", min_level=source["grade"], max_level=source["grade"]))
+        db.get(Subject, source["subject"]).owner_family_id = household[0]["families"][0]["id"]
+    listing = operator.get("/api/admin/media-explorer/" + "a" * 32 + "/topics").json()
+    assert listing["items"][0]["topic_title"] is None
+    assert listing["items"][0]["state_code"] is None
+    assert listing["items"][0]["source_matches"] is False
+    assert operator.get(endpoint(source)).status_code == 409
+
+
+def test_listing_does_not_claim_a_widened_or_wrong_region_mapping_is_current(operator, source):
+    with DB.begin() as db:
+        db.add(MediaCurriculumLink(resource_id="a" * 32, topic_id=source["id"], topic_digest=source["digest"],
+                                   level_kind="klasse", min_level=1, max_level=13))
+        db.get(MediaResource, "a" * 32).checked_region = "US"
+    listing = operator.get("/api/admin/media-explorer/" + "a" * 32 + "/topics").json()
+    assert listing["items"][0]["topic_title"]
+    assert listing["items"][0]["source_matches"] is False
+    with DB.begin() as db:
+        db.get(MediaResource, "a" * 32).checked_region = source["state"][:2]
+    assert operator.get("/api/admin/media-explorer/" + "a" * 32 + "/topics").json()["items"][0]["source_matches"] is False
+    with DB.begin() as db:
+        link = db.get(MediaCurriculumLink, ("a" * 32, source["id"]))
+        link.min_level = link.max_level = source["grade"]
+        db.get(MediaResource, "a" * 32).checked_region = "US"
+    assert operator.get("/api/admin/media-explorer/" + "a" * 32 + "/topics").json()["items"][0]["source_matches"] is False
 
 
 def test_restoring_a_mapping_does_not_override_a_later_editorial_block(operator, source):

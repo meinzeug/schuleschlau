@@ -80,6 +80,10 @@ class Fixture {
       if (lateDetail != null) return lateDetail!.future;
       return reply(item(mediaId));
     }
+    if (request.method == 'GET' &&
+        path == '/api/admin/media-explorer/$mediaId/topics') {
+      return reply({'resource_revision': 1, 'items': <Object>[], 'next': null});
+    }
     if (request.method == 'POST' &&
         path == '/api/admin/media-explorer/$mediaId/decisions') {
       if (lateSave != null) return lateSave!.future;
@@ -545,6 +549,18 @@ void main() {
     await tester.pumpAndSettle();
     await tap(tester, find.text('Entscheidung speichern'));
     expect(find.textContaining('Bitte Entscheidung'), findsOneWidget);
+    expect(f.writes, isEmpty);
+  });
+
+  testWidgets('the candidate editor exposes its own public topic assignments', (
+    tester,
+  ) async {
+    final f = Fixture();
+    await f.mount(tester);
+    await selectCandidate(tester);
+    await tap(tester, find.text('Lehrplanthemen'));
+    expect(find.text('Keine Zuordnungen auf dieser Seite.'), findsOneWidget);
+    expect(f.calls.last.url.path, '/api/admin/media-explorer/$mediaId/topics');
     expect(f.writes, isEmpty);
   });
 

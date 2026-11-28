@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'admin_workspace_ui.dart';
+import 'admin_media_topics.dart';
 import 'api.dart';
 import 'ui.dart';
 
@@ -593,6 +594,16 @@ class _AdminMediaExplorerScreenState extends State<AdminMediaExplorerScreen> {
             ),
           ),
           const SizedBox(height: 16),
+          if (validId(item['id']) &&
+              item['revision'] is int &&
+              (item['revision'] as int) > 0)
+            AdminMediaTopics(
+              key: ObjectKey(item),
+              state: widget.state,
+              resourceId: item['id'] as String,
+              resourceRevision: item['revision'] as int,
+              parentCurrent: () => current && identical(detail, item),
+            ),
           DropdownButtonFormField<String>(
             key: ValueKey('media-decision-$draftVersion'),
             initialValue: decision,

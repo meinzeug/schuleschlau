@@ -10,8 +10,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import Field, model_validator
 from sqlalchemy import func, select, update
 
-from .curriculum_models import CurriculumTopic
-from .db import get_db, now
+from .curriculum_models import CurriculumDocument, CurriculumTopic
+from .db import Subject, get_db, now
 from .media_explorer_models import MediaCurriculumLink, MediaCurriculumLinkEvent, MediaEditorialReview, MediaResource
 from .media_explorer_policy import METADATA_MAX_AGE, public_media_url
 from .media_youtube_metadata import curated_query
@@ -61,9 +61,9 @@ class TopicAssignmentRemoval(Strict):
     assignment_revision: int = Field(ge=1, le=2147483646, strict=True)
 
 
-def _topic_assignment_source(db, topic_id):
+def _topic_assignment_source(db, topic_id, *, refresh=True):
     """A link may only use an intact, public, grade-bound curriculum source."""
-    topic = db.get(CurriculumTopic, topic_id, populate_existing=True)
+    topic = db.get(CurriculumTopic, topic_id, populate_existing=refresh)
     if topic is None:
         raise HTTPException(404, "Lehrplanthema nicht gefunden.")
     try:
@@ -181,10 +181,16 @@ def assignment_preview(resource_id: str, topic_id: str, p=Depends(admin), db=Dep
     if resource is None:
         raise HTTPException(404, "Medium nicht gefunden.")
     topic, grades = _topic_assignment_source(db, topic_id)
+    document = db.get(CurriculumDocument, topic.document_id)
+    if document is None:
+        raise HTTPException(409, "Der Lehrplanbeleg ist nicht mehr gültig.")
     existing = db.get(MediaCurriculumLink, (resource_id, topic_id))
     return {"resource_revision": resource.revision, "topic_id": topic.id, "topic_digest": topic.digest,
             "title": topic.title, "subject_id": topic.subject_id, "state_code": topic.state_code,
             "school_form_id": topic.school_form_id, "grades": grades,
+            "source": {"title": document.data.get("title"), "edition": document.data.get("edition"),
+                       "status": document.data.get("source_status"), "section": topic.data.get("section"),
+                       "page": topic.data.get("page")},
             "region_matches": resource.checked_region == topic.state_code[:2],
             "assignment": None if existing is None else {"topic_digest": existing.topic_digest,
                 "level_kind": existing.level_kind, "min_level": existing.min_level, "max_level": existing.max_level,
@@ -201,10 +207,38 @@ def list_assignments(resource_id: str, after: str = Query("", max_length=140),
     rows = list(db.scalars(select(MediaCurriculumLink).where(MediaCurriculumLink.resource_id == resource_id,
         MediaCurriculumLink.topic_id > after).order_by(MediaCurriculumLink.topic_id).limit(limit + 1)))
     page = rows[:limit]
+    if not page:
+        return {"resource_revision": resource.revision, "items": [], "next": None}
+    # Keep the bounded public source rows in the identity map while validating
+    # each mapping. This avoids several separate SELECTs per visible card.
+    topics = list(db.scalars(select(CurriculumTopic).where(CurriculumTopic.id.in_([row.topic_id for row in page]))))
+    documents = list(db.scalars(select(CurriculumDocument).where(
+        CurriculumDocument.id.in_([topic.document_id for topic in topics]))))
+    subjects = list(db.scalars(select(Subject).where(Subject.id.in_([topic.subject_id for topic in topics]))))
+    items = []
+    for row in page:
+        try:
+            topic, grades = _topic_assignment_source(db, row.topic_id, refresh=False)
+        except HTTPException:
+            topic = None
+            grades = []
+        source_matches = (topic is not None and row.topic_digest == topic.digest
+            and resource.checked_region == topic.state_code[:2] and row.level_kind == "klasse"
+            and type(row.min_level) is int and type(row.max_level) is int
+            and 1 <= row.min_level <= row.max_level <= 13
+            and set(range(row.min_level, row.max_level + 1)).issubset(grades))
+        items.append({"topic_id": row.topic_id, "topic_digest": row.topic_digest, "level_kind": row.level_kind,
+                      "min_level": row.min_level, "max_level": row.max_level,
+                      "active": row.active, "revision": row.revision,
+                      "topic_title": topic.title if topic else None,
+                      "source_matches": source_matches,
+                      "state_code": topic.state_code if topic else None,
+                      "school_form_id": topic.school_form_id if topic else None})
+    # Keep strong references until validation is finished; the session's
+    # identity map otherwise holds weak references to clean ORM instances.
+    del topics, documents, subjects
     return {"resource_revision": resource.revision,
-            "items": [{"topic_id": row.topic_id, "topic_digest": row.topic_digest, "level_kind": row.level_kind,
-                       "min_level": row.min_level, "max_level": row.max_level,
-                       "active": row.active, "revision": row.revision} for row in page],
+            "items": items,
             "next": page[-1].topic_id if len(rows) > limit else None}
 
 

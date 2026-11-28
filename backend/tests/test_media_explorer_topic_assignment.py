@@ -5,12 +5,12 @@ import pytest
 from conftest import HEADERS
 from fastapi.testclient import TestClient
 from schulpilot.curriculum_models import CurriculumTopic
-from schulpilot.db import DB, Activity, Audit, Job, Session, User, now
+from schulpilot.db import DB, Activity, Audit, Job, Session, User, engine, now
 from schulpilot.main import app
 from schulpilot.media_explorer_models import MediaCurriculumLink, MediaEditorialReview, MediaResource
 from schulpilot.media_explorer_policy import select_for_topic
 from schulpilot.security import digest
-from sqlalchemy import func, select
+from sqlalchemy import event, func, select
 from test_codex_models import operator as operator_fixture
 
 
@@ -50,6 +50,7 @@ def test_explicit_mapping_is_idempotent_audited_and_does_not_approve(operator, s
     preview = operator.get(url)
     assert preview.status_code == 200
     assert preview.json()["topic_digest"] == source["digest"]
+    assert preview.json()["source"]["title"] and preview.json()["source"]["section"]
     assert preview.json()["grades"] and preview.json()["assignment"] is None
     assert operator.post(url, json=assignment(source)).json()["created"] is True
     assert operator.post(url, json=assignment(source)).json()["created"] is False
@@ -115,6 +116,29 @@ def test_wrong_region_or_changed_topic_fails_closed(operator, source):
         db.get(CurriculumTopic, source["id"]).title = "Nicht belegter anderer Titel"
     assert operator.get(endpoint(source)).status_code == 409
     assert operator.post(endpoint(source), json=assignment(source)).status_code == 409
+
+
+def test_assignment_listing_batches_public_source_validation(operator, source):
+    with DB.begin() as db:
+        rows = [row for row in db.scalars(select(CurriculumTopic).order_by(CurriculumTopic.id))
+                if row.data.get("grade_kind") in ("exact", "band") and row.data.get("grades")][:30]
+        assert len(rows) == 30
+        db.add_all([MediaCurriculumLink(resource_id="a" * 32, topic_id=row.id, topic_digest=row.digest,
+            level_kind="klasse", min_level=row.data["grades"][0], max_level=row.data["grades"][0]) for row in rows])
+    def measure(limit):
+        statements = []
+        def observe(*args):
+            statements.append(args[2])
+        event.listen(engine, "before_cursor_execute", observe)
+        try:
+            result = operator.get("/api/admin/media-explorer/" + "a" * 32 + f"/topics?limit={limit}")
+        finally:
+            event.remove(engine, "before_cursor_execute", observe)
+        assert result.status_code == 200 and len(result.json()["items"]) == limit
+        assert all(row["topic_title"] for row in result.json()["items"])
+        return len(statements)
+    small, large = measure(5), measure(30)
+    assert small <= 12 and large <= 12 and large <= small + 1
 
 
 def test_admin_rights_and_origin_are_required(operator, source, api, household):

@@ -59,7 +59,15 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     neue Zuordnungen werden auditiert. Eine Zuordnung ist ausdrücklich
     keine Inhaltsprüfung oder Freigabe. Korrekturen und Entfernungen sind
     revisionsgebunden und historisiert, entfernte Zuordnungen werden sofort
-    ausgeblendet. Die Recherche und die grafische Themenzuordnung bleiben offen.
+    ausgeblendet. Die Recherche bleibt offen.
+
+  - [x] **Lehrplanthemen im Medieneditor zuordnen.** Die Redaktion sucht in
+    vorhandenen öffentlichen Lehrplänen, sieht Quelle, Abschnitt und belegte
+    Klassen und legt revisionsgebundene Zuordnungen an oder korrigiert sie.
+    Entfernen und Wiederherstellen erfordern eine ausdrückliche Bestätigung;
+    eine Zuordnung ersetzt keine Inhaltsprüfung. Getestet sind künstliche
+    UI-, Rollen-, Konflikt-, Routen- und Semantikfälle sowie die zugrunde
+    liegende SQLite-/PostgreSQL-API. Live-Medienrecherche bleibt offen.
 
   - [x] **Redaktionelle Entscheidungen in der Adminansicht ermöglichen.**
     Vorhandene Kandidaten können seitenweise angesehen und ausschließlich über
