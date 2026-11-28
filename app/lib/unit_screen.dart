@@ -4782,12 +4782,16 @@ class _UnitScreenState extends State<UnitScreen> with WidgetsBindingObserver {
           spacing: 8,
           children: [
             TextButton.icon(
-              onPressed: () => pauseUnit(u),
+              onPressed: actionBusy
+                  ? null
+                  : () => unawaited(perform(() => pauseUnit(u))),
               icon: Icon(Icons.pause_rounded),
               label: Text('Pause machen'),
             ),
             TextButton(
-              onPressed: () => setState(() => breakDismissed = true),
+              onPressed: actionBusy
+                  ? null
+                  : () => setState(() => breakDismissed = true),
               child: Text('Weiterlernen'),
             ),
           ],
