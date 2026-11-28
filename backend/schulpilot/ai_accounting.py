@@ -349,13 +349,15 @@ def report(db, since):
     goal_cost = sum(r.cost_micros for unit_id in goal_units for r in attributed[unit_id])
     probes = [item for job in db.scalars(select(OperatorJob).where(OperatorJob.created >= since)) for item in job.report]
     # Unresolved integrity incidents remain actionable beyond the report window.
-    quarantine = [value for row in db.scalars(select(Usage).where(
-        Usage.telemetry["billing_integrity"]["state"].as_string() == "quarantined"))
-        if (value := integrity(row))]
+    quarantined_rows = list(db.scalars(select(Usage).where(
+        Usage.telemetry["billing_integrity"]["state"].as_string() == "quarantined")))
+    quarantine = [value for row in quarantined_rows if (value := integrity(row))]
     reported = [value["reported_cost_micros"] for value in quarantine
                 if type(value.get("reported_cost_micros")) is int and value["reported_cost_micros"] >= 0]
     return {"models": grouped, "cost_centres": sorted(children.items(), key=lambda r: -r[1]["held_micros_usd"])[:20],
         "billing_integrity": {"quarantined_calls": len(quarantine),
+            "expiring_within_seven_days": sum(row.created <= int(now()) - 83 * 86400
+                for row in quarantined_rows if integrity(row)),
             "reported_cost_hint_micros_usd": sum(reported), "reported_cost_hint_calls": len(reported),
             "notice": "Reservierung und Salden ungeklärt; gemeldete Preise sind nicht in den gebuchten Summen enthalten."},
         "operator_probes": {"calls": len(probes), "billed_micros_usd": sum(item.get("cost_micros_usd") or 0 for item in probes),

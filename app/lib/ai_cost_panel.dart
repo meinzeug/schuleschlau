@@ -90,8 +90,10 @@ class _AiCostPanelState extends State<AiCostPanel> {
               padding: const EdgeInsets.only(top: 12),
               child: SurfaceInset(
                 child: Text(
-                  '${number(Json.from(data['billing_integrity'])['quarantined_calls'])} Kostenbelege brauchen Klärung. '
-                  'Reservierung und Salden sind ungeprüft; gemeldete Preise sind nicht in den gebuchten Summen enthalten.',
+                  'Kostenbelege mit Klärungsbedarf: ${number(Json.from(data['billing_integrity'])['quarantined_calls'])}. '
+                  'Reservierung und Salden sind ungeprüft; gemeldete Preise sind nicht in den gebuchten Summen enthalten. '
+                  'Diese Belege werden regulär nach 90 Tagen gelöscht. '
+                  '${Json.from(data['billing_integrity'])['expiring_within_seven_days'] is num ? 'Innerhalb von 7 Tagen fällig oder bereits abgelaufen: ${number(Json.from(data['billing_integrity'])['expiring_within_seven_days'])}.' : 'Die Zahl bald ablaufender Belege ist nicht verfügbar.'}',
                   style: TextStyle(color: context.palette.warningInk),
                 ),
               ),

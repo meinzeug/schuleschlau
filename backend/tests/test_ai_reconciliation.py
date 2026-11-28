@@ -120,3 +120,29 @@ def test_quarantine_during_metadata_request_preserves_receipt(api, household, mo
         assert item.cost_micros is None and item.reserved_micros == 10000
         assert item.telemetry["billing_integrity"]["reported_cost_micros"] == 3000
         assert not db.get(ProviderConfig, 1).emergency_stop
+
+
+def test_quarantined_receipts_expiring_are_visible_without_changing_retention(api, household):
+    from schulpilot.ai_accounting import report
+
+    parent, child = household
+    family_id = parent['families'][0]['id']
+    stamp = int(now())
+    with DB.begin() as db:
+        for age in (82, 84, 91):
+            row = pending(family_id, child['id'], {'billing_integrity': {'state': 'quarantined',
+                'reason': 'reservation', 'reported_cost_micros': 3000}}, created=stamp - age * 86400)
+            db.add(row)
+    with DB() as db:
+        summary = report(db, stamp)['billing_integrity']
+        assert summary['quarantined_calls'] == 3
+        assert summary['expiring_within_seven_days'] == 2
+        assert summary['reported_cost_hint_micros_usd'] == 9000
+        assert db.query(Usage).count() == 3
+    from schulpilot.preparation_retention import purge
+
+    with DB.begin() as db:
+        purge(db, stamp)
+    with DB() as db:
+        summary = report(db, stamp)['billing_integrity']
+        assert summary['quarantined_calls'] == 2 and summary['expiring_within_seven_days'] == 1

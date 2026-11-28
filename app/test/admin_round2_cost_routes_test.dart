@@ -62,11 +62,14 @@ void main() {
     final calls = <http.Request>[];
     final s = ops.admin((r) async {
       calls.add(r);
-      return ops.reply({'models': <String, dynamic>{}, 'billing_integrity': {'quarantined_calls': 1}});
+      return ops.reply({'models': <String, dynamic>{}, 'billing_integrity': {
+        'quarantined_calls': 1, 'expiring_within_seven_days': 1}});
     });
     await ops.mount(t, AiCostPanel(s));
-    expect(find.textContaining('1 Kostenbelege brauchen Klärung.'), findsOneWidget);
+    expect(find.textContaining('Kostenbelege mit Klärungsbedarf: 1.'), findsOneWidget);
     expect(find.textContaining('nicht in den gebuchten Summen enthalten'), findsOneWidget);
+    expect(find.textContaining('nach 90 Tagen gelöscht'), findsOneWidget);
+    expect(find.textContaining('Innerhalb von 7 Tagen fällig oder bereits abgelaufen: 1.'), findsOneWidget);
     expect(calls.every((r) => r.method == 'GET'), isTrue);
     await t.pumpWidget(const SizedBox());
   });

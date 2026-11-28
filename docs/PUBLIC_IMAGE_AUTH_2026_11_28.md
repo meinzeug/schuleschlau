@@ -126,6 +126,9 @@ Bilder bleiben erhalten. Die bestehende 90-Tage-Frist für Usage und die
 Kinderlöschung entfernen auch quarantänisierte Belege: Die Warnung ist daher
 nicht unbegrenzt verfügbar. Diese Änderung verlängert keine Speicherfrist und
 ersetzt keine rechtzeitige administrative Klärung oder unabhängige Finanzbelege.
+Die Admin-Kostenansicht nennt die 90-Tage-Frist und zählt ungeklärte Belege,
+die innerhalb von sieben Tagen verfallen oder bereits fällig sind. Diese reine
+Anzeige verändert weder die Löschfrist noch einen Saldo.
 
 Ein eigener PostgreSQL-Gegenlauf hält eine künstliche Bildanbieterantwort bzw.
 Bildprüfungsantwort fest, löscht das Kind und lässt die Antwort danach zurück.
