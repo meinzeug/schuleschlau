@@ -11,7 +11,7 @@ import 'learning_tool_scope.dart';
 import 'ui.dart';
 
 /// One already disclosed whole/remainder composition, never a new answer or
-/// source claim. Only the immutable recipe's checked block sequence is grouped.
+/// source claim. Only immutable recipes' checked block sequences are grouped.
 class FractionCompositionWidget extends StatelessWidget {
   final Json step;
   final AppState? state;
@@ -27,17 +27,30 @@ class FractionCompositionWidget extends StatelessWidget {
   static List<int>? parts(Json step) {
     final reference = step['reference'];
     final presentation = step['presentation'];
+    final isProduct =
+        reference is Map &&
+        reference['id'] == 'math.fraction.integer_product' &&
+        reference['version'] is int &&
+        reference['version'] == 1;
+    final isWholeRemainder =
+        reference is Map &&
+        reference['id'] == 'math.fraction.wholes_remainder' &&
+        reference['version'] is int &&
+        const {1, 2}.contains(reference['version']);
     if (reference is! Map ||
-        reference['id'] != 'math.fraction.wholes_remainder' ||
-        reference['version'] is! int ||
-        !const {1, 2}.contains(reference['version']) ||
+        (!isProduct && !isWholeRemainder) ||
         step['disclosure'] != 'solution' ||
         presentation is! Map ||
         presentation['version'] != 1) {
       return null;
     }
     final blocks = presentation['blocks'];
-    if (blocks is! List || blocks.isEmpty || blocks.length > 4) return null;
+    if (blocks is! List ||
+        blocks.isEmpty ||
+        blocks.length > 4 ||
+        (isProduct && blocks.length < 2)) {
+      return null;
+    }
     final values = <int>[];
     int? denominator;
     var wholes = 0;
@@ -67,7 +80,10 @@ class FractionCompositionWidget extends StatelessWidget {
       }
       denominator = d;
       if (n == d) {
-        if (values.any((value) => value != d) || ++wholes > 3) return null;
+        if (values.any((value) => value != d) ||
+            ++wholes > (isProduct ? 4 : 3)) {
+          return null;
+        }
       } else if (wholes == 0 || values.any((value) => value != d)) {
         return null;
       }
