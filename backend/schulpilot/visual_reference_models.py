@@ -31,6 +31,7 @@ class UnitVisualPosition(Base):
     __tablename__ = "unit_visual_positions"
     unit_id = Column(ForeignKey("learning_units.id", ondelete="CASCADE"), primary_key=True)
     user_id = Column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    membership_id = Column(ForeignKey("memberships.id", ondelete="SET NULL"), index=True)
     source_signature = Column(String(64), nullable=False)
     revision = Column(Integer, nullable=False, default=1)
     position = Column(JSON, nullable=False)

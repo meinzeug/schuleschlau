@@ -105,7 +105,9 @@ def checked(db, unit, user, value):
 def response(db, unit, user):
     signature = stamp(db, unit)
     row = db.get(UnitVisualPosition, (unit.id, user.id))
-    valid = bool(signature and row and row.source_signature == signature and row.updated >= now() - 30 * 86400)
+    allowed, membership_id = position_binding(db, unit, user)
+    valid = bool(allowed and signature and row and row.membership_id == membership_id
+                 and row.source_signature == signature and row.updated >= now() - 30 * 86400)
     position = None
     if valid:
         try:
@@ -113,6 +115,22 @@ def response(db, unit, user):
         except (HTTPException, ValueError):
             pass
     return {"source_signature": signature, "revision": row.revision if valid else 0, "position": position}
+
+
+def position_binding(db, unit, user):
+    """Bind a parent position to this precise membership, not just a user."""
+    from .db import Membership
+
+    child = db.get(Child, unit.child_id)
+    if not child:
+        return False, None
+    if user.role == "child":
+        return child.user_id == user.id, None
+    if user.role == "parent":
+        member_id = db.scalar(select(Membership.id).where(
+            Membership.user_id == user.id, Membership.family_id == child.family_id))
+        return member_id is not None, member_id
+    return False, None
 
 
 @router.get("/units/{unit_id}/visual-position")
@@ -153,12 +171,16 @@ def save_position(unit_id: str, value: PositionRequest, actor: str = Header(defa
         raise HTTPException(409, "Die Quelle der Erklärung wurde geändert. Lade den aktuellen Stand.")
     position = checked(db, unit, p.user, value.position)
     row = db.get(UnitVisualPosition, (unit.id, p.user.id))
-    same = row and row.source_signature == value.source_signature and row.updated >= now() - 30 * 86400
+    allowed, membership_id = position_binding(db, unit, p.user)
+    if not allowed:
+        raise HTTPException(404, "Lerneinheit nicht gefunden.")
+    same = row and row.membership_id == membership_id and row.source_signature == value.source_signature and row.updated >= now() - 30 * 86400
     if value.revision != (row.revision if same else 0):
         raise HTTPException(409, "Die Leseposition wurde auf einem anderen Gerät geändert.")
     if row is None:
         row = UnitVisualPosition(unit_id=unit.id, user_id=p.user.id)
         db.add(row)
+    row.membership_id = membership_id
     row.source_signature, row.revision, row.position, row.updated = value.source_signature, value.revision + 1, position, int(now())
     db.flush()
     db.execute(delete(UnitVisualPosition).where(UnitVisualPosition.user_id == p.user.id, UnitVisualPosition.updated < now() - 30 * 86400))
@@ -170,8 +192,27 @@ def save_position(unit_id: str, value: PositionRequest, actor: str = Header(defa
     return response(db, unit, p.user)
 
 
-def export_user(db, user_id):
+def export_user(db, user_id, *, family_id=None, child_id=None):
+    """Export only positions owned and authorized within the requested scope."""
+    from .db import LearningUnit, Membership, User
+
+    if (family_id is None) == (child_id is None):
+        raise ValueError("Exactly one family or child export scope is required")
+    user = db.get(User, user_id)
+    if not user or user.role not in ("parent", "child"):
+        return []
+    query = (select(UnitVisualPosition).join(LearningUnit, LearningUnit.id == UnitVisualPosition.unit_id)
+             .join(Child, Child.id == LearningUnit.child_id)
+             .where(UnitVisualPosition.user_id == user_id, UnitVisualPosition.updated >= now() - 30 * 86400))
+    if family_id is not None:
+        query = query.where(Child.family_id == family_id)
+    else:
+        query = query.where(Child.id == child_id)
+    if user.role == "parent":
+        query = query.join(Membership, (Membership.id == UnitVisualPosition.membership_id)
+            & (Membership.family_id == Child.family_id) & (Membership.user_id == user.id))
+    else:
+        query = query.where(Child.user_id == user.id, UnitVisualPosition.membership_id.is_(None))
     return [{"unit_id": row.unit_id, "source_signature": row.source_signature, "revision": row.revision,
              "position": row.position, "updated": row.updated}
-            for row in db.scalars(select(UnitVisualPosition).where(UnitVisualPosition.user_id == user_id,
-                                  UnitVisualPosition.updated >= now() - 30 * 86400))]
+            for row in db.scalars(query)]

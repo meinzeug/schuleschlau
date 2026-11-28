@@ -47,8 +47,8 @@ def test_position_read_is_empty_and_write_cas_keeps_answers_time_and_unit_unchan
         assert before == (db.query(Attempt).count(), db.query(Activity).count())
         assert db.get(LearningUnit, uid).questions == original
         user_id = db.query(UnitVisualPosition).one().user_id
-        assert export_user(db, user_id)[0]["position"] == body["position"]
-        assert export_user(db, "f" * 32) == []
+        assert export_user(db, user_id, child_id=visual[2])[0]["position"] == body["position"]
+        assert export_user(db, "f" * 32, child_id=visual[2]) == []
 
 
 @pytest.mark.parametrize("change", [{"graphic_index": 1}, {"graphic_phase": "scene-0"},

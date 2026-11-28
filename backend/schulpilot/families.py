@@ -685,7 +685,7 @@ def export_child(db, child):
 
     result["learning_asset_instances"] = export_asset_instances(db, child.id)
     result["unit_visual_snapshots"] = visual_references.export_child(db, child.id)
-    result["visual_positions"] = visual_positions.export_user(db, child.user_id)
+    result["visual_positions"] = visual_positions.export_user(db, child.user_id, child_id=child.id)
     result["competences"] = competences.export_child(db, child.id)
     result["child_cost_controls"] = child_cost_controls.export_child(db, child.id)
     result["ai_cost_receipts"] = export_usage(db, child.family_id, child_id=child.id)
@@ -814,7 +814,7 @@ def export_family(family_id: str, p=Depends(parent), db=Depends(get_db)):
                             **avatar_metadata(db, p.user.id),
                         },
                         "children": [export_child(db, c) for c in children],
-                        "visual_positions": visual_position_export(db, p.user.id),
+                        "visual_positions": visual_position_export(db, p.user.id, family_id=family.id),
                         "learning_asset_instances": asset_instance_export(db, p.user.id, [c.id for c in children]),
                         "parent_goal_reminders": export_parent_reminders(db, p.user.id, [c.id for c in children]),
                         "schulbuddy_turns": [{column.name: getattr(row, column.name)
