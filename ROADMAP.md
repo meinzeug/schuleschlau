@@ -1426,11 +1426,13 @@ Bei der Bestandsaufnahme vom 31.10. waren physische Android- und aktuelle sichtb
     Ablauf noch nicht eingegeben werden und bleibt als Folgearbeit offen.
 
   - [ ] **Hausaufgaben-Rückfrage ohne erkannte Aufgabe beantwortbar machen.**
-    Einen ausdrücklichen, quellgebundenen Folgeauftrag für diese Situation
-    prüfen und implementieren. Eingaben, Berechtigungen, Reservierung und
-    Sitzungswechsel müssen erhalten bleiben; keine Aufgaben oder Antworten
-    erfinden. Mit künstlichen Daten und einem echten freigegebenen Modellaufruf
-    fachlich und im mobilen Browser nachweisen.
+    Ein ausdrücklicher Folgeauftrag verarbeitet die Kinderantwort nur als
+    Kontext und bindet Aufgaben weiterhin an die bestätigte Fotorevision. Ein
+    künstlicher API-/Queue-Test prüft Buchung, Idempotenz und den Altclient;
+    mobile Widgettests prüfen Eingabe, Status, Fehler und Wiederaufnahme. Ein
+    echter freigegebener Modellaufruf und die tatsächliche Browserabnahme
+    stehen noch aus. Ein ungesendeter Entwurf bleibt bisher beim Navigieren im
+    selben Konto erhalten, nicht aber nach App-Neustart oder Gerätewechsel.
 
   - [x] **Unvollständige Antwort bei der Rundenvorbereitung verständlich
     behandeln.** Fehlt die Auftragskennung, ist sie leer, hat äußere
