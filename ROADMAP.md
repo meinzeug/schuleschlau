@@ -1374,6 +1374,13 @@ Bei der Bestandsaufnahme vom 31.10. waren physische Android- und aktuelle sichtb
 
 - [ ] **P1 – Alle Kinderansichten sprachlich und in ihrer Bedienung entrümpeln**
 
+  - [x] **Pausierte Fotovorbereitung auf Heute verständlich anzeigen.**
+    Neben einer verfügbaren Lernrunde benennt die Karte gespeicherte Heftfotos
+    und die pausierte Vorbereitung statt nur „Vorbereitung ansehen“. Die
+    Karte öffnet weiterhin den zugehörigen Schultag, ohne einen Auftrag zu
+    starten. Künstliche Tests decken Fehler und Blockaden bei 320 Pixeln und
+    vergrößerter Schrift ab; die gesamte Kinderabnahme bleibt offen.
+
   - [x] **Ungesendete Fotos im Kinderkonto verständlich benennen.** Jedes
     lokale Foto ist als noch nicht gesendet gekennzeichnet; ein doppelter
     Nullzähler entfällt. Gerätebindung, Aufbewahrungsdauer und Öffnen ohne

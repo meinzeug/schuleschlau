@@ -285,6 +285,40 @@ void main() {
     },
   );
 
+  for (final status in ['failed', 'blocked']) {
+    testWidgets(
+      'Paused photo preparation stays clear and opens its day ($status)',
+      (tester) async {
+        final data = _overview();
+        data['daily_capture'] = {'status': 'skipped'};
+        data['pending_preparations'] = [
+          {'day_id': 'old-day', 'date': '2026-10-13', 'status': status},
+        ];
+        final requests = <http.Request>[];
+        await _openHome(
+          tester,
+          data,
+          requests: requests,
+          width: 320,
+          textScale: 1.5,
+        );
+        await tester.ensureVisible(find.text('Heftfotos gespeichert'));
+        expect(find.text('Vorbereitung pausiert · 13.10.'), findsOneWidget);
+        await tester.tap(find.text('Heftfotos gespeichert'));
+        await tester.pumpAndSettle();
+        expect(
+          GoRouterState.of(tester.element(find.text('Heftfotos-Ziel')))
+              .uri
+              .queryParameters['day'],
+          'old-day',
+        );
+        expect(requests.where((r) => r.method == 'POST'), isEmpty);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
+
   testWidgets(
     'Push activity refreshes the same open home without another login',
     (tester) async {
