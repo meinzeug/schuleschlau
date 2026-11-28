@@ -116,6 +116,23 @@ def lock_extraction_authority(db, job):
     lock_sender_after_child(db, *next(iter(actors)))
 
 
+def check_extract_publication(db, job, fixture):
+    """Recheck the reserved route and privacy with operator rows locked."""
+    from .providers import external_allowed
+
+    base = db.get(ProviderConfig, 1)
+    if not base:
+        raise ProviderError("Die KI-Einstellung ist nicht mehr verfügbar.")
+    db.refresh(base)
+    config = job_config(db, job, "extract")
+    usage = db.scalar(select(Usage).where(Usage.job_id == job.id))
+    if (not usage or usage.child_id != job.child_id or usage.function != "extract"
+            or (usage.provider, usage.model, usage.config_revision, usage.reserved_micros)
+            != (config.provider, config.model, config.revision, config.reserve_micros)):
+        raise ProviderError("Die KI-Einstellung wurde während der Erkennung geändert.")
+    external_allowed(config, image=True, synthetic_fixture=fixture, db=db)
+
+
 def claim(db):
     query = select(Job).where(Job.status == "queued").order_by(Job.created).limit(1)
     if db.bind.dialect.name == "postgresql":
@@ -968,7 +985,19 @@ def _process(job_id):
             # interrupted-job reaper takes Job -> Usage in the same order.
             job.status = "completed"
             job.finished = int(now())
-            if usage:
+            if job.kind == "extract":
+                from .schulbuddy import lock_installation_for_commit, lock_provider_for_commit
+
+                with db.no_autoflush:
+                    if usage:
+                        settle(db, usage, result)
+                    lock_provider_for_commit(db)
+                    lock_installation_for_commit(db)
+                db.flush()
+                validate_first(db, job)
+                validate_job(db, job)
+                check_extract_publication(db, job, fixture)
+            elif usage:
                 settle(db, usage, result)
     except Exception as exc:
         # Do not log provider bodies, prompts, photos, answers or credentials.

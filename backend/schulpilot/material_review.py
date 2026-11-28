@@ -327,6 +327,9 @@ def queue(db, material, value, *, day=None, state=None):
         "extract",
         synthetic_fixture=bool(material.synthetic and material.fixture_id and family.synthetic),
     )
+    # Reservation now holds the operator policy through commit; also recheck
+    # the exact automatic-mode revision that was read before reservation.
+    guard(db, job)
     audit(db, value["user_id"], "material.auto_check_requested", job.id)
     return job
 
@@ -827,7 +830,7 @@ def process(job_id):
             from .schulbuddy import lock_sender_after_child
 
             lock_sender_after_child(db, actor["user_id"], actor["session_id"])
-            material, snapshot, _, _ = guard(db, job)
+            material, snapshot, _, family = guard(db, job)
             if not _source_units_unchanged(db, job, locked_units):
                 raise ProviderError("Zu dieser Heftseite ist eine neue Runde hinzugekommen. Bitte die Seite erneut prüfen.")
             current_image = read(material.path)
@@ -894,7 +897,17 @@ def process(job_id):
             job.result = {"material_id": material.id, "source_snapshot_id": saved.id, "check_status": "checked"}
             job.status, job.finished = "completed", int(now())
             usage = db.scalar(select(Usage).where(Usage.job_id == job.id))
-            settle(db, usage, result)
+            with db.no_autoflush:
+                settle(db, usage, result)
+                from .schulbuddy import lock_installation_for_commit, lock_provider_for_commit
+
+                lock_provider_for_commit(db)
+                lock_installation_for_commit(db)
+            db.flush()
+            authority(db, job.child_id, job.payload[KEY]["origin"])
+            from .worker import check_extract_publication
+
+            check_extract_publication(db, job, bool(material.synthetic and material.fixture_id and family.synthetic))
             _refresh_day(db, job)
             audit(db, job.payload[KEY]["origin"]["user_id"], "material.auto_check_completed", job.id)
     except Exception as error:

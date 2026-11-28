@@ -1017,6 +1017,17 @@ def reserve(db, family, child_id, job_id, function, synthetic_fixture=False, *, 
         job.payload = {**job.payload, "controller_guard": guard}
     db.add(usage)
     db.flush()
+    if function == "extract":
+        # Installation settings can change independently of the ProviderConfig
+        # row already locked above.  Never wait for an operator while holding
+        # ledger locks; a conflict rolls the whole reservation back.
+        from .schulbuddy import lock_installation_for_commit
+
+        lock_installation_for_commit(db)
+        try:
+            external_allowed(config, image=True, synthetic_fixture=synthetic_fixture, db=db)
+        except ProviderError as error:
+            raise HTTPException(503, str(error)) from None
     if operator_evaluation:
         from .source_evaluation import bind_usage
 

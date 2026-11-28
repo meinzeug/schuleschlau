@@ -240,9 +240,33 @@ nochmals mit den tatsächlich versendeten Bytes verglichen.
 
 PostgreSQL-Tests verwenden künstliche Bilder und simulierte Anbieterantworten.
 Der Bytevergleich schützt nicht vor einer nach dem Vergleich unabhängig von
-der Datenbank erfolgenden Änderung der Datei. Ein atomarer Abgleich aller
-Provider- und Einstellungenänderungen sowie historischer Aufträge ohne
-Sitzungsbindung ist durch diese Änderung nicht nachgewiesen.
+der Datenbank erfolgenden Änderung der Datei. Historische Aufträge ohne
+Sitzungsbindung erhalten keinen nachträglich erfundenen Absender.
+
+### Anbieter- und Datenschutzfreigabe beim Fotoabgleich
+
+Bei der OCR-Reservierung hält die Transaktion die Anbieterzeile wie bisher;
+die Installationsfreigabe wird vor dem Commit zusätzlich ohne Warten gesperrt
+und die Berechtigung frisch geprüft. Bei der automatischen Gegenprüfung wird
+zudem die genaue Fassung der Prüfeinstellung nach der Reservierung nochmals
+kontrolliert. Eine gleichzeitig geänderte Einstellung rollt den noch nicht
+bezahlten Auftrag samt Reservierung zurück.
+
+Nach der Antwort werden die Kosten wie bisher verbucht und anschließend die
+Anbieter- und Installationszeilen in der bestehenden Ledger-Reihenfolge kurz
+ohne Warten gesperrt. Die Route und Datenschutzfreigabe werden frisch geprüft.
+Ist eine Betreiberänderung schon aktiv, wird die Veröffentlichung verworfen;
+der separate Fehlerabschluss verbucht den bekannten Anbieterpreis. Erlangt
+die OCR zuerst die Sperren, wartet die Änderung bis zum Commit. Das gilt für
+den ersten und den zweiten Erkennungsauftrag. Es gibt keinen automatischen
+Providerretry. Die Sperren bestehen nicht während des Netzwerkaufrufs: Ein
+Entzug nach der letzten Vorprüfung und vor oder während der Übertragung kann
+einen bereits ausgelösten Aufruf nicht rückwirkend verhindern.
+
+Zehn PostgreSQL-Interleavingtests verwenden ausschließlich künstliche Fotos
+und simulierte Anbieterantworten. Sie prüfen diese konkreten Reservierungs-
+und Commitreihenfolgen samt Kostenbelegen; andere Provider- und
+Veröffentlichungspfade sowie echte Netzanfragen sind dadurch nicht abgenommen.
 
 ### Automatische Vorbereitung einer Einzelheft-Runde
 
