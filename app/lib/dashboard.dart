@@ -1572,6 +1572,7 @@ class _ChildHomeContentState extends State<_ChildHomeContent> {
       );
     } else if (firstPreparation != null) {
       final status = firstPreparation['status'];
+      final paused = status == 'failed' || status == 'blocked';
       hero = ChildTodayHero(
         eyebrow: 'Dein Schulstoff',
         title: status == 'processing'
@@ -1580,11 +1581,15 @@ class _ChildHomeContentState extends State<_ChildHomeContent> {
             ? 'Deine Fotos sind gespeichert.'
             : status == 'needs_photo'
             ? 'Deine Fotos sind gespeichert.'
+            : paused
+            ? 'Deine Fotos sind gespeichert.'
             : 'Die Vorbereitung wartet.',
         subtitle: status == 'processing'
             ? 'Dein Stoff wird vorbereitet. Du kannst später zurückkommen.'
             : status == 'needs_photo'
             ? 'Deine Eltern können bei einem schwer lesbaren Foto helfen.'
+            : paused
+            ? 'Die Vorbereitung hat noch nicht geklappt.'
             : 'Deine Eltern können offene Stellen prüfen.',
         learning: false,
         action: ActionButton(
@@ -1592,6 +1597,8 @@ class _ChildHomeContentState extends State<_ChildHomeContent> {
               ? 'Fotos ansehen'
               : status == 'needs_photo'
               ? 'Fotos ansehen'
+              : paused
+              ? 'Status ansehen'
               : 'Vorbereitung ansehen',
           icon: status == 'processing'
               ? Icons.hourglass_top_rounded

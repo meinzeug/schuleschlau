@@ -1378,8 +1378,10 @@ Bei der Bestandsaufnahme vom 31.10. waren physische Android- und aktuelle sichtb
     Neben einer verfügbaren Lernrunde benennt die Karte gespeicherte Heftfotos
     und die pausierte Vorbereitung statt nur „Vorbereitung ansehen“. Die
     Karte öffnet weiterhin den zugehörigen Schultag, ohne einen Auftrag zu
-    starten. Künstliche Tests decken Fehler und Blockaden bei 320 Pixeln und
-    vergrößerter Schrift ab; die gesamte Kinderabnahme bleibt offen.
+    starten. Auch als Hauptaktion beschreibt sie den Fehler, ohne eine
+    Lösung durch die Eltern zu versprechen. Künstliche Tests decken Fehler und
+    Blockaden bei 320 Pixeln und vergrößerter Schrift ab; die gesamte
+    Kinderabnahme bleibt offen.
 
   - [x] **Ungesendete Fotos im Kinderkonto verständlich benennen.** Jedes
     lokale Foto ist als noch nicht gesendet gekennzeichnet; ein doppelter

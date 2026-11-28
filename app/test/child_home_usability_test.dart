@@ -334,6 +334,50 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  for (final status in ['failed', 'blocked']) {
+    testWidgets(
+      'Paused photos explain the main action without promising a parent fix ($status)',
+      (tester) async {
+        final data = _overview();
+        data['plan']['today'] = [];
+        data['plan']['voluntary'] = [];
+        data['units'] = [];
+        data['daily_capture'] = {'status': 'skipped'};
+        data['pending_preparations'] = [
+          {'day_id': 'old-day', 'date': '2026-10-13', 'status': status},
+        ];
+        final requests = <http.Request>[];
+        await _openHome(
+          tester,
+          data,
+          requests: requests,
+          width: 320,
+          textScale: 1.5,
+        );
+        expect(find.text('Deine Fotos sind gespeichert.'), findsOneWidget);
+        expect(
+          find.text('Die Vorbereitung hat noch nicht geklappt.'),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Deine Eltern können offene Stellen prüfen.'),
+          findsNothing,
+        );
+        await tester.tap(find.text('Status ansehen'));
+        await tester.pumpAndSettle();
+        expect(
+          GoRouterState.of(tester.element(find.text('Heftfotos-Ziel')))
+              .uri
+              .queryParameters['day'],
+          'old-day',
+        );
+        expect(requests.where((r) => r.method == 'POST'), isEmpty);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
+
   testWidgets(
     'Push activity refreshes the same open home without another login',
     (tester) async {
