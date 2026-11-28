@@ -40,6 +40,9 @@ Aufgaben dürfen ergänzend eine versionierte `presentation` mit höchstens vier
 
 Fachlich prüfbare Mathematik verwendet exakte Wertvergleiche. Eine gleichwertige Bruchantwort wie `6/16` gilt wie `3/8`, sofern die Aufgabe nicht ausdrücklich kürzen lässt. Bei einem ausdrücklich verlangten Format bleibt der Inhalt als richtig und die Form separat bewertbar. Andere Fächer erhalten keine globale Ähnlichkeitstoleranz. Reflexion, kreative Entscheidungen, Religion und körperliche Ausführung zählen nicht als eindeutig richtiges Können; sie bleiben als eigener Beitrag nachvollziehbar.
 
+Bei einer eindeutig erkannten Auswahlaufgabe zur Multiplikation eines Bruchs mit einer ganzen Zahl wird der gespeicherte Lösungsschlüssel und die eindeutige Auswahl zuerst rechnerisch geprüft. Ein Hinweis, der ausdrücklich einen anderen Zahlenfaktor nennt, wird nur bei eindeutigem einfachem Wortlaut durch den nachgerechneten Faktor erklärt. Bei komplexeren widersprüchlichen Anweisungen verweist die Ansicht auf die Erklärung. Gespeicherte Hinweise und Antworten bleiben unverändert; die Anzeige zählt weiterhin als Hilfe. Dies erkennt keine beliebigen ausgeschriebenen oder sinngemäß falschen Modellhinweise.
+
+
 Für den Fachtest vom 19.10.2026 sind24 Fachprofile und je zwei lokale synthetische Quellfälle in `testdata/subject_cases_v1.json` festgehalten. Sie prüfen Schema, Quellenbindung, festgelegte Bewertung und Flutter-Layout bei schmaler/weiter Ansicht sowie100/200% Textskalierung. Diese Fixtures sind weder OCR-Nachweis noch vollständige Live-KI- oder Lernwirksamkeitsabnahme; der genaue Stand steht in [FACHTEST_2026_10_19.md](FACHTEST_2026_10_19.md).
 
 ## Der durchgängige Ablauf

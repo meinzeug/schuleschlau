@@ -44,6 +44,7 @@ def test_latex_product_uses_the_same_validated_intermediate(fraction_command, pr
 @pytest.mark.parametrize("text", [
     "Multipliziere Zähler und Nenner mit 12.",
     "Multipliziere den Zähler und den Nenner jeweils mit der Zahl 12!",
+    "Multipliziere Zähler und Nenner mit -99.",
 ])
 def test_multiply_both_is_corrected_for_a_verified_product(text):
     shown = clarify_fraction_product_hint(product_question(), text)
@@ -77,6 +78,7 @@ def test_ambiguous_or_unverified_tasks_keep_the_original_hint(changes):
 @pytest.mark.parametrize("old_hint", [
     "Multipliziere drei mit zwölf und behalte den Nenner acht bei.",
     "Multipliziere Zähler und Nenner mit 12.",
+    "Multipliziere den Zähler mit 99 und behalte den Nenner bei.",
 ])
 def test_saved_hint_projection_replay_and_assisted_answer(api, household, old_hint):
     _, child = household
@@ -101,7 +103,7 @@ def test_saved_hint_projection_replay_and_assisted_answer(api, household, old_hi
         assert overview.status_code == 200, overview.text
         shown = overview.json()["questions"][0]["shown_hints"]
         assert len(shown) == 1 and "zuerst 36/8" in shown[0]["text"]
-        if "Zähler und Nenner" in old_hint:
+        if "Zähler und Nenner" in old_hint or "99" in old_hint:
             assert "Zähler mit 12" in shown[0]["text"] and old_hint not in shown[0]["text"]
         replay = kid.post(f"/api/units/{uid}/questions/fraction/hint", headers={"Idempotency-Key": request_key})
         assert replay.status_code == 200 and replay.json()["hint"] == shown[0]["text"]
@@ -117,3 +119,24 @@ def test_saved_hint_projection_replay_and_assisted_answer(api, household, old_hi
         events = list(db.scalars(select(Activity).where(Activity.unit_id == uid, Activity.kind == "hint")))
         assert len(events) == 2 and events[0].detail["text"] == original["hints"][0]
         assert db.scalar(select(Attempt).where(Attempt.unit_id == uid)).assisted is True
+
+
+@pytest.mark.parametrize("text", [
+    "Multipliziere den Zähler mit 99 und behalte den Nenner bei.",
+    "Multipliziere den Zähler mit 3 und behalte den Nenner bei.",
+    "Multipliziere Zähler mit 99 und lass den Nenner gleich.",
+    "Multipliziere den Zähler mit 99.",
+    "Multipliziere den Zähler mit 99,5 und behalte den Nenner bei.",
+])
+def test_unambiguous_wrong_factor_does_not_contradict_verified_intermediate(text):
+    shown = clarify_fraction_product_hint(product_question(), text)
+    assert shown == ("Multipliziere den Zähler mit 12 und behalte den Nenner bei. "
+                     "Das ergibt zuerst 36/8. Kürze nun Zähler und Nenner durch dieselbe Zahl. "
+                     "Wähle den vollständig gekürzten Bruch.")
+
+
+def test_complex_wrong_factor_falls_back_without_guessing():
+    text = "Multipliziere den Zähler mit 99 und prüfe den Nenner dann anhand einer Zeichnung."
+    shown = clarify_fraction_product_hint(product_question(), text)
+    assert shown == "Schau dir die Erklärung zur Multiplikation von Brüchen an und prüfe den nächsten Schritt."
+    assert "99" not in shown and "36/8" not in shown

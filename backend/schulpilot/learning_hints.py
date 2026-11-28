@@ -17,7 +17,6 @@ def clarify_fraction_product_hint(question, text):
     if (not isinstance(text, str) or question.get("language")
             or question.get("type") != "choice"
             or not re.search(r"multiplizier", text, re.I)
-            or not re.search(r"nenner", text, re.I)
             or re.search(r"kürz", text, re.I)):
         return text
     prompt = question.get("prompt", "")
@@ -54,6 +53,25 @@ def clarify_fraction_product_hint(question, text):
     parsed = [fraction_parts(option) for option in options if isinstance(option, str)]
     if sum(parts is not None and Fraction(*parts) == result for parts in parsed) != 1 or key_parts not in parsed:
         return text
+    # Reject an explicit wrong multiplier rather than appending a correct but
+    # contradictory result. The narrow whole-sentence form can be repaired
+    # from the independently verified task. Longer mixed instructions stay
+    # noncommittal; no old hint event or stored question is rewritten.
+    wrong_factor = re.search(
+        r"\bmultiplizier(?:e|st|en|t)\s+(?:den\s+)?zähler\s+mit\s+"
+        r"(?:der\s+zahl\s+)?([+−-]?\d{1,9}(?:[.,]\d{1,6})?)(?!\d|[.,]\d)", text, re.I,
+    )
+    if wrong_factor and Fraction(wrong_factor[1].replace("−", "-").replace(",", ".")) != factor:
+        if re.fullmatch(
+            r"\s*multipliziere\s+(?:den\s+)?zähler\s+mit\s+(?:der\s+zahl\s+)?[+−-]?\d{1,9}(?:[.,]\d{1,6})?"
+            r"(?:\s+und\s+(?:behalte\s+(?:den\s+)?nenner\s+bei|lass\s+(?:den\s+)?nenner\s+gleich))?\s*[.!]?\s*",
+            text, re.I,
+        ):
+            text = f"Multipliziere den Zähler mit {factor} und behalte den Nenner bei."
+        else:
+            return "Schau dir die Erklärung zur Multiplikation von Brüchen an und prüfe den nächsten Schritt."
+    if not re.search(r"nenner", text, re.I):
+        return text
     # This exact model error is not a valid first step for multiplying a
     # fraction by a whole number: changing both parts preserves the fraction.
     # Only replace a complete, unambiguous instruction; do not guess at longer
@@ -61,7 +79,7 @@ def clarify_fraction_product_hint(question, text):
     # not pass the verified product/result guard above.
     if re.fullmatch(
         r"\s*multipliziere\s+(?:den\s+)?zähler\s+und\s+(?:den\s+)?nenner\s+"
-        r"(?:(?:jeweils|beide)\s+)?mit\s+(?:der\s+zahl\s+)?\d{1,3}\s*[.!]?\s*",
+        r"(?:(?:jeweils|beide)\s+)?mit\s+(?:der\s+zahl\s+)?[+−-]?\d{1,9}(?:[.,]\d{1,6})?\s*[.!]?\s*",
         text, re.I,
     ):
         text = f"Multipliziere den Zähler mit {factor} und behalte den Nenner bei."
