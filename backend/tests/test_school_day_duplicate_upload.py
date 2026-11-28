@@ -13,6 +13,7 @@ from schulpilot import main, materials
 from schulpilot.db import DB, Family, Job, Material, MaterialUploadAlias, SchoolDay
 from sqlalchemy import func, select
 from test_school_day import allow_synthetic_test_transport, image_bytes
+from test_vocabulary_erasure_restore import records_for, restore, snapshot
 
 
 def _post(api, child, day, key, image=None):
@@ -158,3 +159,25 @@ def test_aliases_are_child_bound_exported_and_removed_with_the_photo(api, househ
     replacement = _post(api, child["id"], first_day, "artificial-upload-key-0002")
     assert replacement.status_code == 201
     assert replacement.json()["id"] != first.json()["id"]
+
+
+def test_deleted_photo_alias_does_not_return_from_an_older_backup(api, household):
+    """A verified erasure journal removes replay aliases with their source."""
+    allow_synthetic_test_transport()
+    _, child = household
+    day = _day(api, child["id"])
+    first = _post(api, child["id"], day, "artificial-restore-key-0001")
+    alias = _post(api, child["id"], day, "artificial-restore-key-0002")
+    assert first.status_code == alias.status_code == 201
+    material_id = first.json()["id"]
+    before_deletion = snapshot()
+    assert api.delete(f"/api/school-days/{day}/pages/{material_id}").status_code == 200
+    records = records_for({material_id})
+    assert any(record["scope"] == "material" for record in records)
+
+    def check(db):
+        assert db.get(Material, material_id) is None
+        assert db.get(MaterialUploadAlias, (child["id"], "artificial-restore-key-0002")) is None
+        assert db.get(SchoolDay, day) is not None
+
+    restore(before_deletion, records, check)
