@@ -299,3 +299,60 @@ def test_many_completed_intents_use_batched_source_validation(notebook):
         assert len(statements) <= 2
         assert len(rows) == 35
         assert all(row["automatic_preparation"]["status"] == "ready" for row in rows)
+
+
+def test_existing_open_round_for_secondary_page_is_directly_reachable(notebook):
+    intent_id, _ = prepare(notebook)
+    with DB.begin() as db:
+        unit = db.get(LearningUnit, notebook.old_id)
+        unit.status, unit.completed, unit.material_id = "paused", None, None
+        page = db.get(Material, notebook.refs[0]["id"])
+        db.add(UnitSource(unit_id=unit.id, material_id=page.id, revision=page.revision))
+    before = counts(notebook.child["id"])
+    notebook_auto.advance_one()
+    with DB() as db:
+        intent = db.get(NotebookAutoIntent, intent_id)
+        assert intent.status == "completed" and intent.job_id is None
+    assert item(notebook)["automatic_preparation"] == {"status": "ready", "unit_id": notebook.old_id}
+    assert counts(notebook.child["id"]) == before
+
+
+def test_reused_round_projection_excludes_foreign_stale_future_and_deferred(api, notebook):
+    from schulpilot.db import Child, LearningMemory
+
+    intent_id, _ = prepare(notebook)
+    sibling = create_child(api, notebook.parent, username="auto-other-child")
+    with DB.begin() as db:
+        intent = db.get(NotebookAutoIntent, intent_id)
+        intent.status, intent.job_id = "completed", None
+        child = db.get(Child, notebook.child["id"])
+        page = db.get(Material, notebook.refs[0]["id"])
+        unit = db.get(LearningUnit, notebook.old_id)
+        unit.status, unit.completed, unit.material_id = "paused", None, None
+        ref = UnitSource(unit_id=unit.id, material_id=page.id, revision=page.revision)
+        db.add(ref)
+        db.flush()
+
+        def view():
+            rows = [{"id": page.id, "kind": "material"}]
+            notebook_auto.annotate_plan(db, child, [rows])
+            return rows[0].get("automatic_preparation")
+
+        assert view() == {"status": "ready", "unit_id": unit.id}
+        unit.not_before = "9999-12-31"
+        assert view() is None
+        unit.not_before = None
+        ref.revision += 1
+        assert view() is None
+        ref.revision -= 1
+        unit.child_id = sibling["id"]
+        assert view() is None
+        unit.child_id = child.id
+        unit.status = "completed"
+        assert view() is None
+        unit.status = "paused"
+        memory = LearningMemory(unit_id=unit.id, child_id=child.id, source_signature="a" * 64,
+                                working={"round_deferral": {"reason": "already_done"}})
+        db.add(memory)
+        db.flush()
+        assert view() is None

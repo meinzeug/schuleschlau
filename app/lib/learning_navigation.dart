@@ -27,6 +27,9 @@ bool automaticPreparationCanOpen(dynamic item) {
   final info = item['automatic_preparation'];
   return info is Map &&
       ((info['job_id'] is String && (info['job_id'] as String).isNotEmpty) ||
+          (info['status'] == 'ready' &&
+              info['unit_id'] is String &&
+              (info['unit_id'] as String).isNotEmpty) ||
           (info['status'] == 'blocked' &&
               item['id'] is String &&
               (item['id'] as String).isNotEmpty));
@@ -131,9 +134,14 @@ Future<void> openPlanItem(
   if (autoLabel != null) {
     if (automaticPreparationCanOpen(item)) {
       final job = item['automatic_preparation']['job_id'];
+      final unit = item['automatic_preparation']['unit_id'];
       openRoute(
         context,
-        job is String && job.isNotEmpty
+        unit is String &&
+                unit.isNotEmpty &&
+                item['automatic_preparation']['status'] == 'ready'
+            ? '/unit/$unit'
+            : job is String && job.isNotEmpty
             ? '/learning-preparation/${data['child']['id']}/$job'
             : '/material/${item['id']}',
       );

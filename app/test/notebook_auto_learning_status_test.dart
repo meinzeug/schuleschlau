@@ -9,13 +9,13 @@ import 'package:schulpilot/ui.dart';
 import 'child_local_tools_ux88_test.dart' as common;
 import 'learning_subjects_151_test.dart' as fixture;
 
-Map<String, dynamic> material(String status, {String? job}) => {
+Map<String, dynamic> material(String status, {String? job, String? unit}) => {
   'id': 'material',
   'kind': 'material',
   'subject': 'Mathematik',
   'topic': 'Künstliches Thema',
   'status': 'not_started',
-  'automatic_preparation': {'status': status, 'job_id': job},
+  'automatic_preparation': {'status': status, 'job_id': job, 'unit_id': unit},
 };
 
 Future<http.Response> reply(http.Request q, Map<String, dynamic> item) async {
@@ -42,6 +42,45 @@ Future<http.Response> reply(http.Request q, Map<String, dynamic> item) async {
 }
 
 void main() {
+  testWidgets('Existing ready unit opens directly without starting a job', (
+    t,
+  ) async {
+    final calls = <http.Request>[];
+    final state = common.account((request) async {
+      calls.add(request);
+      return common.reply({'items': []});
+    });
+    final router = GoRouter(
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (context, _) => Scaffold(
+            body: TextButton(
+              onPressed: () => openPlanItem(context, state, {
+                'child': {'id': 'child'},
+              }, material('ready', unit: 'unit-1')),
+              child: const Text('Öffnen'),
+            ),
+          ),
+        ),
+        GoRoute(
+          path: '/unit/:id',
+          builder: (_, s) =>
+              Scaffold(body: Text('Lernrunde ${s.pathParameters['id']}')),
+        ),
+      ],
+    );
+    addTearDown(() async {
+      await t.pumpWidget(const SizedBox.shrink());
+      router.dispose();
+      state.dispose();
+    });
+    await t.pumpWidget(MaterialApp.router(routerConfig: router));
+    await t.tap(find.text('Öffnen'));
+    await t.pumpAndSettle();
+    expect(find.text('Lernrunde unit-1'), findsOneWidget);
+    expect(calls.where((request) => request.method != 'GET'), isEmpty);
+  });
   for (final (width, scale) in [(320.0, 1.0), (390.0, 1.0), (320.0, 2.0)]) {
     testWidgets(
       'Pending is understandable and never posts at $width / $scale',

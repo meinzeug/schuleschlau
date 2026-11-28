@@ -9,7 +9,7 @@ from fastapi import HTTPException
 from sqlalchemy import and_, delete, or_, select, update
 from sqlalchemy.orm import load_only
 
-from .db import DB, Child, Job, LearningUnit, Material, RateBucket, Session, UnitSource, User
+from .db import DB, Child, Job, LearningMemory, LearningUnit, Material, RateBucket, Session, UnitSource, User
 from .material_vocabulary import preview
 from .notebook_auto_models import NotebookAutoIntent
 from .notebook_practice import selection
@@ -77,7 +77,7 @@ def annotate_plan(db, child, lists):
             NotebookAutoIntent.child_id == child.id, NotebookAutoIntent.family_id == child.family_id,
             Material.id.in_(batch), Material.child_id == child.id,
             Material.confirmed.is_(True), Material.revision == NotebookAutoIntent.revision,
-        ).options(load_only(NotebookAutoIntent.id, NotebookAutoIntent.status),
+        ).options(load_only(NotebookAutoIntent.id, NotebookAutoIntent.status, NotebookAutoIntent.job_id),
                   load_only(Material.id, Material.revision),
                   load_only(Job.id, Job.child_id, Job.kind, Job.status, Job.payload, Job.result))))
         # A completed job is ready only when its claimed result still exists
@@ -90,6 +90,27 @@ def annotate_plan(db, child, lists):
             LearningUnit, LearningUnit.id == UnitSource.unit_id).where(
             LearningUnit.child_id == child.id, UnitSource.unit_id.in_(completed_ids),
             UnitSource.material_id.in_(batch)))) if completed_ids else set()
+        # A previous round can already contain this page as a secondary
+        # source. In that case the scheduler completes the intent without
+        # creating a job. Offer the saved open round directly, with no new
+        # provider work; never link a foreign, stale, future or deferred one.
+        existing_materials = {material.id for intent, material, job in rows
+                              if intent.status == "completed" and intent.job_id is None and job is None}
+        existing_units = {}
+        if existing_materials:
+            from .learning import local_day
+
+            today = local_day(child).isoformat()
+            matches = db.execute(select(UnitSource.material_id, UnitSource.revision, LearningUnit.id)
+                .join(LearningUnit, LearningUnit.id == UnitSource.unit_id)
+                .outerjoin(LearningMemory, LearningMemory.unit_id == LearningUnit.id)
+                .where(UnitSource.material_id.in_(existing_materials), LearningUnit.child_id == child.id,
+                       LearningUnit.status.in_(("active", "paused")),
+                       or_(LearningUnit.not_before.is_(None), LearningUnit.not_before <= today),
+                       LearningMemory.working["round_deferral"].as_string().is_(None))
+                .order_by(UnitSource.material_id, LearningUnit.created.desc(), LearningUnit.id.desc()))
+            for material_id, revision, unit_id in matches:
+                existing_units.setdefault((material_id, revision), unit_id)
         for intent, material, job in rows:
             valid_job = (job is not None and job.child_id == child.id and job.kind == "unit"
                          and _includes_source(job.payload, material))
@@ -106,6 +127,11 @@ def annotate_plan(db, child, lists):
                 status = "blocked"
             elif intent.status == "completed" and valid_job and job.status == "completed":
                 status = "ready"
+            elif intent.status == "completed" and intent.job_id is None and job is None:
+                unit_id = existing_units.get((material.id, material.revision))
+                if unit_id:
+                    statuses[material.id] = {"status": "ready", "unit_id": unit_id}
+                continue
             else:
                 continue
             value = {"status": status}
