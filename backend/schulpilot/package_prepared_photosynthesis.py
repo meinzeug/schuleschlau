@@ -53,8 +53,10 @@ def bases(content):
             boundary = max(content.rfind(mark, 0, match.start()) for mark in ("\n", ".", "!", "?"))
             prefix = content[boundary + 1:match.start()]
             suffix = content[match.end():match.end() + 90]
-            if (re.search(r"\b(?:falsch\w*|gegenbeispiel|nicht|niemals|keinesfalls)\b", prefix, re.I)
-                    or re.match(r"\s*(?:dies(?:e|er|es)?|das)\s+(?:aussage\s+)?ist\s+falsch\b", suffix, re.I)):
+            if (re.search(r"\b(?:falsch\w*|gegenbeispiel|fehler\w*|irrtum|nicht|niemals|keinesfalls)\b", prefix, re.I)
+                    or re.match(r"\s*(?:dies(?:e|er|es)?|das)\s+(?:aussage\s+)?ist\s+falsch\b", suffix, re.I)
+                    or re.search(r"\b(?:falsch|gegenbeispiel|irrtum|widerlegt)\s*[.!:]\s*$",
+                                 content[max(0, match.start() - 120):match.start()], re.I)):
                 continue
         quote = match.group(0)
         if kind == "parts":
@@ -235,15 +237,21 @@ def bind_followup(schema, payload):
         count = study.get("question_count")
         if type(count) is not int or not isinstance(tasks, list) or len(tasks) != count:
             return None
-        # Every task anchor must be a literal passage of this exact process,
-        # not merely another topic on the same page or in the same subject.
-        quote = " ".join(candidates[0]["block"]["source_excerpt"].casefold().split())
+        from .biology_photosynthesis_facts import supports_anchor
+
+        # Keep each additional fact on the very same source as the verified
+        # process. Only complete, specifically supported sentences qualify.
+        selected = candidates[0]
+        refs = selected["source_refs"]
+        sources = (payload.get("visual_context") or {}).get("sources", [])
+        matches = [row for row in sources if row.get("ref") in refs and isinstance(row.get("content"), str)]
+        if len(refs) != 1 or len(matches) != 1:
+            return None
+        content = matches[0]["content"]
+        quote = selected["block"]["source_excerpt"]
         for task in tasks:
             anchor = task.get("source_excerpt") if isinstance(task, dict) else None
-            if not isinstance(anchor, str) or len(anchor.strip()) < 8:
-                return None
-            value = " ".join(anchor.casefold().split())
-            if value not in quote:
+            if not supports_anchor(content, quote, anchor):
                 return None
     binding = StudyUnitBinding(tuple(candidates)) if is_study else UnitBinding(tuple(candidates))
     wrapper = {"$defs": schema["$defs"], "properties": {"units": {"items": copy.deepcopy(

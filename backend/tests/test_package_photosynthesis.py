@@ -384,6 +384,16 @@ def test_understanding_stage_binds_only_supported_source_and_hides_literal_answe
         {"source_excerpt": "Der Zellkern steuert die Zelle."}]}
     assert bind_followup(schema, {**payload, "study_block": mixed_tasks}) is None
     assert bind_followup(schema, {**payload, "study_block": {"mode": "understand", "question_count": 2}}) is None
+    water = "Pflanzen nehmen Wasser mit ihren Wurzeln auf."
+    related_source = {**source, "content": water + "\n\n" + SOURCE_ENERGY}
+    related_tasks = {**payload["study_block"], "tasks": [{"source_excerpt": water}, payload["study_block"]["tasks"][1]]}
+    related = {**payload, "study_block": related_tasks,
+        "visual_context": {**payload["visual_context"], "sources": [related_source]}}
+    assert bind_followup(schema, related) is not None
+    # A matching sentence from another source cannot complete this process.
+    separate = {**related, "visual_context": {**related["visual_context"], "sources": [source,
+        {**source, "ref": "p2", "content": water}]}}
+    assert bind_followup(schema, separate) is None
     incomplete = {**payload, "visual_context": {**payload["visual_context"],
         "sources": [{**source, "content": SOURCE_ENERGY.replace("Dabei entsteht Sauerstoff, der an die Luft gelangt.", "")}]}}
     assert bind_followup(schema, incomplete) is None
