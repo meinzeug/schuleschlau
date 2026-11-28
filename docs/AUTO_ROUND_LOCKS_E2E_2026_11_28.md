@@ -90,8 +90,19 @@ Screenshots des künstlichen Durchlaufs:
 
 Die vier großen Grafik-Cards stehen im mobilen Dialog untereinander. Für die
 Gesamtdarstellung ist längeres Scrollen nötig; eine kompaktere, trotzdem
-zugängliche Darstellung bleibt ein offener Verbesserungspunkt. Der Lauf ist
+zugängliche Darstellung wurde anschließend ergänzt. Der Lauf ist
 kein Nachweis für beliebige Modellformulierungen oder ein natives Android-Gerät.
+
+Die ergänzte Darstellung wurde separat mit dem tatsächlichen Flutter-Widget
+`LearningExplanation` und einer ausschließlich künstlichen, bereits
+freigegebenen `30/9`-Lösung im lokalen Headless-Chrome bei 390 × 844
+CSS-Pixeln sichtbar geprüft. Die [kompakte Ansicht](evidence/auto-round-product-2026-11-28/compact-390.png)
+zeigt drei Ganze und drei Neuntel gemeinsam. Durch tatsächlichen Klick auf
+„Einzelteile ansehen“ erschien die [Ansicht der 30 Neuntel](evidence/auto-round-product-2026-11-28/individual-390.png).
+Die nachbaubare Vorschau liegt unter `app/test/fixtures/fraction_product_390_preview.dart`;
+sie stellt nur den bereits aufgedeckten Widgetzustand dar und hat keine API,
+keinen Benutzerzugang und keinen Anbieteraufruf. Sie ersetzt keine vollständige
+erneute Browserprüfung der Lernrunde oder Prüfung auf einem Android-Gerät.
 
 Die temporären Testdatenbanken, Browserdaten, Routendatei und Testprozesse
 wurden nach der Prüfung entfernt. Es gab keinen Produktivdatenzugriff und
