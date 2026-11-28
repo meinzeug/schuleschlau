@@ -596,6 +596,21 @@ class _StudyPathPanelState extends State<StudyPathPanel>
               ? 'Lernschritte suchen'
               : 'Etappen durchsuchen',
           prefixIcon: Icon(Icons.search_rounded),
+          suffixIcon: blockSearch.text.isEmpty
+              ? null
+              : IconButton(
+                  tooltip: state.isChild
+                      ? 'Lernschrittsuche leeren'
+                      : 'Etappensuche leeren',
+                  onPressed: () {
+                    if (!active || ModalRoute.of(context)?.isCurrent == false) {
+                      return;
+                    }
+                    FocusManager.instance.primaryFocus?.unfocus();
+                    setState(blockSearch.clear);
+                  },
+                  icon: const Icon(Icons.close_rounded),
+                ),
         ),
         onChanged: (_) {
           if (ownerMatches) setState(() {});
