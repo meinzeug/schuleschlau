@@ -124,6 +124,15 @@ Laufs betrugen 0,001111 USD (Luna-OCR), 0,018096 USD (Sol-Gegenprüfung),
 Biologieläufe beträgt damit **0,754692 USD**. Diese enge Prüfung belegt weder
 allgemein hilfreiche Hinweise noch die Abdeckung anderer Fächer und Quellen.
 
+Eine lokale Prüfung der zwei festen Kurzantworten ergab außerdem: Die
+Musterantworten „Wurzeln“ und „Wachstum und Energie“ werden als richtig
+erkannt. Die ebenfalls inhaltlich passenden Formulierungen „mit den Wurzeln“
+und „Energie und Wachstum“ bleiben `uncertain`; sie werden also nicht falsch,
+aber auch nicht als selbstständig richtig gewertet. Diese Einschränkung bleibt
+bewusst bestehen, weil der aktuelle Vertrag für erste Sachpakete keine
+zusätzlichen Antwortvarianten vorsieht. Sie ist kein Beleg für eine allgemeine
+semantische Antwortbewertung.
+
 Ein automatisierter Chrome-Test bediente für jede der vier künstlichen Szenen
 bei 390 Pixeln den Wechsel zum zweiten Schritt. Separat wurden vier Screenshots
 der finalen Szene in einer lokalen Flutter-Vorschau bei 390 × 844 Pixeln

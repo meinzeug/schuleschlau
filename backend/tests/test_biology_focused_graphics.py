@@ -250,3 +250,16 @@ def test_public_mobile_fixture_matches_exact_synthetic_candidates():
         block.pop("source_excerpt")
         block["scene"] = learning_scenes.public_scene(learning_scenes.SceneV1.model_validate(block["scene"]))
         assert row["block"] == block
+
+
+@pytest.mark.parametrize("index,answer", [
+    (0, "mit den Wurzeln"),
+    (1, "Energie und Wachstum"),
+])
+def test_other_correct_prose_is_not_mistakenly_marked_incorrect(index, answer):
+    from schulpilot.answer_evaluation import evaluate
+    from schulpilot.biology_entry_plan import fixed_tasks
+
+    task = fixed_tasks("12345678")[index]
+    assert evaluate(task, task["answer"])["outcome"] == "correct"
+    assert evaluate(task, answer)["outcome"] == "uncertain"
