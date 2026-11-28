@@ -319,6 +319,21 @@ void main() {
     );
   }
 
+  testWidgets('Paused photos without a date do not show an empty separator', (
+    tester,
+  ) async {
+    final data = _overview();
+    data['daily_capture'] = {'status': 'skipped'};
+    data['pending_preparations'] = [
+      {'day_id': 'old-day', 'status': 'failed'},
+    ];
+    await _openHome(tester, data, width: 320, textScale: 1.5);
+    await tester.ensureVisible(find.text('Heftfotos gespeichert'));
+    expect(find.text('Vorbereitung pausiert'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets(
     'Push activity refreshes the same open home without another login',
     (tester) async {

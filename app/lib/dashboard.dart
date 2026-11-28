@@ -2322,6 +2322,7 @@ class _ChildPreparationLink extends StatelessWidget {
   Widget build(BuildContext context) {
     final status = preparation['status'];
     final paused = status == 'failed' || status == 'blocked';
+    final date = _shortDate(preparation['date']);
     final title = status == 'needs_review'
         ? 'Fotos ansehen'
         : status == 'needs_photo'
@@ -2348,8 +2349,10 @@ class _ChildPreparationLink extends StatelessWidget {
             status == 'processing'
                 ? 'Wird im Hintergrund vorbereitet.'
                 : paused
-                ? 'Vorbereitung pausiert · ${_shortDate(preparation['date'])}'
-                : _shortDate(preparation['date']),
+                ? date.isEmpty
+                      ? 'Vorbereitung pausiert'
+                      : 'Vorbereitung pausiert · $date'
+                : date,
           ),
           trailing: Icon(Icons.chevron_right_rounded),
           onTap: () {
