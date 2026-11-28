@@ -506,7 +506,9 @@ def allow_reserved(monkeypatch):
                 provider=config.provider,
                 model=config.model,
                 config_revision=config.revision,
-                reserved_micros=17,
+                # Match the route bound to the reserved OCR job. Publication
+                # deliberately rejects a receipt for another reservation.
+                reserved_micros=config.reserve_micros,
                 bucket_ids=[],
                 input_tokens=0,
                 output_tokens=0,
@@ -943,3 +945,34 @@ def test_job_status_binds_extract_to_its_actual_material_and_denies_sibling(api,
         assert client.get(f"/api/materials/{foreign}").status_code == 404
     with DB() as db:
         assert db.scalar(select(func.count()).select_from(Usage)) == 0
+
+
+def test_extract_publication_rejects_a_mismatched_reserved_amount(monkeypatch):
+    from types import SimpleNamespace
+
+    from schulpilot import providers, worker
+
+    config = SimpleNamespace(provider="openrouter", model="artificial", revision=3, reserve_micros=250000)
+    job = SimpleNamespace(id="test-job", child_id="test-child")
+    usage = SimpleNamespace(child_id=job.child_id, function="extract", provider=config.provider,
+                            model=config.model, config_revision=config.revision, reserved_micros=17)
+
+    class FakeDB:
+        def get(self, *_args):
+            return config
+
+        def refresh(self, _row):
+            pass
+
+        def scalar(self, _query):
+            return usage
+
+    seen = []
+    monkeypatch.setattr(worker, "job_config", lambda *_args: config)
+    monkeypatch.setattr(providers, "external_allowed", lambda *_args, **_kwargs: seen.append(True))
+    with pytest.raises(ProviderError, match="KI-Einstellung"):
+        worker.check_extract_publication(FakeDB(), job, False)
+    assert not seen
+    usage.reserved_micros = config.reserve_micros
+    worker.check_extract_publication(FakeDB(), job, False)
+    assert seen == [True]
