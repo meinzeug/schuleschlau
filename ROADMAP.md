@@ -1390,6 +1390,12 @@ Bei der Bestandsaufnahme vom 31.10. waren physische Android- und aktuelle sichtb
 
 - [ ] **P1 – Alle Kinderansichten sprachlich und in ihrer Bedienung entrümpeln**
 
+  - [x] **Fehlerhafte Brucheingaben verständlich erklären.** Ungültige Zähler,
+    Nenner null und führende Nullen erhalten kurze Hinweise; eine noch
+    unvollständige Eingabe bekommt einen neutralen Hinweis. Antworten und
+    Bewertungsregeln bleiben unverändert. Synthetische Lernrundentests prüfen
+    beide Eingabemodi bei 320 und 390 Pixeln und vergrößerter Schrift.
+
   - [x] **Hausaufgabenfilter ohne verdeckende Tastatur zurücksetzen.**
     Nach Filterwechsel oder bewusstem Zurücksetzen wird der Suchfokus
     freigegeben. Synthetische Widgettests prüfen 320 und 390 Pixel,
