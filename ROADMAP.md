@@ -1383,6 +1383,13 @@ Bei der Bestandsaufnahme vom 31.10. waren physische Android- und aktuelle sichtb
 
 - [ ] **P1 – Alle Kinderansichten sprachlich und in ihrer Bedienung entrümpeln**
 
+  - [x] **Fotostatus und nicht verfügbare Runden klar anzeigen.** Ein voller
+    Fototag nennt vorgemerkte, neue und bereits bestätigte Seiten entsprechend
+    dem tatsächlichen Zustand. Eine nicht mehr zugängliche Runde führt Kinder
+    zurück zum Lernen statt in eine Statusschleife. Synthetische Flutter- und
+    Chrome-Webrunnerfälle prüfen 320/390 Pixel und größere Schrift; eine
+    vollständige Geräte- und Kinderabnahme bleibt offen.
+
   - [x] **Leeren Prüfungsfilter im Hefter verständlich zurücksetzen.**
     Die leere Filteransicht behauptet keinen leeren Hefter; „Alle Fächer
     zeigen“ entfernt den Prüfungsfilter ebenso wie weitere Filter. Künstliche
