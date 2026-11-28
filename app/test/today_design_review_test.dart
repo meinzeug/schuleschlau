@@ -64,6 +64,54 @@ const actions = {
 };
 
 void main() {
+  for (final width in [320.0, 390.0]) {
+    testWidgets(
+      'Today elapsed seconds remain readable before the goal at $width',
+      (tester) async {
+        tester.view.physicalSize = Size(width, 780);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final semantics = tester.ensureSemantics();
+        final elapsed = childTodayElapsed(1199 / 60, 1199);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: appTheme(),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(2)),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: ChildTodayProgress(
+                  activeMinutes: 1199 / 60,
+                  activeSeconds: 1199,
+                  goalMinutes: 20,
+                  goalRequired: true,
+                  goalMet: false,
+                  completed: 0,
+                  description:
+                      'Tagesziel offen · Heute $elapsed von 20 Min. aktiv',
+                  onOpen: () {},
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('ca. 19 Min. 59 Sek.'), findsOneWidget);
+        expect(find.text('Mindestziel erreicht'), findsNothing);
+        expect(
+          find.bySemanticsLabel(RegExp(r'Tagesziel offen.*19 Min\. 59 Sek\.')),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+        semantics.dispose();
+      },
+    );
+  }
+
   for (final brightness in Brightness.values) {
     testWidgets(
       'Independent Today tools at 320px and 200% stay readable in $brightness',

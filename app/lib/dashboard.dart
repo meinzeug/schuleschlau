@@ -1402,6 +1402,9 @@ class _ChildHomeContentState extends State<_ChildHomeContent> {
     final activeMinutes =
         activeLearningMinutes(plan, 'daily') ??
         data['day_summary']?['active_minutes_approx'];
+    final activeSeconds = plan['daily_active_seconds'] is num
+        ? plan['daily_active_seconds'] as num
+        : null;
     final dailyGoal =
         plan['daily_goal_minutes'] ?? child['preferences']?['daily_minutes'];
     final completed = (plan['completed_today'] as num? ?? 0).toInt();
@@ -1860,6 +1863,7 @@ class _ChildHomeContentState extends State<_ChildHomeContent> {
           learningTime: activeMinutes is num && dailyGoal is num
               ? ChildTodayProgress(
                   activeMinutes: activeMinutes.toDouble(),
+                  activeSeconds: activeSeconds,
                   goalMinutes: dailyGoal.toDouble(),
                   goalRequired: goalRequired,
                   goalMet: goalMet,
@@ -1868,8 +1872,8 @@ class _ChildHomeContentState extends State<_ChildHomeContent> {
                     if (current()) _showChildLearningTime(context, state, plan);
                   },
                   description: goalRequired
-                      ? '${goalMet ? 'Tagesziel geschafft' : 'Tagesziel offen'} · Heute ca. ${learningMinutes(activeMinutes)} von ${learningMinutes(dailyGoal)} Min. aktiv'
-                      : 'Heute ca. ${learningMinutes(activeMinutes)} Min. aktiv · ohne festes Lernziel',
+                      ? '${goalMet ? 'Tagesziel geschafft' : 'Tagesziel offen'} · Heute ${childTodayElapsed(activeMinutes, activeSeconds)} von ${learningMinutes(dailyGoal)} Min. aktiv'
+                      : 'Heute ${childTodayElapsed(activeMinutes, activeSeconds)} aktiv · ohne festes Lernziel',
                 )
               : null,
           pageSummary: counted(

@@ -1374,6 +1374,14 @@ Bei der Bestandsaufnahme vom 31.10. waren physische Android- und aktuelle sichtb
 
 - [ ] **P1 – Alle Kinderansichten sprachlich und in ihrer Bedienung entrümpeln**
 
+  - [x] **Lernzeit auf Heute ohne Dezimalminuten anzeigen.** Liegen
+    Serversekunden vor, sieht das Kind Minuten und Sekunden; bei älteren
+    Servern bleibt der ungefähre Minutenwert erhalten. Die Anzeige rundet ein
+    noch offenes Ziel nicht auf. Synthetische Fälle prüfen Zielgrenzen sowie
+    kleine Ansichten und große Schrift; die Anzeige und ihr Semantiktext
+    wurden auch im Chrome-Webrunner geprüft. Der tatsächliche Lernstand und
+    die Zielerfüllung bleiben unverändert servergebunden.
+
   - [x] **Pausierte Fotovorbereitung auf Heute verständlich anzeigen.**
     Neben einer verfügbaren Lernrunde benennt die Karte gespeicherte Heftfotos
     und die pausierte Vorbereitung statt nur „Vorbereitung ansehen“. Die

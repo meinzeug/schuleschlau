@@ -106,6 +106,16 @@ Future<GoRouter> _openHome(
 }
 
 void main() {
+  test('Child elapsed time uses seconds without rounding up the goal', () {
+    expect(childTodayElapsed(0, 0), 'ca. 0 Min.');
+    expect(childTodayElapsed(0.5, 30), 'ca. 30 Sek.');
+    expect(childTodayElapsed(1, 60), 'ca. 1 Min.');
+    expect(childTodayElapsed(1199 / 60, 1199), 'ca. 19 Min. 59 Sek.');
+    expect(childTodayElapsed(20, 1200), 'ca. 20 Min.');
+    expect(childTodayElapsed(6.9, null), 'ca. 6,9 Min.');
+    expect(childTodayElapsed(6.9, double.nan), 'ca. 6,9 Min.');
+  });
+
   testWidgets('A due review identifies itself on the main action', (
     tester,
   ) async {
@@ -638,7 +648,7 @@ void main() {
         await tester.ensureVisible(find.text('Heutige Seiten scannen'));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
-        await tester.ensureVisible(find.text('ca. 19,9 Min.'));
+        await tester.ensureVisible(find.text('ca. 19 Min. 59 Sek.'));
         await tester.pumpAndSettle();
         expect(find.text('Mindestziel erreicht'), findsNothing);
         expect(requests.where((request) => request.method != 'GET'), isEmpty);

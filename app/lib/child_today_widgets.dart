@@ -360,8 +360,23 @@ class ChildTodayTile extends StatelessWidget {
   }
 }
 
+/// Prefer a familiar minute/second display when the server supplies seconds.
+/// Older servers only provide an approximate decimal value.
+String childTodayElapsed(num minutes, num? seconds) {
+  if (seconds != null && seconds.isFinite && seconds >= 0) {
+    final total = seconds.floor();
+    final wholeMinutes = total ~/ 60;
+    final remainder = total % 60;
+    if (remainder == 0) return 'ca. $wholeMinutes Min.';
+    if (wholeMinutes == 0) return 'ca. $remainder Sek.';
+    return 'ca. $wholeMinutes Min. $remainder Sek.';
+  }
+  return 'ca. ${learningMinutes(minutes)} Min.';
+}
+
 class ChildTodayProgress extends StatelessWidget {
   final double activeMinutes, goalMinutes;
+  final num? activeSeconds;
   final bool goalRequired, goalMet;
   final int completed;
   final String description;
@@ -369,6 +384,7 @@ class ChildTodayProgress extends StatelessWidget {
   const ChildTodayProgress({
     super.key,
     required this.activeMinutes,
+    this.activeSeconds,
     required this.goalMinutes,
     required this.goalRequired,
     required this.goalMet,
@@ -437,7 +453,7 @@ class ChildTodayProgress extends StatelessWidget {
                       ],
                     ),
                     Text(
-                      'ca. ${learningMinutes(activeMinutes)} Min.',
+                      childTodayElapsed(activeMinutes, activeSeconds),
                       style: TextStyle(
                         fontSize: 18,
                         height: 1.2,
