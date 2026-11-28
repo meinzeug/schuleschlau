@@ -7,7 +7,6 @@ import time
 
 from fastapi import HTTPException
 from sqlalchemy import and_, delete, or_, select, update
-from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import load_only
 
 from .db import DB, Child, Job, LearningUnit, Material, RateBucket, Session, UnitSource, User
@@ -174,19 +173,9 @@ def lock_publication_session(db, job):
 
 def _try_lock_authority(db, intent):
     """Defer a busy account without reserving a job or holding a stale check."""
-    if db.bind.dialect.name == "sqlite":
-        return True  # The caller already holds SQLite's writer lock.
-    if db.bind.dialect.name != "postgresql":
-        raise RuntimeError("Automatic preparation requires PostgreSQL or SQLite")
-    try:
-        with db.begin_nested():
-            db.scalar(select(User.id).where(User.id == intent.user_id).with_for_update(read=True, nowait=True))
-            db.scalar(select(Session.id).where(Session.id == intent.session_id).with_for_update(nowait=True))
-        return True
-    except OperationalError as error:
-        if getattr(error.orig, "sqlstate", None) != "55P03":
-            raise
-        return False
+    from .security import try_lock_sender_after_child
+
+    return try_lock_sender_after_child(db, intent.user_id, intent.session_id)
 
 
 def _advance(db, intent_id):

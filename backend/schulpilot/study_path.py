@@ -644,6 +644,12 @@ def enqueue_block(db, p, day_id, block_id, idempotency, *, automatic=False):
             "Die Beispielseiten haben feste Beispielaufgaben. Eigene Lernreisen starten mit deinen bestätigten Seiten.",
         )
     reserve(db, family, child.id, job.id, "unit")
+    if automatic:
+        from .providers import external_allowed
+        from .schulbuddy import lock_installation_for_commit
+
+        lock_installation_for_commit(db)
+        external_allowed(job_config(db, job, "unit"), db=db)
     block["job_id"] = job.id
     day.learning_plan = value
     db.commit()
@@ -799,6 +805,17 @@ def process(job_id):
             if not job or job.status != "running":
                 return
             db.execute(update(Child).where(Child.id == job.child_id).values(grade=Child.grade))
+            db.refresh(job)
+            if job.status != "running":
+                return
+            if automatic:
+                from .schulbuddy import lock_sender_after_child
+
+                origin = job.payload.get("study_authority")
+                if not isinstance(origin, dict) or not all(isinstance(origin.get(k), str) and origin[k]
+                                                           for k in ("user_id", "session_id")):
+                    raise ProviderError("Die Anmeldung für diese Vorbereitung ist nicht mehr verfügbar.")
+                lock_sender_after_child(db, origin["user_id"], origin["session_id"])
             day, child, block, items = job_context(db, job)
             if automatic:
                 from .learning_evidence_marker import matches, snapshot
@@ -867,7 +884,26 @@ def process(job_id):
             from .school_preparation import resume_rounds_after_manual_success
 
             resume_rounds_after_manual_success(db, day, child, job, block)
-            settle(db, db.scalar(select(Usage).where(Usage.job_id == job.id)), result)
+            usage = db.scalar(select(Usage).where(Usage.job_id == job.id))
+            if automatic:
+                from .schulbuddy import lock_installation_for_commit, lock_provider_for_commit
+
+                with db.no_autoflush:
+                    lock_provider_for_commit(db)
+                    settle(db, usage, result)
+                    lock_installation_for_commit(db)
+                db.flush()
+                base_config = db.get(ProviderConfig, 1)
+                if not base_config:
+                    raise ProviderError("Die KI-Einstellung ist nicht mehr verfügbar.")
+                db.refresh(base_config)
+                current_config = job_config(db, job, "unit")
+                if (current_config.revision, current_config.provider, current_config.model) != (
+                        values["revision"], values["provider"], values["model"]):
+                    raise ProviderError("Die KI-Einstellungen wurden während der Vorbereitung geändert.")
+                external_allowed(current_config, db=db)
+            else:
+                settle(db, usage, result)
     except Exception as error:
         reason = (
             str(error)

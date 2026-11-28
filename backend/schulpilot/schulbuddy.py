@@ -87,8 +87,8 @@ def lock_sender_after_child(db, user_id, session_id):
 def lock_provider_for_commit(db):
     """Make a final provider check atomic with this short database commit.
 
-    This comes after reservation/settlement, not before usage-bucket writes,
-    matching the billing path. Never keep the lock over a provider call.
+    This precedes usage-bucket settlement, matching reservation's Provider →
+    bucket order. Never keep the lock over a provider call.
     """
     if db.bind.dialect.name == "postgresql":
         try:
@@ -797,17 +797,14 @@ def process(job_id):
             turn.status, turn.reply, turn.error = "ready", reply, None
             job.status, job.finished, job.result = "completed", int(now()), {"question_id": turn.id}
             # Claim the Job before Usage, like the interruption reaper. Then
-            # suppress autoflush until the provider NOWAIT lock: settle can
-            # mark ProviderConfig dirty for a price/fee overrun, and an
-            # implicit UPDATE here could otherwise wait while holding Usage.
+            # The provider NOWAIT lock precedes all usage-bucket writes; a
+            # conflict rolls publication back without losing its cost receipt.
             db.flush()
             usage = db.scalar(select(Usage).where(Usage.job_id == job.id))
             with db.no_autoflush:
+                lock_provider_for_commit(db)
                 if usage:
                     settle(db, usage, result)
-                # Never hold provider rows while waiting for external inference.
-                # Usage locks come first; a conflict rolls everything back.
-                lock_provider_for_commit(db)
                 lock_installation_for_commit(db)
             # Preserve a pending cost-overrun stop before refreshing provider
             # rows in configured(); an overrun then fails the normal recheck.

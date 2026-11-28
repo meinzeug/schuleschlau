@@ -126,6 +126,23 @@ def authenticated(request: Request, db=Depends(get_db)):
     return Principal(user, session)
 
 
+def try_lock_sender_after_child(db, user_id, session_id):
+    """Defer a busy sender without invalidating an outer reservation transaction."""
+    if db.bind.dialect.name == "sqlite":
+        return True  # The caller holds SQLite's writer lock through Child.
+    if db.bind.dialect.name != "postgresql":
+        raise RuntimeError("Sender serialization is supported only on PostgreSQL and SQLite")
+    try:
+        with db.begin_nested():
+            db.scalar(select(User.id).where(User.id == user_id).with_for_update(read=True, nowait=True))
+            db.scalar(select(Session.id).where(Session.id == session_id).with_for_update(nowait=True))
+        return True
+    except OperationalError as error:
+        if getattr(error.orig, "sqlstate", None) != "55P03":
+            raise
+        return False
+
+
 def lock_session_after_child(db, user_id, session_id):
     """Revalidate and serialize a mutation against revocation after Child.
 

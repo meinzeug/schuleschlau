@@ -1035,6 +1035,17 @@ def reserve(db, family, child_id, job_id, function, synthetic_fixture=False, *, 
     return usage
 
 
+def lock_accounting_provider(db):
+    """Ledger writers use Provider → buckets, like reservation.
+
+    Usage/Job locks may already be held; never hold this across a network call.
+    """
+    identifier = db.scalar(select(ProviderConfig.id).where(ProviderConfig.id == 1).with_for_update())
+    if not identifier:
+        raise ProviderError("Die KI-Kosteneinstellung ist nicht mehr verfügbar.")
+    return db.get(ProviderConfig, identifier)
+
+
 def settle(db, usage, result=None, failed=False):
     persistent = isinstance(usage, Usage)
     if persistent:
@@ -1043,6 +1054,19 @@ def settle(db, usage, result=None, failed=False):
         if usage.settlement_version:
             return
         usage.settlement_version = 1
+    # Fees can exceed a reservation even if the model charge alone does not.
+    # When neither overrun path exists, do not wait on an operator: a failed
+    # provider lock must still be able to record an ordinary billed result.
+    fee_quote = None
+    if persistent:
+        from .child_cost_controls import usage_quote
+        from .child_cost_models import UsageCostBalance
+
+        fee_quote = usage_quote(usage, balance=db.get(UsageCostBalance, usage.id))
+    candidate_cost = result.cost_micros if result is not None else getattr(usage, "cost_micros", None)
+    if (candidate_cost is not None and
+            (fee_quote is not None or candidate_cost > usage.reserved_micros)):
+        lock_accounting_provider(db)
     known = result is not None and result.cost_micros is not None
     if persistent and result:
         telemetry = dict(result.telemetry or {})

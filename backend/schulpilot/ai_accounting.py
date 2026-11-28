@@ -117,11 +117,14 @@ def allocate_fee(db, amount):
 def settle_child(db, usage):
     from .child_cost_controls import balance_value, sync_balance, usage_quote
     from .child_cost_models import UsageCostBalance
-
     previous = db.get(UsageCostBalance, usage.id)
     quote = usage_quote(usage, balance=previous)
     if not quote:
         return
+    if usage.cost_micros is not None:
+        from .providers import lock_accounting_provider
+
+        lock_accounting_provider(db)
     # A later verified provider correction must not allocate the same credits
     # again. Preserve its historical fee basis and explicitly flag a mismatch.
     if usage.cost_micros is not None and usage.allocated_fee_micros is None:
@@ -223,6 +226,9 @@ def reconcile_one():
             row = db.scalar(select(Usage).where(Usage.id == usage_id).with_for_update())
             if not row or row.cost_source == "generation" or row.status == "reserved":
                 return True
+            from .providers import lock_accounting_provider
+
+            lock_accounting_provider(db)
             if row.cost_micros is not None:
                 from .child_cost_controls import sync_balance
 

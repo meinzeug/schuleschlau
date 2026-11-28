@@ -989,9 +989,9 @@ def _process(job_id):
                 from .schulbuddy import lock_installation_for_commit, lock_provider_for_commit
 
                 with db.no_autoflush:
+                    lock_provider_for_commit(db)
                     if usage:
                         settle(db, usage, result)
-                    lock_provider_for_commit(db)
                     lock_installation_for_commit(db)
                 db.flush()
                 validate_first(db, job)

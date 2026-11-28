@@ -997,6 +997,12 @@ def advance_auto_rounds(day_id):
                 raise ProviderError("Die Vorbereitung ist nicht mehr aktuell.")
             if type(auto.get("retry_after")) is int and auto["retry_after"] > now():
                 return False
+            if not all(isinstance(state.get(key), str) and state[key] for key in ("user_id", "session_id")):
+                raise ProviderError("Die Anmeldung für die Vorbereitung ist nicht mehr verfügbar.")
+            from .security import try_lock_sender_after_child
+
+            if not try_lock_sender_after_child(db, state["user_id"], state["session_id"]):
+                return False
             child, _family = authority(db, day, state)
             _check_sources(db, day, state)
             if (not plan_sources_current(db, day)

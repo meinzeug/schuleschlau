@@ -252,9 +252,9 @@ zudem die genaue Fassung der Prüfeinstellung nach der Reservierung nochmals
 kontrolliert. Eine gleichzeitig geänderte Einstellung rollt den noch nicht
 bezahlten Auftrag samt Reservierung zurück.
 
-Nach der Antwort werden die Kosten wie bisher verbucht und anschließend die
-Anbieter- und Installationszeilen in der bestehenden Ledger-Reihenfolge kurz
-ohne Warten gesperrt. Die Route und Datenschutzfreigabe werden frisch geprüft.
+Nach der Antwort wird die Anbieterzeile vor der Kostenverbuchung kurz ohne
+Warten gesperrt. Erst nach den Ledgerbuchungen folgt die Installationszeile
+ebenfalls ohne Warten. Route und Datenschutzfreigabe werden frisch geprüft.
 Ist eine Betreiberänderung schon aktiv, wird die Veröffentlichung verworfen;
 der separate Fehlerabschluss verbucht den bekannten Anbieterpreis. Erlangt
 die OCR zuerst die Sperren, wartet die Änderung bis zum Commit. Das gilt für
@@ -291,3 +291,27 @@ Quelländerungspfade. Der zusätzliche Intent-Absendervergleich greift nur bei
 eindeutig anhand der gespeicherten Material-, Revisions- und Jobverknüpfung
 zuordenbaren automatischen Aufträgen; fehlende oder beschädigte Verknüpfungen
 sind damit nicht pauschal repariert.
+
+### Automatische Folgeetappen und Abrechnung bei Preisüberschreitung
+
+Der automatische Tagesplan sperrt vor der Reservierung zusätzlich Benutzer
+und Sitzung ohne Warten und prüft sie danach erneut. Eine belegte Sperre
+verschiebt allein die noch unbezahlte Planung. Vor dem Reservierungscommit
+wird die Installationsfreigabe erneut gesperrt und die Anbieterfreigabe frisch
+gelesen. Vor der Veröffentlichung werden dieselbe Sitzung und der Benutzer
+sowie die Anbieter- und Installationsfreigabe kontrolliert; Änderungen an
+Seiten oder Planung bleiben durch die Kindersperre und vorhandene Prüfungen
+geschützt. Alte Antworten und bekannte Kosten bleiben erhalten. Es werden
+keine Datenbanksperren während der KI-Anfrage gehalten.
+
+Ein PostgreSQL-Renntest zeigte zuvor einen echten Deadlock zwischen einer
+parallelen Reservierung (Anbieter vor globalem Kostenbucket) und einem
+Preisüberlauf (Kostenbucket vor Anbieter für den Notfallstopp). Die Buchung
+sperrt nun bei möglichem Preis- oder Gebührenüberlauf zuerst den Anbieter und
+danach die Kostenbuckets; bei unbekanntem Preis bleibt die Reservierung wie
+bisher erhalten. Das gilt auch für nachträgliche Generation-/Gebührenabstimmungen
+und Operatorabrechnungen, die einen Überlauf feststellen. Synthetische Parallelitätstests
+mit zwei Kindern prüfen getrennt Modellpreis- und Gebührenüberläufe, erhaltene
+Buchungen und den Notfallstopp. Ein gesperrter Anbieter kann bei einem
+tatsächlichen Überlauf den Fehlerabschluss bis zum Ende der Betreiberänderung
+verzögern. Diese Tests belegen nicht die Deadlockfreiheit aller Datenbankpfade.

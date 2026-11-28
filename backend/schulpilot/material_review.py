@@ -897,11 +897,11 @@ def process(job_id):
             job.result = {"material_id": material.id, "source_snapshot_id": saved.id, "check_status": "checked"}
             job.status, job.finished = "completed", int(now())
             usage = db.scalar(select(Usage).where(Usage.job_id == job.id))
-            with db.no_autoflush:
-                settle(db, usage, result)
-                from .schulbuddy import lock_installation_for_commit, lock_provider_for_commit
+            from .schulbuddy import lock_installation_for_commit, lock_provider_for_commit
 
+            with db.no_autoflush:
                 lock_provider_for_commit(db)
+                settle(db, usage, result)
                 lock_installation_for_commit(db)
             db.flush()
             authority(db, job.child_id, job.payload[KEY]["origin"])
