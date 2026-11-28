@@ -14,6 +14,86 @@ void main() {
   const prompt =
       r'Ergänze ein Vergleichszeichen: \(\frac{3}{5}\;\text{___}\;\frac{1}{2}\). Wähle <, > oder =.';
 
+  for (final (width, scale) in [
+    (320.0, 1.0),
+    (390.0, 1.0),
+    (320.0, 2.0),
+    (390.0, 2.0),
+  ]) {
+    testWidgets('Bruchnenner erklärt gesperrte Eingabe bei $width/$scale', (
+      t,
+    ) async {
+      final question = room.question('fraction', type: 'short')
+          ..['prompt'] = 'Berechne 2 mal 3/4. Gib das Ergebnis als vollständig gekürzten Bruch in der Form Zähler/Nenner an.'
+        ..['options'] = <String>[];
+      final server = room.SavedRound(questions: [question]);
+      final harness = await room.openRound(t, server, textScale: scale);
+      t.view.physicalSize = Size(width, 844);
+      await t.pumpAndSettle();
+      await t.enterText(find.widgetWithText(TextField, 'Zähler'), '1');
+      await t.enterText(find.widgetWithText(TextField, 'Nenner'), '00');
+      await t.pumpAndSettle();
+      expect(find.text('Der Nenner muss größer als 0 sein.'), findsOneWidget);
+      expect(
+        t
+            .widget<FilledButton>(
+              find.byKey(const ValueKey('learning-primary-action')),
+            )
+            .onPressed,
+        isNull,
+      );
+      await t.enterText(find.widgetWithText(TextField, 'Nenner'), '02');
+      await t.pumpAndSettle();
+      expect(
+        find.text('Schreibe den Nenner ohne führende Null.'),
+        findsOneWidget,
+      );
+      await t.enterText(find.widgetWithText(TextField, 'Nenner'), '2');
+      await t.pumpAndSettle();
+      expect(
+        t
+            .widget<FilledButton>(
+              find.byKey(const ValueKey('learning-primary-action')),
+            )
+            .onPressed,
+        isNotNull,
+      );
+      await room.tapText(t, 'Mit / tippen');
+      await t.enterText(
+        find.widgetWithText(TextField, 'Dein Bruch mit /'),
+        '1/0',
+      );
+      await t.pumpAndSettle();
+      expect(find.text('Der Nenner muss größer als 0 sein.'), findsOneWidget);
+      expect(
+        t
+            .widget<FilledButton>(
+              find.byKey(const ValueKey('learning-primary-action')),
+            )
+            .onPressed,
+        isNull,
+      );
+      await t.enterText(
+        find.widgetWithText(TextField, 'Dein Bruch mit /'),
+        '1/02',
+      );
+      await t.pumpAndSettle();
+      expect(
+        find.text('Schreibe den Nenner ohne führende Null.'),
+        findsOneWidget,
+      );
+      await t.enterText(
+        find.widgetWithText(TextField, 'Dein Bruch mit /'),
+        '1/2',
+      );
+      await t.pumpAndSettle();
+      expect(find.text('Der Nenner muss größer als 0 sein.'), findsNothing);
+      expect(server.answers, 0);
+      expect(t.takeException(), isNull);
+      await harness.close();
+    });
+  }
+
   test('Only an explicit sign choice changes the answer control', () {
     expect(expectsComparisonSign({'type': 'short', 'prompt': prompt}), isTrue);
     expect(expectsFraction({'type': 'short', 'prompt': prompt}), isFalse);

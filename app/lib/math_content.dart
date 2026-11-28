@@ -365,6 +365,21 @@ class _FractionAnswerInputState extends State<FractionAnswerInput> {
     setState(() {});
   }
 
+  String? denominatorError(String raw) {
+    final value = raw.trim();
+    if (value.isEmpty) return null;
+    if (RegExp(r'^0+$').hasMatch(value)) {
+      return 'Der Nenner muss größer als 0 sein.';
+    }
+    if (RegExp(r'^0\d+$').hasMatch(value)) {
+      return 'Schreibe den Nenner ohne führende Null.';
+    }
+    if (!RegExp(r'^\d+$').hasMatch(value)) {
+      return 'Gib für den Nenner eine ganze Zahl größer als 0 ein.';
+    }
+    return null;
+  }
+
   @override
   void dispose() {
     widget.controller.removeListener(sync);
@@ -383,9 +398,13 @@ class _FractionAnswerInputState extends State<FractionAnswerInput> {
           readOnly: widget.readOnly,
           maxLength: 30,
           keyboardType: TextInputType.text,
-          decoration: const InputDecoration(
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(
             labelText: 'Dein Bruch mit /',
             hintText: 'Zähler/Nenner',
+            errorText: widget.controller.text.split('/').length == 2
+                ? denominatorError(widget.controller.text.split('/').last)
+                : null,
           ),
         )
       else
@@ -426,9 +445,7 @@ class _FractionAnswerInputState extends State<FractionAnswerInput> {
                   decoration: InputDecoration(
                     labelText: 'Nenner',
                     counterText: '',
-                    errorText: denominator.text == '0'
-                        ? 'Der Nenner muss größer als 0 sein.'
-                        : null,
+                    errorText: denominatorError(denominator.text),
                   ),
                 ),
               ],
