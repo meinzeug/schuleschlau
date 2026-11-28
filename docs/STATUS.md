@@ -14,7 +14,9 @@ Offsite-Abgleich und eine isolierte Serverwiederherstellung auf Schema 0071
 geprüft. Das Löschjournal war vorhanden; die Vollständigkeit seiner Historie
 und eine unabhängige Offsite-Wiederherstellung wurden nicht nachgewiesen.
 Die zuletzt geänderten Einladungs- und Lernrundenabläufe bestanden 38 gezielte
-PostgreSQL-Fälle. Der vollständige GitHub-CI-Lauf für den Release läuft noch.
+PostgreSQL-Fälle. Der vollständige GitHub-CI-Lauf für den Releasecommit wurde
+durch den nachfolgenden Push abgebrochen. Der vollständige Lauf 46186290371
+für den darauf folgenden Commit `70389874`, der den Release enthält, bestand.
 
 ## Vorheriger Stand · 1.38.172+327
 
