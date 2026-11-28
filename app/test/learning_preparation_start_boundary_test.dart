@@ -17,6 +17,80 @@ http.Response failure(int status, String text) => http.Response(
 );
 
 void main() {
+  for (final (width, scale) in [
+    (320.0, 1.0),
+    (390.0, 1.0),
+    (320.0, 2.0),
+    (390.0, 2.0),
+  ]) {
+    testWidgets('Missing saved round leads back to learning at $width/$scale', (
+      t,
+    ) async {
+      t.view.physicalSize = Size(width, 700);
+      t.view.devicePixelRatio = 1;
+      final calls = <String>[];
+      final state = fixture.account((r) async {
+        calls.add('${r.method} ${r.url.path}');
+        return r.method == 'GET'
+            ? fixture.reply({
+                'kind': 'unit',
+                'status': 'completed',
+                'result': {'unit_id': 'ready'},
+              })
+            : failure(403, 'Zugriff beendet');
+      });
+      final router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, _) => LearningPreparationScreen(
+              state,
+              childId: 'child',
+              jobId: 'job',
+            ),
+          ),
+          GoRoute(
+            path: '/learn/:child',
+            builder: (_, _) => const Scaffold(body: Text('Deine Themen')),
+          ),
+        ],
+      );
+      addTearDown(() async {
+        await t.pumpWidget(const SizedBox());
+        router.dispose();
+        state.dispose();
+        t.view.resetPhysicalSize();
+        t.view.resetDevicePixelRatio();
+      });
+      await t.pumpWidget(
+        MaterialApp.router(
+          theme: appTheme(),
+          routerConfig: router,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(scale)),
+            child: child!,
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.ensureVisible(find.text('Los geht’s'));
+      await t.tap(find.text('Los geht’s'));
+      await t.pumpAndSettle();
+      expect(
+        find.text('Diese Runde ist nicht mehr verfügbar.'),
+        findsOneWidget,
+      );
+      expect(find.widgetWithText(ActionButton, 'Zum Lernen'), findsOneWidget);
+      expect(find.text('Status neu laden'), findsNothing);
+      await t.ensureVisible(find.text('Zum Lernen'));
+      await t.tap(find.text('Zum Lernen'));
+      await t.pumpAndSettle();
+      expect(find.text('Deine Themen'), findsOneWidget);
+      expect(calls, ['GET /api/jobs/job', 'POST /api/units/ready/start']);
+      expect(t.takeException(), isNull);
+    });
+  }
   testWidgets(
     'a pending start cannot be submitted twice and conflict is clear',
     (t) async {

@@ -288,10 +288,10 @@ class _LearningPreparationScreenState extends State<_LearningPreparationBody>
         RegExp(r'^[0-9a-f]{32}$').hasMatch(retryMaterial);
     final planning = job?['kind'] == 'decision';
     final failure = error ?? job?['error'];
-    final missingJob =
+    final unavailablePreparation =
         widget.state.isChild &&
-        error is ApiError &&
-        (error as ApiError).status == 404;
+        (startTargetUnavailable ||
+            (error is ApiError && (error as ApiError).status == 404));
     final technicalFailure =
         (failed || error != null) &&
         widget.state.isChild &&
@@ -351,7 +351,7 @@ class _LearningPreparationScreenState extends State<_LearningPreparationBody>
                       : error != null
                       ? startTargetUnavailable
                             ? 'Diese Runde ist nicht mehr verfügbar.'
-                            : missingJob
+                            : unavailablePreparation
                             ? 'Vorbereitung nicht gefunden.'
                             : 'Wir können gerade nicht nachsehen.'
                       : checking
@@ -478,7 +478,7 @@ class _LearningPreparationScreenState extends State<_LearningPreparationBody>
                       openRoute(context, '/learn/${widget.childId}');
                     },
                   )
-                else if (missingJob)
+                else if (unavailablePreparation)
                   ActionButton(
                     label: 'Zum Lernen',
                     icon: Icons.auto_stories_outlined,
@@ -523,7 +523,7 @@ class _LearningPreparationScreenState extends State<_LearningPreparationBody>
                   ),
                 if ((failed || error != null) &&
                     widget.state.isChild &&
-                    !missingJob &&
+                    !unavailablePreparation &&
                     !missingVisual) ...[
                   SizedBox(height: 12),
                   OutlinedButton.icon(
