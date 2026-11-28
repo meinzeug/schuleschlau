@@ -1,5 +1,30 @@
 # Produktions- und Prüfstand
 
+**Aktualisierung 28.11.2026:** Auf `schuleschlau.dorfspy.de` ist Release
+`20261128T192306Z-84b50cc8` mit Version `1.38.172+327` und Quellcommit
+`84b50cc89dc667cd35aba0faa9a3051af0ffd584` aktiv. Die Datenbank wurde von
+Schema 0068 auf 0071 migriert. API, Worker, Fotodienst, Codex-Worker,
+Repair-Dienste und Caddy meldeten aktiv. Web-JavaScript und die öffentlich
+heruntergeladene signierte Direct-APK stimmten byteweise mit den gebauten
+Artefakten überein; die APK hat SHA-256
+`376997534d30235238cf2f70cbb8c2b5237884014eff086d48b5c101ab84081c`.
+
+Eine frische verschlüsselte Sicherung wurde Offsite abgeglichen und auf dem
+Server isoliert wiederhergestellt; die Testdatenbank erreichte Schema 0071,
+das Löschjournal war vorhanden. Die Vollständigkeit seiner Historie und ein
+eigenständiger Offsite-Restore wurden damit nicht nachgewiesen. Die
+Offsite-Restore-CLI muss für eine Diagnose ausdrücklich aus der Runtime des
+genannten Quellcommits gestartet werden; ältere Werkzeuge bleiben direkt
+ausführbar.
+
+Der ursprüngliche vollständige CI-Lauf enthielt drei fehlgeschlagene Fälle
+aus zwei synthetischen Testfixtures. Die gezielt geprüften Korrekturen ändern
+ausschließlich Tests und wurden anschließend nach `main` gepusht; der neue
+vollständige CI-Lauf ist noch nicht abgeschlossen. Die Live-Anwendung enthält
+den Release-Commit, nicht diese nachträglichen Test-Commits.
+
+## Historischer Stand · 1.38.77+232
+
 **Lesend geprüft am 04.11.2026 um 15:39 UTC (Serverzeit):** Aktiv ist
 `20261104T124823Z-529c8d5`, Version `1.38.77+232`, Quellcommit
 `529c8d586cfa0d7097b815388189f9737c91aa4e`. API, Worker und Backup-,
