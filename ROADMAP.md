@@ -1383,6 +1383,11 @@ Bei der Bestandsaufnahme vom 31.10. waren physische Android- und aktuelle sichtb
 
 - [ ] **P1 – Alle Kinderansichten sprachlich und in ihrer Bedienung entrümpeln**
 
+  - [x] **Leeren Prüfungsfilter im Hefter verständlich zurücksetzen.**
+    Die leere Filteransicht behauptet keinen leeren Hefter; „Alle Fächer
+    zeigen“ entfernt den Prüfungsfilter ebenso wie weitere Filter. Künstliche
+    Widgettests prüfen 320 und 390 Pixel, große Schrift und Kontowechsel.
+
   - [x] **Reine Zeichnungen und unvollständige Bildseiten verständlich führen.**
     Eine gespeicherte Zeichnung ohne erkannten Text bietet keine nicht
     ausführbare Lernrunde oder Heftfrage an. Eltern können Angaben ergänzen;
