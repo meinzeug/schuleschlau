@@ -263,16 +263,48 @@ class ChildPassword(s.Strict):
 
 @router.put("/children/{child_id}/password")
 def child_password(child_id: str, data: ChildPassword, p=Depends(parent), db=Depends(get_db)):
-    child = child_access(db, p, child_id, write=True)
-    rate_limit(db, "child-password:" + p.user.id, 5, 900)
+    from .admin_users import _target_rows
+    from .schulbuddy import lock_sender_after_child
+
+    user_id, session_id = p.user.id, p.session.id
+    child = db.get(Child, child_id)
+    if not child:
+        raise HTTPException(404, "Kind nicht gefunden.")
+    family_id, child_user_id = child.family_id, child.user_id
+    _, initial_membership = family_access(db, p, family_id, write=True)
+    membership_id = initial_membership.id
+    child_access(db, p, child_id, write=True)
+    rate_limit(db, "child-password:" + user_id, 5, 900)
     if not verify_password(data.parent_password, p.user.password_hash):
         raise HTTPException(403, "Elternpasswort ist nicht richtig.")
-    db.get(User, child.user_id).password_hash = password_hash(data.password)
-    db.execute(update(Session).where(Session.user_id == child.user_id).values(revoked=True))
+    new_hash = password_hash(data.password)
+    if not db.execute(update(Child).where(Child.id == child_id).values(grade=Child.grade)).rowcount:
+        raise HTTPException(404, "Kind nicht gefunden.")
+    # Account deletion may take Family before Child; do not wait for Family
+    # while holding Child. The same applies to later User/Session/Member rows.
+    if not _target_rows(db, select(Family.id).where(Family.id == family_id), nowait=True):
+        raise HTTPException(404, "Kind nicht gefunden.")
+    lock_sender_after_child(db, user_id, session_id)
+    if not _target_rows(db, select(Membership.id).where(Membership.id == membership_id,
+                        Membership.user_id == user_id, Membership.family_id == family_id), nowait=True):
+        raise HTTPException(404, "Kind nicht gefunden.")
+    db.expire_all()
+    child = child_access(db, p, child_id, write=True)
+    _, current_membership = family_access(db, p, family_id, write=True)
+    if (child.family_id != family_id or child.user_id != child_user_id or
+            current_membership.id != membership_id or child_user_id == user_id):
+        raise HTTPException(409, "Der Kinderzugang wurde geändert. Bitte erneut versuchen.")
+    if not verify_password(data.parent_password, p.user.password_hash):
+        raise HTTPException(403, "Elternpasswort ist nicht richtig.")
+    if not _target_rows(db, select(User.id).where(User.id == child_user_id), nowait=True):
+        raise HTTPException(404, "Kind nicht gefunden.")
+    _target_rows(db, select(Session.id).where(Session.user_id == child_user_id).order_by(Session.id), nowait=True)
+    db.get(User, child_user_id).password_hash = new_hash
+    db.execute(update(Session).where(Session.user_id == child_user_id).values(revoked=True))
     from .exam_review import clear_user_drafts
 
-    clear_user_drafts(db, child.user_id)
-    audit(db, p.user.id, "child.password_reset", child.id)
+    clear_user_drafts(db, child_user_id)
+    audit(db, user_id, "child.password_reset", child_id)
     db.commit()
     return {"message": "Kinderpasswort erneuert und alle Kindersitzungen widerrufen."}
 
