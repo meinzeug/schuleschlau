@@ -2238,6 +2238,13 @@ Die folgenden Punkte beschreiben ausstehende, wiederholbare Betriebs- und Freiga
   Sicherungs- und Überwachungstimer sind aktiv. Das isolierte Restore bestand;
   Zuständigkeit und migrationsbewusster Rückweg stehen in `docs/OPERATIONS.md`.
   Keine Zugangsdaten oder Inhalte der verschlüsselten Einstellungen ausgegeben.
+- [ ] **P1 – Widerruf einer Kindersitzung bei Berechtigungsänderung prüfen.**
+  Ein paralleler synthetischer Test meldete, dass ein bereits begonnener
+  Widerruf nach Entzug der Elternberechtigung noch wirksam werden kann. Die
+  unabhängige Prüfung und Korrektur dieses konkreten Schreibpfads wurde durch
+  eine automatische Sicherheitsprüfung blockiert und ist nicht abgeschlossen.
+  Der Befund ist nicht als bestätigter Produktionsvorfall zu verstehen.
+
 - [x] **P1 – Berechtigung und Sitzungsentzug als wiederkehrende Freigabeprüfung ausführen**
 
   - [x] **Push-Registrierung gegen Sitzungs- und Rollenwechsel schützen.**
