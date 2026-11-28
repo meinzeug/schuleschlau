@@ -63,6 +63,33 @@ def test_denominator_feedback_and_progressive_help_preserve_equivalence():
     assert evaluate(q, "6/16")["dimensions"] == {"content":"correct", "form":"incorrect"}
 
 
+def test_equal_denominator_feedback_does_not_ask_to_expand_already_equal_parts():
+    from schulpilot.answer_evaluation import fraction_addition_hint
+
+    q = {"id": "sum", "type": "short", "prompt": "Berechne 1/4 + 2/4.",
+         "answer": "3/4", "accepted": [], "hints": [], "explanation": ""}
+    hints = fraction_addition_hint(q, "3/8")
+    assert len(hints) == 3
+    assert "schon" in hints[0] and "Nenner" in hints[0]
+    assert "Nenner 4 bleibt" in hints[1] and "Zähler" in hints[1]
+    assert all("Erweitere" not in hint and "3/4" not in hint for hint in hints)
+    assert evaluate(q, "3/8")["reason"] == hints[0]
+    assert next_hint(q, "3/8", []) == hints[0]
+    assert next_hint(q, "3/8", [hints[0]]) == hints[1]
+    assert evaluate(q, "3/4")["outcome"] == "correct"
+
+
+def test_unequal_denominator_hint_expands_only_where_needed():
+    from schulpilot.answer_evaluation import fraction_addition_hint
+
+    q = {"id": "sum", "type": "short", "prompt": "Berechne 1/2 + 1/4.",
+         "answer": "3/4", "accepted": [], "hints": [], "explanation": ""}
+    hints = fraction_addition_hint(q, "2/6")
+    assert "Nenner 4" in hints[1]
+    assert "wo es nötig ist" in hints[2]
+    assert "jeden Bruch" not in hints[2]
+
+
 def test_biology_solution_graphics_are_private_until_deliberate_help_or_feedback():
     for text, kind in (("Die Wurzel nimmt Wasser auf und gibt der Pflanze Halt.", "plant"),
         ("Bei der Bestäubung gelangt Pollen auf die Narbe. Bei der Befruchtung verschmilzt eine männliche Keimzelle mit der Eizelle.", "forms")):

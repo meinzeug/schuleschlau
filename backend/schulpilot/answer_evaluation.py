@@ -33,11 +33,17 @@ def fraction_addition_hint(question, answer):
     total = Fraction(a, b) + Fraction(c, d)
     if total != Fraction(*key) or total == Fraction(*supplied) or supplied[1] != b + d:
         return []
+    if b == d:
+        return [
+            "Beide Brüche haben schon den gleichen Nenner. Den Nenner addierst du nicht.",
+            f"Der Nenner {b} bleibt gleich. Addiere nur die Zähler.",
+            "Schreibe die Summe der Zähler über den gemeinsamen Nenner.",
+        ]
     denominator = b * d // gcd(b, d)
     return [
         f"Der Nenner {b + d} entsteht aus {b} + {d}. Beim Addieren zählst du die Nenner nicht zusammen. Teile beide Ganzen zuerst gleich ein.",
         f"Beide Brüche brauchen gleich große Teile. Überlege, wie du beide mit dem Nenner {denominator} schreiben kannst.",
-        "Erweitere jeden Bruch: Multipliziere seinen Zähler und Nenner mit derselben Zahl. Danach addierst du nur die Zähler.",
+        "Erweitere die Brüche, wo es nötig ist: Multipliziere Zähler und Nenner jeweils mit derselben Zahl. Danach addierst du nur die Zähler.",
     ]
 
 

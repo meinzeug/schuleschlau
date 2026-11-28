@@ -73,6 +73,10 @@ kurzen Verweis auf die Erklärung. Bereits gespeicherte Hinweise und Antworten
 bleiben erhalten; die angezeigte Hilfe zählt weiterhin als Unterstützung.
 Dasselbe gilt für eindeutig falsche Faktoren in längeren Hinweisen mit
 anschließendem Kürzungsschritt; korrekte solche Hinweise bleiben unverändert.
+Bei einer erkannten Nenneraddition unterscheidet die Lernbegleitung nun
+gleiche und ungleiche Nenner: Bereits gleichnamige Brüche müssen nicht erst
+erweitert werden; bei ungleichen Nennern empfiehlt der Tipp das Erweitern nur
+dort, wo es nötig ist. Die Hinweise verraten das Endergebnis nicht.
 Eine vollständige fach- und geräteübergreifende Browserprüfung steht weiter aus.
 Die bei automatischen
 Etappen beobachtete Lernstandsänderung ist noch nicht atomar vollständig
