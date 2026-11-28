@@ -212,6 +212,13 @@ void main() {
     expect(find.text('Fragen zu dieser Heftseite'), findsNothing);
     await tap(tester, find.text('Angaben ergänzen'));
     expect(textField('Erkannter Unterrichtsstoff'), findsOneWidget);
+    await tester.enterText(textField('Thema'), 'Ein Thema');
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Fach, Thema und lesbaren Text ergänzen'),
+      findsOneWidget,
+    );
+    expect(find.text('Bestätigung speichern'), findsNothing);
     expect(f.calls, isEmpty);
     expect(tester.takeException(), isNull);
     await f.close(tester);

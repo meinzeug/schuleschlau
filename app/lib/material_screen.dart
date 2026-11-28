@@ -1606,6 +1606,10 @@ class _MaterialReviewState extends State<MaterialReview>
       topic.text != widget.data['topic'] ||
       content.text != widget.data['content'] ||
       homework.text != (widget.data['homework'] as List).join('\n');
+  bool get visualOnlyCorrectionReady =>
+      subject.text.trim().isNotEmpty &&
+      topic.text.trim().isNotEmpty &&
+      content.text.trim().isNotEmpty;
   void retainCorrection() {
     if (!sameAccount) return;
     final preserveAutoConflict = automaticallyChecked && sourceConflict;
@@ -2357,7 +2361,16 @@ class _MaterialReviewState extends State<MaterialReview>
                   icon: Icon(Icons.undo_rounded),
                   label: Text('Eigene Korrektur zurücknehmen'),
                 ),
-              if (canConfirm && (!visualOnlyPage || dirty)) ...[
+              if (canConfirm &&
+                  visualOnlyPage &&
+                  dirty &&
+                  !visualOnlyCorrectionReady)
+                const Notice(
+                  'Zum Speichern bitte Fach, Thema und lesbaren Text ergänzen.',
+                ),
+              if (canConfirm &&
+                  (!visualOnlyPage ||
+                      (dirty && visualOnlyCorrectionReady))) ...[
                 if (wordPreview != null) ...[
                   wordPreviewPanel(),
                   SizedBox(height: 16),
