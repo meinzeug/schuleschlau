@@ -1512,7 +1512,7 @@ def get_unit(db, p, unit_id, child_only=False, lock=False, *, allow_deferred=Fal
     return unit
 
 
-def lock_evidence_writer(db, p, unit):
+def lock_evidence_writer(db, p, unit, *, references_actor=False):
     """Serialize an evidence write after Unit against stage publication.
 
     Call only with the unit already locked. Publication locks the same Child
@@ -1521,9 +1521,16 @@ def lock_evidence_writer(db, p, unit):
     call. This protects participating writers, not every evidence source.
     """
     db.execute(update(Child).where(Child.id == unit.child_id).values(grade=Child.grade))
-    from .security import lock_session_after_child
+    if references_actor:
+        # A later Assessment actor FK needs a User key lock. Acquire the
+        # existing nonblocking User -> Session guard before that FK is taken.
+        from .schulbuddy import lock_sender_after_child
 
-    lock_session_after_child(db, p.user.id, p.session.id)
+        lock_sender_after_child(db, p.user.id, p.session.id)
+    else:
+        from .security import lock_session_after_child
+
+        lock_session_after_child(db, p.user.id, p.session.id)
     if p.user.role != "child":
         raise HTTPException(403, "Aufgaben werden mit dem Kinderzugang bearbeitet.")
     db.refresh(unit)
@@ -2267,6 +2274,7 @@ def recheck_answer(unit_id: str, question_id: str, data: s.AnswerRecheck | None 
     from .assessments import recheck
 
     unit = get_unit(db, p, unit_id, True, True)
+    lock_evidence_writer(db, p, unit, references_actor=True)
     rate_limit(db, "answer-recheck:" + p.user.id, 12, 60, commit=False)
     attempt = recheck(db, unit, question(unit, question_id), p.user.id,
                       expected_attempt_id=data.attempt_id if data else None)

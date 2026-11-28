@@ -28,16 +28,42 @@ Units und keine Änderung oder Überschreibung vorhandener Antworten.
 |---|---|---|
 | `learning.answer`, `get_unit` | Antworten und Replays sperren Unit, danach Child und prüfen die Sitzung erneut. | Reguläre Antworten serialisieren damit gegen die Veröffentlichung; ein vollständiger Zähler und alle anderen Schreibpfade bleiben offen. |
 | `learning.hint`, `learning.explanation`, `learning_tips` | Hinweise, ihre Replays und explizit geöffnete Erklärungen sperren Unit und Child und prüfen die Sitzung erneut; `learning_tips` ist separat zu prüfen. | Auch übrige Hilfen und geänderte Unterstützungssemantik erfassen; einen ungelesenen Hinweis nicht als Antwort zählen. |
-| `assessments.recheck` über `learning.recheck_answer` | Unit zuerst, anschließend Child; neuer revisionsgebundener `AttemptAssessment` und aktualisierter Ausgangsversuch in derselben Transaktion. | Genau einmal pro neuer Nachbewertung erhöhen; vorhandene Nachprüfung ist Replay. |
+| `assessments.recheck` über `learning.recheck_answer` | Unit zuerst, anschließend Child; User und Session werden mit dem bestehenden nicht wartenden User→Session-Schutz erneut geprüft. Neuer revisionsgebundener `AttemptAssessment` und aktualisierter Ausgangsversuch stehen in derselben Transaktion. | Genau einmal pro neuer Nachbewertung erhöhen; vorhandene Nachprüfung ist Replay. |
 | `schulbuddy.process` / `record_help` | Betroffene laufende Units sortiert vor Child sperren; Erklärung als Hilfsaktivität, keine alten Antworten umschreiben. | Alle betroffenen Fachschlüssel sortiert behandeln; Marker-Version 2 beobachtet auch die Aktivitätsmetadaten von `explanation`, nicht deren Text. |
 | `learning_entry.remember_generated` / `QuestionCompetence` | Zuordnung von Aufgaben zu versionierten Kompetenzen beim Erzeugen der Unit. | Änderungen oder Löschung vorhandener Bindungen für bereits beantwortete Aufgaben beachten; neue unbeantwortete Units sind kein Leistungsnachweis. |
-| `materials.confirm`, `lock_material_units`, `delete_material` | Beteiligte Units in ID-Reihenfolge vor Child; Seitenrevision und -bestätigung bzw. Löschen beeinflussen referenzierte Quellen. | Alte und neue Fachschlüssel bei Fachwechsel berücksichtigen; Quellen-/Planungsrevision zusätzlich prüfen, Zähler nicht als Ersatz. |
+| `materials.confirm`, `lock_material_units`, `delete_material` | Beteiligte Units in ID-Reihenfolge vor Child. Bestätigung prüft User und Session nicht wartend erneut und bricht bei neu hinzugekommener Unit ab, statt sie nach Child zu sperren. Einzel- und Mehrfachlöschung prüfen neu verknüpfte Units erneut. | Alte und neue Fachschlüssel bei Fachwechsel berücksichtigen; weitere Lösch- und Restorepfade bleiben zu prüfen. |
 | `worker` Aufbewahrung / Löschung und `unit_erasure` | Löschung alter Units samt abhängigen Antworten bzw. separater Aktivitäten; bestehendes Löschjournal wird fortgeführt. | Dieselbe deterministische Sperrordnung, atomare Zähleränderung und Restore-/Journalbehandlung nachweisen; nicht nur die normalen API-Pfade instrumentieren. |
 | `grades.priorities`, `learning_progress.read_ledger`, `learning_guidance.strategies` | Strategie nutzt aktuelle Notenprioritäten und die jüngsten zwei belegten Runden je Fach; Lesepfade erzeugen keine Nachweise. | Notenrevision und sämtliche dort genutzten Zustände gesondert bewachen. Marker/Zähler allein belegen keine vollständige strategische Aktualität. |
 | `study_path.process` | Erst Payload/Beobachtung, Anbieteraufruf ohne DB-Sperre; nachher Child-Sperre, erneute Prüfungen, Marker-Vergleich und neue Unit in einer Transaktion. | Reguläre Antworten, Hinweise und Erklärungen nehmen nun dieselbe Child-Sperre. Noch nicht entsprechend abgesicherte Evidenzschreibpfade können die Beobachtung weiterhin nach dem Vergleich verändern. |
 
 Dieses Inventar ist eine Arbeitsgrundlage und kein Nachweis, dass bereits alle
 administrativen, Migrations-, Import- und Wiederherstellungspfade erfasst sind.
+
+### Nachbewertung, bestätigte Quellen und Schulbuddy
+
+Eine ausdrückliche Nachbewertung und ein Replay nehmen ebenfalls Unit→Child
+und validieren die aktiven Zugriffsrechte erneut. Für den späteren User-FK des
+Nachbewertungsbelegs und mögliche User-/Session-FKs von Quellbestätigung,
+Vokabelimport und Auto-Intent wird der bereits bestehende nicht wartende
+User→Session-Schutz vor der Speicherung verwendet. Eine belegte gesperrte
+Benutzerzeile führt kontrolliert zu 409; ein globaler Deadlocknachweis ist
+das nicht.
+
+Eine zeitgleich veröffentlichte Lernrunde kann bei der ersten Unit-Abfrage
+einer Quellbestätigung noch unsichtbar sein. Nach der Child-Sperre prüft die
+Bestätigung die verknüpfte Unit-Menge erneut und bricht bei Zuwachs mit 409
+ab, bevor sie die Quelle ändert. Bei ausdrücklicher Wiederholung wird die
+erweiterte Menge sortiert gesperrt. Tests prüfen beide Reihenfolgen der
+Nachbewertung und Quellbestätigung, den Phantomfall samt Wiederholung, den
+Widerruf von Sitzung, Familie oder Rolle während Unit-Wartezeit sowie den
+bestehenden Schutz der Einzel- und Mehrfachlöschung bei einer neuen Runde.
+Bei einer zuerst gespeicherten Quellrevision wird das künstliche alte
+Anbieterergebnis verworfen und der simulierte Kostenbeleg vollständig erhalten.
+Zwei zusätzliche PostgreSQL-Barrieren lassen Schulbuddy- und automatische
+Etappenreservierung in beiden Reihenfolgen um dieselbe Kindersperre konkurrieren;
+jeweils wird nur ein Auftrag reserviert. Diese Reservierungstests führen
+keinen Anbieteraufruf oder erfolgreiche Tutorhilfe aus. Andere Evidenz-,
+Löschungs- und Anbieterpfade und der atomare Versionszähler bleiben offen.
 
 ### Reguläre Antworten und Hilfen bei Veröffentlichung serialisieren
 

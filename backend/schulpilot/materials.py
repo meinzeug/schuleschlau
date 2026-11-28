@@ -521,15 +521,36 @@ def task_preview(material_id: str, data: s.MaterialConfirm, p=Depends(authentica
 def confirm(material_id: str, data: s.MaterialConfirm, p=Depends(authenticated), db=Depends(get_db)):
     from . import material_tasks, material_vocabulary
 
+    user_id, session_id = p.user.id, p.session.id
     material, child = get_material(db, p, material_id)
     child_access(db, p, child.id, write=p.user.role == "parent")
     if p.user.role == "child":
         raise HTTPException(403, "Die Überprüfung dieser Seite übernehmen deine Eltern.")
-    lock_material_units(db, child.id, material_id)
+    locked_units = lock_material_units(db, child.id, material_id)
     db.execute(update(Child).where(Child.id == child.id).values(grade=Child.grade))
+    # The Unit/Child locks may have blocked while the parent session or family
+    # membership was revoked. Revalidate under the same Unit -> Child ->
+    # nonblocking Session order as material deletion before any source write.
+    db.expire_all()
+    # Confirmation can create an auto intent or vocabulary import with User
+    # and Session foreign keys. Use the existing NOWAIT User -> Session
+    # guard before either FK is inserted; never wait backwards on User.
+    from .schulbuddy import lock_sender_after_child
+
+    lock_sender_after_child(db, user_id, session_id)
+    if p.user.role != "parent":
+        raise HTTPException(403, "Die Überprüfung dieser Seite übernehmen deine Eltern.")
     material = db.get(Material, material_id, populate_existing=True)
     if not material:
         raise HTTPException(404, "Heftseite nicht mehr vorhanden.")
+    child = child_access(db, p, material.child_id, write=True)
+    # A unit publisher may have held Child while the initial ordered Unit
+    # query ran. It can commit a newly linked round before we acquire Child;
+    # never touch that new Unit after Child (which reverses the lock order).
+    # Abort and let an explicit retry lock the complete set in stable order.
+    current_units = set(db.scalars(material_unit_query(child.id, material_id)))
+    if not current_units.issubset(locked_units):
+        raise HTTPException(409, "Zu dieser Seite ist eine neue Runde hinzugekommen. Bitte die Seite erneut öffnen.")
     if material.purpose == "exam" and (data.task_decisions or data.vocabulary):
         raise HTTPException(422, "Aus einer korrigierten Arbeit werden keine Hausaufgaben oder Wörter übernommen.")
     from .extraction import canonical_subject
@@ -745,18 +766,15 @@ def delete_material(material_id: str, p=Depends(authenticated), db=Depends(get_d
     return {"message": "Heftseite und Foto gelöscht."}
 
 
+def material_unit_query(child_id, material_id):
+    return select(LearningUnit.id).where(LearningUnit.child_id == child_id,
+        or_(LearningUnit.material_id == material_id, LearningUnit.id.in_(
+            select(UnitSource.unit_id).where(UnitSource.material_id == material_id)))).order_by(LearningUnit.id)
+
+
 def lock_material_units(db, child_id, material_id):
-    """Keep material deletion in the same Unit -> Child lock order as answers."""
-    list(
-        db.scalars(
-            select(LearningUnit)
-            .where(LearningUnit.child_id == child_id,
-                   or_(LearningUnit.material_id == material_id, LearningUnit.id.in_(
-                       select(UnitSource.unit_id).where(UnitSource.material_id == material_id))))
-            .order_by(LearningUnit.id)
-            .with_for_update()
-        )
-    )
+    """Lock currently linked units in stable Unit -> Child order."""
+    return set(db.scalars(material_unit_query(child_id, material_id).with_for_update()))
 
 
 def enqueue(db, p, child, kind, payload, idempotency, *, commit=True):
