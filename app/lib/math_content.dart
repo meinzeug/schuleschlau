@@ -372,7 +372,7 @@ class _FractionAnswerInputState extends State<FractionAnswerInput> {
       return 'Der Nenner muss größer als 0 sein.';
     }
     if (RegExp(r'^0\d+$').hasMatch(value)) {
-      return 'Schreibe den Nenner ohne führende Null.';
+      return 'Schreibe den Nenner ohne Null am Anfang.';
     }
     if (!RegExp(r'^\d+$').hasMatch(value)) {
       return 'Gib für den Nenner eine ganze Zahl größer als 0 ein.';

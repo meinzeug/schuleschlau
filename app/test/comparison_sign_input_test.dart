@@ -45,7 +45,7 @@ void main() {
       await t.enterText(find.widgetWithText(TextField, 'Nenner'), '02');
       await t.pumpAndSettle();
       expect(
-        find.text('Schreibe den Nenner ohne führende Null.'),
+        find.text('Schreibe den Nenner ohne Null am Anfang.'),
         findsOneWidget,
       );
       await t.enterText(find.widgetWithText(TextField, 'Nenner'), '2');
@@ -79,7 +79,7 @@ void main() {
       );
       await t.pumpAndSettle();
       expect(
-        find.text('Schreibe den Nenner ohne führende Null.'),
+        find.text('Schreibe den Nenner ohne Null am Anfang.'),
         findsOneWidget,
       );
       await t.enterText(
