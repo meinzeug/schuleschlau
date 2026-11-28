@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
@@ -20,9 +23,14 @@ void main() {
         'more_tasks': false,
       };
       var posts = 0;
+      Map<String, dynamic>? sent;
       final state = fixtures.account(
         MockClient((request) async {
-          if (request.method == 'POST') posts++;
+          if (request.method == 'POST') {
+            posts++;
+            sent = jsonDecode(request.body) as Map<String, dynamic>;
+            return fixtures.reply({'id': 'clarification'}, 202);
+          }
           final data = fixtures.fixture(turns: [analysis]);
           (data['material'] as Map<String, dynamic>)['has_image'] = true;
           return fixtures.reply(data);
@@ -48,7 +56,75 @@ void main() {
       );
       expect(find.text('0 von 0 selbst abgehakt'), findsNothing);
       expect(posts, 0);
+      final answerField = find.byWidgetPredicate(
+        (widget) =>
+            widget is TextField &&
+            widget.decoration?.labelText == 'Deine Antwort',
+      );
+      await tester.ensureVisible(answerField);
+      await tester.enterText(answerField, 'Die erste Zeile');
+      await tester.pump();
+      await fixtures.tap(tester, 'Antwort senden');
+      expect(posts, 1);
+      expect(sent?['question'], 'Die erste Zeile');
+      expect(sent?['homework']['action'], 'clarify');
+      expect(sent?['homework']['analysis_id'], 'analysis');
+      expect(sent?['homework'].containsKey('task_id'), isFalse);
+      expect(sent?.containsKey('reply_to'), isFalse);
       expect(tester.takeException(), isNull);
     });
   }
+  testWidgets('A lost clarification response is resumed with the same key', (
+    tester,
+  ) async {
+    final analysis = fixtures.analysisTurn();
+    analysis['reply'] = {
+      'phase': 'clarify',
+      'answer': 'Ich brauche noch eine Angabe.',
+      'next_step': 'Schau noch einmal auf das Foto.',
+      'next_question': 'Welche Zeile?',
+      'tasks': [],
+      'more_tasks': false,
+    };
+    final keys = <String?>[];
+    final bodies = <String>[];
+    final state = fixtures.account(
+      MockClient((request) async {
+        if (request.method == 'POST') {
+          keys.add(request.headers['idempotency-key']);
+          bodies.add(request.body);
+          if (keys.length == 1)
+            throw TimeoutException('synthetic interruption');
+          return fixtures.reply({'id': 'clarification'}, 202);
+        }
+        return fixtures.reply(fixtures.fixture(turns: [analysis]));
+      }),
+    );
+    final router = await fixtures.open(tester, state, width: 390);
+    Finder answer() => find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField &&
+          widget.decoration?.labelText == 'Deine Antwort',
+    );
+    await tester.ensureVisible(answer());
+    await tester.enterText(answer(), 'Die erste Zeile');
+    await tester.pump();
+    await fixtures.tap(tester, 'Antwort senden');
+    expect(keys, hasLength(1));
+    router.go('/homework/child');
+    await tester.pumpAndSettle();
+    router.go('/homework/child/photo');
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(answer()).controller?.text,
+      'Die erste Zeile',
+    );
+    expect(keys, hasLength(1));
+    await fixtures.tap(tester, 'Nachsehen, ob die Frage angekommen ist');
+    expect(keys, hasLength(2));
+    expect(keys[0], isNotNull);
+    expect(keys[1], keys[0]);
+    expect(bodies[1], bodies[0]);
+    expect(tester.takeException(), isNull);
+  });
 }

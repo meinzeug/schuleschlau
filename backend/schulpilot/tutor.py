@@ -300,8 +300,8 @@ def ask(
             from .homework import current_turns
 
             analyses = list(db.scalars(current_turns(material).where(
-                TutorTurn.homework_context["action"].as_string() == "analyze")
-                .order_by(TutorTurn.created.desc(), TutorTurn.id.desc()).limit(2)))
+                TutorTurn.homework_context["action"].as_string().in_(["analyze", "clarify"]))
+                .order_by(TutorTurn.homework_context["sequence"].as_integer().desc(), TutorTurn.id.desc()).limit(2)))
             ready = next((t for t in analyses if t.status == "ready"), None)
             if ready:
                 return turn_data(db, ready)

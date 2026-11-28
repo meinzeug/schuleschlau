@@ -1153,7 +1153,7 @@ class _HomeworkDetailScreenState extends State<_HomeworkDetailBody>
         (t) =>
             t['status'] == 'ready' &&
             t['source_changed'] != true &&
-            (t['homework'] as Map?)?['action'] == 'analyze',
+            ['analyze', 'clarify'].contains((t['homework'] as Map?)?['action']),
       )
       .lastOrNull;
   List<Json> get tasks =>
@@ -1302,7 +1302,10 @@ class _HomeworkDetailScreenState extends State<_HomeworkDetailBody>
         if (turn is Map &&
             turn['status'] == 'ready' &&
             turn['source_changed'] != true &&
-            (turn['homework'] as Map?)?['action'] == 'analyze') {
+            [
+              'analyze',
+              'clarify',
+            ].contains((turn['homework'] as Map?)?['action'])) {
           incomingAnalysis = turn['id'];
         }
       }
@@ -1400,7 +1403,7 @@ class _HomeworkDetailScreenState extends State<_HomeworkDetailBody>
   }
 
   void rememberEdit() {
-    if (!canWrite || photo == null || analysis == null || selectedId == null) {
+    if (!canWrite || photo == null || analysis == null) {
       return;
     }
     final views = widget.state.collectionViews;
@@ -1414,7 +1417,10 @@ class _HomeworkDetailScreenState extends State<_HomeworkDetailBody>
       final item = views[key]!;
       if ((item['updated'] as num? ?? 0) < now - 86400000) views.remove(key);
     }
-    if (!unsaved && uncertainBody == null) {
+    final clarificationDraft = selectedId == null && tasks.isEmpty
+        ? question.text
+        : '';
+    if (!unsaved && uncertainBody == null && clarificationDraft.isEmpty) {
       views.remove(memoryKey);
       return;
     }
@@ -1441,6 +1447,8 @@ class _HomeworkDetailScreenState extends State<_HomeworkDetailBody>
       'drafts': Map<String, String>.from(drafts),
       'questions': Map<String, String>.from(taskQuestions),
       'done': done.toList(),
+      if (selectedId == null && tasks.isEmpty)
+        'clarification': clarificationDraft,
       if (uncertainBody != null) ...{
         'question_body': uncertainBody,
         'question_key': uncertainKey,
@@ -1459,6 +1467,18 @@ class _HomeworkDetailScreenState extends State<_HomeworkDetailBody>
         (memory['updated'] as num? ?? 0) <
             DateTime.now().millisecondsSinceEpoch - 86400000) {
       widget.state.collectionViews.remove(memoryKey);
+      return;
+    }
+    if (selectedId == null &&
+        tasks.isEmpty &&
+        memory['clarification'] is String) {
+      applying = true;
+      question.text = memory['clarification'];
+      applying = false;
+      uncertainBody = memory['question_body'] is Map
+          ? Json.from(memory['question_body'])
+          : null;
+      uncertainKey = memory['question_key'];
       return;
     }
     final valid = tasks.map((t) => t['id']).toSet();
@@ -1512,7 +1532,7 @@ class _HomeworkDetailScreenState extends State<_HomeworkDetailBody>
           (scope['draft'] ?? '') == (target['draft'] ?? '');
     });
     if (!received) return;
-    if (target['action'] == 'question' &&
+    if (['question', 'clarify'].contains(target['action']) &&
         question.text.trim() == request['question']) {
       question.clear();
     }
@@ -1614,7 +1634,12 @@ class _HomeworkDetailScreenState extends State<_HomeworkDetailBody>
     if (!canWrite || analysis == null) return;
     final source = photo?['revision'], analysisId = analysis?['id'];
     final history = turns
-        .where((turn) => (turn['homework'] as Map?)?['action'] != 'analyze')
+        .where(
+          (turn) => ![
+            'analyze',
+            'clarify',
+          ].contains((turn['homework'] as Map?)?['action']),
+        )
         .toList();
     final search = TextEditingController();
     String? chosen;
@@ -2183,7 +2208,13 @@ class _HomeworkDetailScreenState extends State<_HomeworkDetailBody>
   }
 
   void editedQuestion() {
-    if (applying || !canWrite || selectedId == null) return;
+    if (applying || !canWrite) return;
+    if (selectedId == null && analysis != null && tasks.isEmpty) {
+      rememberEdit();
+      if (mounted) setState(() {});
+      return;
+    }
+    if (selectedId == null) return;
     taskQuestions[selectedId!] = question.text;
     edits++;
     rememberEdit();
@@ -2302,7 +2333,7 @@ class _HomeworkDetailScreenState extends State<_HomeworkDetailBody>
         busy ||
         pending ||
         extracting ||
-        (action != 'analyze' && selected == null)) {
+        (!['analyze', 'clarify'].contains(action) && selected == null)) {
       return;
     }
     if (uncertainBody != null && !retry) return;
@@ -2312,7 +2343,10 @@ class _HomeworkDetailScreenState extends State<_HomeworkDetailBody>
       toast(context, 'Schreibe zuerst deinen eigenen Versuch.');
       return;
     }
-    if (action == 'question' && sentQuestion.trim().isEmpty) return;
+    if (['question', 'clarify'].contains(action) &&
+        sentQuestion.trim().isEmpty) {
+      return;
+    }
     FocusManager.instance.primaryFocus?.unfocus();
     debounce?.cancel();
     setState(() {
@@ -2330,6 +2364,7 @@ class _HomeworkDetailScreenState extends State<_HomeworkDetailBody>
       }
       final labels = {
         'analyze': 'Welche Aufgaben sind auf meinem Foto?',
+        'clarify': sentQuestion.trim(),
         'explain': 'Erkläre es mir, ohne die Lösung zu verraten.',
         'hint': 'Gib mir einen kleinen Hinweis.',
         'plan': 'Wie teile ich die Aufgabe in kleine Schritte?',
@@ -2351,13 +2386,16 @@ class _HomeworkDetailScreenState extends State<_HomeworkDetailBody>
           : <String, dynamic>{
               'material_id': widget.materialId,
               'question': labels[action],
-              if (previous != null && action != 'analyze')
+              if (previous != null && !['analyze', 'clarify'].contains(action))
                 'reply_to': previous['id'],
               'homework': {
                 'action': action,
                 if (action != 'analyze') 'analysis_id': analysis!['id'],
-                if (action != 'analyze') 'task_id': selectedId,
-                'draft': action == 'analyze' ? '' : sentDraft,
+                if (!['analyze', 'clarify'].contains(action))
+                  'task_id': selectedId,
+                'draft': ['analyze', 'clarify'].contains(action)
+                    ? ''
+                    : sentDraft,
               },
             };
       final key = retry ? uncertainKey! : homeworkKey();
@@ -2376,7 +2414,8 @@ class _HomeworkDetailScreenState extends State<_HomeworkDetailBody>
         uncertainBody = null;
         uncertainKey = null;
         // A new question belongs to the child, not to this completed request.
-        if (action == 'question' && question.text.trim() == body['question']) {
+        if (['question', 'clarify'].contains(action) &&
+            question.text.trim() == body['question']) {
           question.clear();
         }
         rememberEdit();
@@ -3069,6 +3108,27 @@ class _HomeworkDetailScreenState extends State<_HomeworkDetailBody>
                         const SizedBox(height: 12),
                         LearningContent(clarification[key].toString()),
                       ],
+                    if (canWrite) ...[
+                      const SizedBox(height: 16),
+                      TextField(
+                        controller: question,
+                        enabled: active,
+                        minLines: 1,
+                        maxLines: 4,
+                        maxLength: 1000,
+                        decoration: const InputDecoration(
+                          labelText: 'Deine Antwort',
+                          hintText: 'Schreib kurz, was du weißt.',
+                        ),
+                      ),
+                      FilledButton.icon(
+                        onPressed: active && question.text.trim().isNotEmpty
+                            ? () => ask('clarify')
+                            : null,
+                        icon: const Icon(Icons.send_rounded),
+                        label: const Text('Antwort senden'),
+                      ),
+                    ],
                     if (photo!['has_image'] == true) ...[
                       const SizedBox(height: 16),
                       OutlinedButton.icon(

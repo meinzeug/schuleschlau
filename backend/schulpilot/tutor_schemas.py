@@ -51,7 +51,7 @@ class TutorScope(Strict):
 
 
 class HomeworkRequest(Strict):
-    action: Literal["analyze", "explain", "hint", "plan", "example", "check", "question"]
+    action: Literal["analyze", "clarify", "explain", "hint", "plan", "example", "check", "question"]
     analysis_id: str | None = Field(default=None, min_length=1, max_length=32)
     task_id: str | None = Field(default=None, min_length=1, max_length=40)
     draft: str = Field(default="", max_length=1200)

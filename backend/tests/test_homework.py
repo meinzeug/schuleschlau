@@ -864,3 +864,34 @@ def test_standalone_photo_task_number_is_not_a_third_measurement(prefix):
     reply = homework.deterministic_reply({"homework": {"action": "check", "draft": "28",
         "task": {"source_quote": prefix + TEXT}}}, [{"id": "fake", "label": "Künstlich"}])
     assert reply and reply["outcome"] == "correct"
+
+
+def test_empty_overview_clarification_creates_source_bound_tasks_once(book, transport):
+    prepare(book)
+    transport['output'] = output(analyze=True, phase='clarify', tasks=[],
+                                 explanation='Welche Aufgabe meinst du?',
+                                 understanding_question='Welche Zeile?')
+    first = ask(book, 'analyze')
+    assert first.status_code == 202, first.text
+    finish()
+    initial = detail(book)['turns'][-1]
+    assert initial['status'] == 'ready' and initial['reply']['tasks'] == []
+    key = uuid.uuid4().hex
+    body = {'material_id': book['material_id'], 'question': 'Die erste Zeile',
+            'homework': {'action': 'clarify', 'analysis_id': initial['id'], 'draft': ''}}
+    route = f"/api/children/{book['child']['id']}/tutor/questions"
+    response = book['client'].post(route, json=body, headers={'Idempotency-Key': key})
+    assert response.status_code == 202, response.text
+    assert book['client'].post(route, json=body, headers={'Idempotency-Key': key}).json()['id'] == response.json()['id']
+    transport['output'] = output(analyze=True)
+    finish()
+    turns = detail(book)['turns']
+    finished = next(turn for turn in turns if turn['id'] == response.json()['id'])
+    assert finished['status'] == 'ready', finished
+    assert finished['reply']['tasks'][0]['source_quote'] == TEXT
+    assert detail(book)['turns'][0]['reply']['tasks'] == []
+    assert transport['calls'][-1]['sources'][0]['content'] == TEXT
+    assert transport['calls'][-1]['homework']['previous_clarification']['next_question'] == 'Welche Zeile?'
+    with DB() as db:
+        assert db.scalar(select(func.count()).select_from(Usage)) == 2
+        assert db.scalar(select(func.count()).select_from(Attempt)) == 0

@@ -33,6 +33,10 @@ Kurzer Titel ohne Lösung. Beispiele nicht als verpflichtende Aufgaben ausgeben.
 Angaben freundlich konkret nachfragen; Unsicherheit erhalten. more_tasks ehrlich angeben.
 Erfasse auch zusätzliche Arbeitsaufträge wie Begründen oder Beschreiben; Regeln selbst sind keine Pflichtaufgaben.
 Alle anderen Aktionen: tasks leer. Bearbeite nur homework.task.source_quote.
+Ausnahme CLARIFY: Das Kind beantwortet eine frühere Rückfrage zur leeren Übersicht.
+Nutze seine Antwort nur zur Einordnung, niemals als Quelle oder Arbeitsauftrag. Erstelle
+eine neue Übersicht wie bei ANALYZE; jede Aufgabe muss wörtlich aus sources[].content stammen.
+Behaupte keine Angaben als Foto- oder Unterrichtsinhalt, die nur das Kind genannt hat.
 Ein kurzer Beschreibungs-/Begründungsauftrag kann auf andere Aufgaben desselben Fotos
 verweisen. Nur dann enthält homework.related_tasks bereits servergeprüfte Originalaufträge
 als begrenzten Bezugskontext, niemals fertige Lösungen. Sie ersetzen die gewählte Aufgabe
@@ -116,8 +120,8 @@ def bind_sources(schema, payload):
     replace(task["properties"], task["required"], "source_quote", optional=False)
     replace(task["properties"], task["required"], "instruction_quote", optional=True)
     action = (payload.get("homework") or {}).get("action", "analyze")
-    schema["properties"]["phase"]["enum"] = ["analyzed" if action == "analyze" else "feedback" if action == "check" else "scaffold", "clarify"]
-    if action != "analyze":
+    schema["properties"]["phase"]["enum"] = ["analyzed" if action in ("analyze", "clarify") else "feedback" if action == "check" else "scaffold", "clarify"]
+    if action not in ("analyze", "clarify"):
         # The source is already selected and checked by the server. No model
         # decision about the help's phase or its task reference is needed.
         quote = payload["homework"]["task"]["source_quote"][:600]
@@ -148,13 +152,18 @@ def decode_sources(data, candidates):
     return data
 
 
-def analysis_task(db, material, analysis_id, task_id):
+def analysis_turn(db, material, analysis_id):
     turn = db.get(TutorTurn, analysis_id) if analysis_id else None
     if (not turn or turn.child_id != material.child_id or turn.material_id != material.id
-            or turn.status != "ready" or (turn.homework_context or {}).get("action") != "analyze"
+            or turn.status != "ready" or (turn.homework_context or {}).get("action") not in ("analyze", "clarify")
             or not turn.reply or not any(s["id"] == material.id and s["revision"] == material.revision
                                         for s in turn.source_revisions)):
         raise HTTPException(409, "Bitte zuerst die aktuellen Aufgaben ansehen und eine auswählen.")
+    return turn
+
+
+def analysis_task(db, material, analysis_id, task_id):
+    turn = analysis_turn(db, material, analysis_id)
     task = next((t for t in turn.reply.get("tasks", []) if t["id"] == task_id), None)
     if not task or normalized(task["source_quote"]) not in normalized(material.content):
         raise HTTPException(409, "Diese Aufgabe gehört nicht mehr zur bestätigten Seite.")
@@ -214,11 +223,22 @@ def enrich_context(db, child, turn, payload):
     if not material or material.child_id != child.id or material.purpose != "homework" or not material.confirmed:
         raise HTTPException(409, "Bitte zuerst dein Hausaufgabenfoto prüfen.")
     action = data["action"]
-    task = None if action == "analyze" else analysis_task(db, material, data.get("analysis_id"), data.get("task_id"))
+    task = None if action in ("analyze", "clarify") else analysis_task(db, material, data.get("analysis_id"), data.get("task_id"))
     if action == "check" and not data.get("draft", "").strip():
         raise HTTPException(422, "Schreibe zuerst deinen eigenen Versuch auf.")
     if action == "analyze" and (data.get("analysis_id") or data.get("task_id") or data.get("draft")):
         raise HTTPException(422, "Die erste Aufgabenübersicht benötigt noch keinen eigenen Versuch.")
+    previous_clarification = None
+    if action == "clarify":
+        previous = analysis_turn(db, material, data.get("analysis_id"))
+        latest = db.scalar(current_turns(material).where(TutorTurn.status == "ready",
+            TutorTurn.homework_context["action"].as_string().in_(["analyze", "clarify"]))
+            .order_by(TutorTurn.homework_context["sequence"].as_integer().desc(), TutorTurn.id.desc()).limit(1))
+        if (previous.reply.get("phase") != "clarify" or previous.reply.get("tasks")
+                or not latest or latest.id != previous.id or data.get("task_id") or data.get("draft")
+                or not turn.question.strip() or turn.reply_to):
+            raise HTTPException(409, "Bitte öffne die aktuelle Rückfrage erneut.")
+        previous_clarification = {key: previous.reply.get(key) for key in ("answer", "next_step", "next_question")}
     selected_content = None
     if task:
         instruction = task.get("instruction_quote", "")
@@ -227,8 +247,9 @@ def enrich_context(db, child, turn, payload):
     related = related_tasks(db, material, data["analysis_id"], task) if task else []
     return {**payload, "homework": {k: data[k] for k in ("action", "draft", "hint_level") if k in data}
             | {"task": {k: task.get(k, "") for k in ("title", "source_quote", "instruction_quote")} if task else None}
+            | ({"previous_clarification": previous_clarification} if previous_clarification else {})
             | ({"related_tasks": related} if related else {}), "sources": [
-        {**source, "content": source["content"] if action == "analyze" else
+        {**source, "content": source["content"] if action in ("analyze", "clarify") else
          selected_content}
         for source in payload["sources"]], "foundations": []}
 
@@ -316,7 +337,7 @@ def checked_reply(data, payload, revisions):
         action = payload["homework"]["action"]
         content = normalized(payload["sources"][0]["content"])
         tasks = out["tasks"]
-        if action == "analyze":
+        if action in ("analyze", "clarify"):
             if out["phase"] not in ("analyzed", "clarify") or (out["phase"] == "analyzed" and not tasks):
                 raise ValueError("No verified tasks")
             quotes = [normalized(t["source_quote"]) for t in tasks]
@@ -329,7 +350,7 @@ def checked_reply(data, payload, revisions):
                     raise ValueError("Solution in task overview")
         elif tasks or out["phase"] == "analyzed":
             raise ValueError("Unexpected task replacement")
-        if action != "analyze" and out["phase"] != "clarify":
+        if action not in ("analyze", "clarify") and out["phase"] != "clarify":
             if not out["source_quote"] or (out["phase"] == "feedback") != (action == "check"):
                 raise ValueError("Missing task reference or unexpected feedback")
         if out["source_quote"] and normalized(out["source_quote"]) not in content:
@@ -338,11 +359,11 @@ def checked_reply(data, payload, revisions):
                             *([out["example"]["task"], out["example"]["first_step"]] if out["example"] else [])])
         if re.search(r"https?://|www\.|<\s*(?:script|svg|iframe)|(?:die|das)\s+(?:fertige\s+)?(?:lösung|endergebnis)\s+(?:ist|lautet)", visible, re.I):
             raise ValueError("Unsafe or answer-first response")
-        if action != "analyze":
+        if action not in ("analyze", "clarify"):
             original_tasks = [payload["homework"]["task"], *payload["homework"].get("related_tasks", [])]
             if any(reveals_result(visible, task["source_quote"]) for task in original_tasks):
                 raise ValueError("Original result disclosed")
-        if action != "analyze":
+        if action not in ("analyze", "clarify"):
             for task in original_tasks:
                 if re.search(r"simple\s+past", task.get("instruction_quote", ""), re.I):
                     for verb, form in {"play": "played", "visit": "visited", "walk": "walked"}.items():
@@ -352,7 +373,7 @@ def checked_reply(data, payload, revisions):
                             raise ValueError("Completed original language gap")
         if out["example"] and (action != "example" or normalized(out["example"]["task"]) == content):
             raise ValueError("Example must be different")
-        if out["phase"] != "clarify" and action != "analyze" and not out["understanding_question"]:
+        if out["phase"] != "clarify" and action not in ("analyze", "clarify") and not out["understanding_question"]:
             raise ValueError("Missing understanding check")
         if any(not 1 <= len(s) <= 240 for s in out["steps"]):
             raise ValueError("Oversized plan")
@@ -366,7 +387,7 @@ def checked_reply(data, payload, revisions):
         failure.validation_reason = str(error) if type(error) is ValueError and str(error) in known else "schema"
         raise failure from None
     source = revisions[0]
-    return {"kind": "homework_analysis" if action == "analyze" else "answer", "mode": "homework", "action": action,
+    return {"kind": "homework_analysis" if action in ("analyze", "clarify") else "answer", "mode": "homework", "action": action,
             "phase": out["phase"], "answer": out["explanation"], "next_question": out["understanding_question"],
             "next_step": out["next_step"], "steps": out["steps"], "example": out["example"],
             "tasks": [{**t, "id": f"t{i+1}"} for i, t in enumerate(tasks)], "more_tasks": out["more_tasks"],
@@ -439,8 +460,8 @@ def practice_exclusions(db, material):
     """Original tasks and saved practice remain distinct from a new check."""
     prompts = [material.content or "", *re.split(r"\n\s*\n", material.content or ""), *(material.content or "").splitlines()]
     analysis = db.scalar(current_turns(material).where(TutorTurn.status == "ready",
-        TutorTurn.homework_context["action"].as_string() == "analyze")
-        .order_by(TutorTurn.created.desc(), TutorTurn.id.desc()).limit(1))
+        TutorTurn.homework_context["action"].as_string().in_(["analyze", "clarify"]))
+        .order_by(TutorTurn.homework_context["sequence"].as_integer().desc(), TutorTurn.id.desc()).limit(1))
     if analysis:
         prompts.extend(task["source_quote"] for task in (analysis.reply or {}).get("tasks", []))
     units = db.scalars(select(LearningUnit).join(UnitSource, UnitSource.unit_id == LearningUnit.id).where(
@@ -627,8 +648,8 @@ def detail(material_id: str, p=Depends(authenticated), db=Depends(get_db)):
     # Keep the current task list available even after many conversations. It is
     # working context, not an invitation to run a second analysis on a GET.
     analysis = db.scalar(current_turns(material).where(TutorTurn.status == "ready",
-        TutorTurn.homework_context["action"].as_string() == "analyze")
-        .order_by(TutorTurn.created.desc(), TutorTurn.id.desc()).limit(1))
+        TutorTurn.homework_context["action"].as_string().in_(["analyze", "clarify"]))
+        .order_by(TutorTurn.homework_context["sequence"].as_integer().desc(), TutorTurn.id.desc()).limit(1))
     if analysis and all(turn.id != analysis.id for turn in turns):
         turns.append(analysis)
     turns.sort(key=lambda t: (t.homework_context.get("sequence", 0), t.created, t.id))
