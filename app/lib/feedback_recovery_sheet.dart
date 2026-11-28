@@ -167,7 +167,7 @@ class _FeedbackRecoverySheetState extends State<FeedbackRecoverySheet> {
                     ? 'Auf dieser Seite sind keine weiteren Rückmeldungen.'
                     : 'Keine ungelesenen Rückmeldungen.',
               ),
-            for (final item in items)
+            for (final (index, item) in items.indexed)
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(16),
@@ -191,7 +191,11 @@ class _FeedbackRecoverySheetState extends State<FeedbackRecoverySheet> {
                         alignment: Alignment.centerRight,
                         child: TextButton(
                           onPressed: busy ? null : () => acknowledge(item),
-                          child: const Text('Gelesen'),
+                          child: Text(
+                            'Gelesen',
+                            semanticsLabel:
+                                'Rückmeldung ${index + 1} als gelesen markieren',
+                          ),
                         ),
                       ),
                     ],

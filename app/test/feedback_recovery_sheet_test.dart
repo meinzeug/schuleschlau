@@ -11,6 +11,99 @@ import 'package:schulpilot/feedback_recovery_sheet.dart';
 import 'learning_room_test.dart' as fixtures;
 
 void main() {
+  for (final (width, scale) in [
+    (320.0, 1.0),
+    (390.0, 1.0),
+    (320.0, 2.0),
+    (390.0, 2.0),
+  ]) {
+    testWidgets(
+      'Each feedback acknowledgement is identifiable at $width/$scale',
+      (tester) async {
+        tester.view.physicalSize = Size(width, 700);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final acknowledged = <String>[];
+        final api = Api(
+          base: 'https://example.invalid/api',
+          client: MockClient((request) async {
+            if (request.method == 'POST') {
+              acknowledged.add(jsonDecode(request.body)['attempt_id']);
+              return fixtures.jsonReply({'acknowledged': true});
+            }
+            return fixtures.jsonReply({
+              'items': [
+                {
+                  'attempt_id': 'a',
+                  'prompt': 'Erste Aufgabe',
+                  'answer': '1',
+                  'outcome': 'correct',
+                  'assisted': false,
+                },
+                {
+                  'attempt_id': 'b',
+                  'prompt': 'Zweite Aufgabe',
+                  'answer': '2',
+                  'outcome': 'incorrect',
+                  'assisted': true,
+                },
+              ],
+              'next_after': null,
+            });
+          }),
+        );
+        final semantics = tester.ensureSemantics();
+        await tester.pumpWidget(
+          MaterialApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(scale)),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: FeedbackRecoverySheet(
+                api: api,
+                unitId: 'unit',
+                isCurrent: () => true,
+                onChanged: () {},
+                onRequestStarted: (_) {},
+                onClose: () {},
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final first = find.bySemanticsLabel(
+          'Rückmeldung 1 als gelesen markieren',
+        );
+        final second = find.bySemanticsLabel(
+          'Rückmeldung 2 als gelesen markieren',
+        );
+        await tester.scrollUntilVisible(
+          first,
+          160,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        expect(first, findsOneWidget);
+        expect(acknowledged, isEmpty);
+        await tester.scrollUntilVisible(
+          second,
+          160,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        expect(second, findsOneWidget);
+        await tester.tap(second);
+        await tester.pumpAndSettle();
+        expect(acknowledged, ['b']);
+        expect(find.text('Erste Aufgabe'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        semantics.dispose();
+      },
+    );
+  }
   testWidgets('Starts recovery before loading and retries a failed start', (
     tester,
   ) async {
