@@ -38,3 +38,31 @@ gleichen öffentlichen Routenmetadaten belegt sie weder die produktive Route
 noch die atomare Durchsetzung produktiver Limits. Die synthetischen Tests für
 Erfolg, Fehler und Testkonfiguration benutzen ausschließlich einen simulierten
 Anbieter. Ohne tatsächlichen Opt-in-Aufruf ist kein Echtanbietertest belegt.
+
+## Einzelner künstlicher Echtlauf am 28.11.2026
+
+Mit dem Teststand `6ca91c07` wurde der Test auf dem Projektserver in einer
+temporären, privaten SQLite-Umgebung einmal ausgeführt. Eine feste künstliche
+Rechteckaufgabe und die vorher ausdrücklich als Fixture angelegte Rückfrage
+dienten als Eingabe. Die Anfrage nutzte den normalen `clarify`-API-Einstieg,
+eine lokale Reservierung und genau einen Workerdispatch. Die aktive
+OpenRouter-Konfiguration wurde ohne Schlüsselwerte serverlokal als temporäre
+Metadaten bereitgestellt und unmittelbar vor dem Aufruf mit dem aktuellen
+Stand verglichen. Zusätzlich verglich der Test das reservierte Modell und den
+einzigen Upstream vor dem Dispatch. Die Schlüsseldatei wurde nicht kopiert;
+der vorhandene Schlüssel wurde nur serverlokal im Testprozess eingelesen.
+
+Der eine Auftrag mit `openai/gpt-6-luna` über `azure` wurde abgeschlossen;
+der Anbieter meldete **0,000262 USD** bei einer Reservierung von
+**3,517499 USD**. Die Antwort hatte den Status `analyzed` und enthielt eine
+an den künstlichen Quelltext gebundene Aufgabe. Es wurden keine Lernversuche
+angelegt. Das ist ein einzelner technischer und begrenzt fachlicher Befund,
+keine umfassende Qualitätsprüfung oder sichtbare Browserabnahme. Die vorherige
+Rückfrage wurde nicht durch ein Modell erzeugt. Die isolierten Reservierungs-
+und Verbrauchszähler sind nicht die produktiven Zähler; die tatsächlichen
+Anbieterkosten fielen dennoch im verwendeten Anbieterkonto an.
+
+Nach dem Test wurde die private temporäre Umgebung einschließlich der
+künstlichen Datenbank und der Routenmetadaten entfernt; das Nichtvorhandensein
+wurde überprüft. Die Providerrevision blieb 69 und API- und Workerdienst waren
+aktiv. Keine produktiven Konfigurationen oder Kontolimits wurden geändert.
