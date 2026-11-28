@@ -141,6 +141,19 @@ YouTube-Kontos. Vor einem produktiven Abruf fehlen insbesondere feste
 Schlüsselverwaltung, API-Quota, Fristenlöschung, Rechte- und
 Jugendschutzprüfung sowie die ausdrückliche Aktivierung.
 
+Die interne Medienauswahl unterstützt zusätzlich eine ausdrücklich abrufbare
+Fortsetzungsseite mit stabiler Medien-ID und höchstens 100 Kandidaten je Seite.
+Auch eine Seite ausschließlich mit abgewiesenen Kandidaten liefert bei Bedarf
+einen Cursor. Der alte Listenaufruf prüft höchstens zwei Seiten; die neue
+Schnittstelle kann bewusst weiterblättern und prüft auf jeder Seite den
+aktuellen Quellen- und Freigabestand erneut. Zwischen Seiten veränderte oder
+vor dem Cursor neu eingefügte Einträge bilden keinen konsistenten Snapshot.
+SQL-Indizes und der Datenbankplan bestimmen weiterhin die intern gelesenen
+Zeilen; die Begrenzung betrifft die an die Anwendung gelieferten Kandidaten.
+Diese Schnittstelle hat derzeit nur synthetische Testaufrufer, keinen
+autorisierten Kinder-Endpunkt und keinen automatischen Seitenabruf. Ein
+späterer Endpunkt muss Familien- und Sitzungsrechte bei jedem Aufruf prüfen.
+
 1. [ ] Bestehende Katalog- und Providerpfade, explizite Alters-/Stufenangaben,
    Lernstands- und Rollenrechte sowie bisherige Freigaben nachvollziehen;
    konkrete Schnittstellen und Datenmodelle dokumentieren.

@@ -14,6 +14,7 @@ from .db import Subject, User, now
 from .media_explorer_models import MediaCurriculumLink, MediaEditorialReview, MediaResource
 
 METADATA_MAX_AGE = 30 * 24 * 60 * 60
+MEDIA_SCAN_PAGE_SIZE = 100
 _YOUTUBE_ID = re.compile(r"[A-Za-z0-9_-]{11}\Z")
 
 
@@ -82,43 +83,83 @@ def select_for_topic(db, *, topic_id, subject_id, state_code, school_form_id,
     """
     if type(limit) is not int or not 1 <= limit <= 20:
         raise ValueError("Media limit must be between 1 and 20")
+    # Compatibility for existing list callers: inspect at most two pages.
+    # New callers can use the explicit page API to continue beyond that cap.
+    result, after = [], ""
+    for _ in range(2):
+        page = select_for_topic_page(db, topic_id=topic_id, subject_id=subject_id, state_code=state_code,
+            school_form_id=school_form_id, level_kind=level_kind, level_number=level_number,
+            age=age, limit=limit - len(result), after=after)
+        result.extend(page["items"])
+        if len(result) == limit or page["next"] is None:
+            break
+        after = page["next"]
+    return result
+
+
+def select_for_topic_page(db, *, topic_id, subject_id, state_code, school_form_id,
+                          level_kind, level_number, age, limit=12, after=""):
+    """Read one bounded page; an explicit cursor permits a further read.
+
+    An empty result can still have a continuation when all examined rows were
+    rejected. The caller must authorize each read and decide whether to page.
+    This helper is not connected to a user-facing endpoint or provider.
+    """
+    if type(limit) is not int or not 1 <= limit <= 20:
+        raise ValueError("Media limit must be between 1 and 20")
+    if not isinstance(after, str) or len(after) > 32:
+        raise ValueError("Invalid media cursor")
     current_time = int(now())  # Freshness must never depend on a client clock.
     if (not isinstance(state_code, str) or not state_code
             or not isinstance(school_form_id, str) or not school_form_id
             or level_kind != "klasse"
             or type(level_number) is not int or level_number < 1
             or type(age) is not int or not 0 <= age <= 99 or type(current_time) is not int):
-        return []
+        return {"items": [], "next": None}
     topic = db.get(CurriculumTopic, topic_id)
     subject = db.get(Subject, subject_id)
     if not topic or not subject or subject.owner_family_id is not None or topic.subject_id != subject.id:
-        return []
+        return {"items": [], "next": None}
     document = db.get(CurriculumDocument, topic.document_id)
     if (not document or not isinstance(document.data, dict) or not isinstance(topic.data, dict)
             or fingerprint(document.data) != document.digest or document.data.get("id") != document.id
             or document.state_code != topic.state_code
             or document.data.get("school_form_id") != topic.school_form_id
             or topic.data.get("subject_key") != subject.key):
-        return []
+        return {"items": [], "next": None}
+    # Bound the resource IDs before examining editorial histories. The cursor
+    # advances over all scanned IDs, including ones later denied by policy.
+    candidate_ids = list(db.scalars(
+        select(MediaResource.id)
+        .join(MediaCurriculumLink, MediaCurriculumLink.resource_id == MediaResource.id)
+        .where(MediaResource.id > after, MediaCurriculumLink.topic_id == topic.id,
+               MediaCurriculumLink.active.is_(True), MediaCurriculumLink.topic_digest == topic.digest,
+               MediaCurriculumLink.level_kind == level_kind, MediaCurriculumLink.min_level <= level_number,
+               MediaCurriculumLink.max_level >= level_number, MediaResource.available.is_(True),
+               MediaResource.checked_region == state_code[:2], MediaResource.checked_at <= current_time,
+               MediaResource.checked_at > current_time - METADATA_MAX_AGE)
+        .order_by(MediaResource.id).limit(MEDIA_SCAN_PAGE_SIZE)
+    ))
+    if not candidate_ids:
+        return {"items": [], "next": None}
     # Select the latest decision before filtering for approval: an older
-    # approval must never outlive a newer editorial block. This is one bounded
-    # query, independent of how many candidates the topic contains.
+    # approval must never outlive a newer editorial block. The aggregation is
+    # restricted to the finite page of candidates, not the complete topic.
     latest = (select(MediaEditorialReview.resource_id,
                      func.max(MediaEditorialReview.review_number).label("number"))
-              .join(MediaCurriculumLink, MediaCurriculumLink.resource_id == MediaEditorialReview.resource_id)
-              .where(MediaCurriculumLink.topic_id == topic.id, MediaCurriculumLink.active.is_(True))
+              .where(MediaEditorialReview.resource_id.in_(candidate_ids))
               .group_by(MediaEditorialReview.resource_id).subquery())
     # Apply necessary scope checks before the scan bound so obviously stale or
     # unsuitable rows cannot crowd out a later candidate. eligible() still
     # performs the full fail-closed policy on every returned row.
-    rows = db.execute(
+    rows = list(db.execute(
         select(MediaResource, MediaCurriculumLink, MediaEditorialReview, User)
         .join(MediaCurriculumLink, MediaCurriculumLink.resource_id == MediaResource.id)
         .join(latest, latest.c.resource_id == MediaResource.id)
         .join(MediaEditorialReview, (MediaEditorialReview.resource_id == latest.c.resource_id)
               & (MediaEditorialReview.review_number == latest.c.number))
         .join(User, User.id == MediaEditorialReview.reviewer_id)
-        .where(MediaCurriculumLink.topic_id == topic.id, MediaCurriculumLink.active.is_(True),
+        .where(MediaResource.id.in_(candidate_ids), MediaCurriculumLink.topic_id == topic.id, MediaCurriculumLink.active.is_(True),
                MediaCurriculumLink.topic_digest == topic.digest, MediaCurriculumLink.level_kind == level_kind,
                MediaCurriculumLink.min_level <= level_number, MediaCurriculumLink.max_level >= level_number,
                MediaResource.available.is_(True), MediaResource.checked_region == state_code[:2],
@@ -127,8 +168,8 @@ def select_for_topic(db, *, topic_id, subject_id, state_code, school_form_id,
                MediaEditorialReview.resource_revision == MediaResource.revision,
                MediaEditorialReview.min_age <= age, MediaEditorialReview.reviewed_at <= current_time,
                User.role == "admin", User.verified.is_(True), User.disabled.is_(False))
-        .order_by(MediaResource.id).limit(100)
-    )
+        .order_by(MediaResource.id).limit(MEDIA_SCAN_PAGE_SIZE)
+    ))
     result = []
     for resource, link, review, reviewer in rows:
         if eligible(resource, link, topic, review, reviewer, state_code=state_code,
@@ -140,5 +181,6 @@ def select_for_topic(db, *, topic_id, subject_id, state_code, school_form_id,
                            "content_kind": review.content_kind, "context": review.context,
                            "counterpoint": review.counterpoint, "review_scope": "content"})
             if len(result) == limit:
-                break
-    return result
+                has_more = resource.id != candidate_ids[-1] or len(candidate_ids) == MEDIA_SCAN_PAGE_SIZE
+                return {"items": result, "next": resource.id if has_more else None}
+    return {"items": result, "next": candidate_ids[-1] if len(candidate_ids) == MEDIA_SCAN_PAGE_SIZE else None}
