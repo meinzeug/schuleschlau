@@ -237,7 +237,7 @@ void main() {
     'time card retains exact saved seconds, open minimum, daily and weekly detail',
     (tester) async {
       final (_, _, requests) = await mount(tester);
-      expect(find.text('ca. 19,9 Min.'), findsOneWidget);
+      expect(find.text('ca. 19 Min. 59 Sek.'), findsOneWidget);
       expect(find.text('von 20 Min. Mindestziel'), findsOneWidget);
       expect(find.text('Mindestziel noch offen'), findsOneWidget);
       expect(find.text('Mindestziel erreicht'), findsNothing);

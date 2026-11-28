@@ -196,7 +196,7 @@ void main() {
       data['units'][0]['estimated_minutes'] = 20;
       final requests = <http.Request>[];
       await mountHome(tester, data, requests: requests);
-      expect(find.text('ca. 0,5 Min.'), findsOneWidget);
+      expect(find.text('ca. 30 Sek.'), findsOneWidget);
       expect(find.text('von 20 Min. Mindestziel'), findsOneWidget);
       expect(find.text('Mindestziel noch offen'), findsOneWidget);
       expect(find.text('Mindestziel erreicht'), findsNothing);
@@ -248,7 +248,7 @@ void main() {
         'daily_goal_met': false,
       });
       await mountHome(tester, data, requests: []);
-      expect(find.text('ca. 19,9 Min.'), findsOneWidget);
+      expect(find.text('ca. 19 Min. 59 Sek.'), findsOneWidget);
       expect(find.text('von 20 Min. Mindestziel'), findsOneWidget);
       expect(find.text('Mindestziel noch offen'), findsOneWidget);
       expect(find.text('Mindestziel erreicht'), findsNothing);
