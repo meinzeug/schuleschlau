@@ -1429,7 +1429,8 @@ Bei der Bestandsaufnahme vom 31.10. waren physische Android- und aktuelle sichtb
     Ein ausdrücklicher Folgeauftrag verarbeitet die Kinderantwort nur als
     Kontext und bindet Aufgaben weiterhin an die bestätigte Fotorevision. Ein
     künstlicher API-/Queue-Test prüft Buchung, Idempotenz und den Altclient;
-    mobile Widgettests prüfen Eingabe, Status, Fehler und Wiederaufnahme. Ein
+    die Hausaufgabensuite besteht mit 76 PostgreSQL-Fällen. Mobile Widget- und
+    Chrome-Webrunnertests prüfen Eingabe, Status, Fehler und Wiederaufnahme. Ein
     echter freigegebener Modellaufruf und die tatsächliche Browserabnahme
     stehen noch aus. Ein ungesendeter Entwurf bleibt bisher beim Navigieren im
     selben Konto erhalten, nicht aber nach App-Neustart oder Gerätewechsel.
