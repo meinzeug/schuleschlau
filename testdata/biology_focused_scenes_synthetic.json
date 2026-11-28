@@ -1,0 +1,326 @@
+[
+  {
+    "id": "water_roots",
+    "block": {
+      "kind": "scene",
+      "title": "Wasser",
+      "disclosure": "solution",
+      "labels": [
+        "Wasser",
+        "Wurzeln"
+      ],
+      "numbers": [],
+      "connections": [],
+      "marks": [],
+      "unit": "",
+      "variant": "",
+      "scene": {
+        "version": 1,
+        "layout": "row",
+        "objects": [
+          {
+            "id": "from",
+            "label": "Wasser",
+            "shape": "box",
+            "tone": "neutral"
+          },
+          {
+            "id": "to",
+            "label": "Wurzeln",
+            "shape": "box",
+            "tone": "accent"
+          }
+        ],
+        "steps": [
+          {
+            "caption": "Wasser",
+            "placements": [
+              {
+                "object_id": "from",
+                "slot": 0
+              },
+              {
+                "object_id": "to",
+                "slot": 1
+              }
+            ],
+            "highlight": [
+              "from"
+            ],
+            "edges": []
+          },
+          {
+            "caption": "Wurzeln",
+            "placements": [
+              {
+                "object_id": "from",
+                "slot": 0
+              },
+              {
+                "object_id": "to",
+                "slot": 1
+              }
+            ],
+            "highlight": [
+              "from",
+              "to"
+            ],
+            "edges": [
+              {
+                "start": "from",
+                "end": "to",
+                "label": ""
+              }
+            ]
+          }
+        ],
+        "transition_ms": 0
+      },
+      "text_probe": null,
+      "lab": null
+    }
+  },
+  {
+    "id": "sugar_use",
+    "block": {
+      "kind": "scene",
+      "title": "Zucker",
+      "disclosure": "solution",
+      "labels": [
+        "Zucker",
+        "Wachstum und Energie"
+      ],
+      "numbers": [],
+      "connections": [],
+      "marks": [],
+      "unit": "",
+      "variant": "",
+      "scene": {
+        "version": 1,
+        "layout": "row",
+        "objects": [
+          {
+            "id": "from",
+            "label": "Zucker",
+            "shape": "box",
+            "tone": "neutral"
+          },
+          {
+            "id": "to",
+            "label": "Wachstum und Energie",
+            "shape": "box",
+            "tone": "accent"
+          }
+        ],
+        "steps": [
+          {
+            "caption": "Zucker",
+            "placements": [
+              {
+                "object_id": "from",
+                "slot": 0
+              },
+              {
+                "object_id": "to",
+                "slot": 1
+              }
+            ],
+            "highlight": [
+              "from"
+            ],
+            "edges": []
+          },
+          {
+            "caption": "Wachstum und Energie",
+            "placements": [
+              {
+                "object_id": "from",
+                "slot": 0
+              },
+              {
+                "object_id": "to",
+                "slot": 1
+              }
+            ],
+            "highlight": [
+              "from",
+              "to"
+            ],
+            "edges": [
+              {
+                "start": "from",
+                "end": "to",
+                "label": ""
+              }
+            ]
+          }
+        ],
+        "transition_ms": 0
+      },
+      "text_probe": null,
+      "lab": null
+    }
+  },
+  {
+    "id": "light_pigment",
+    "block": {
+      "kind": "scene",
+      "title": "Lichtenergie",
+      "disclosure": "solution",
+      "labels": [
+        "Lichtenergie",
+        "Blattfarbstoff"
+      ],
+      "numbers": [],
+      "connections": [],
+      "marks": [],
+      "unit": "",
+      "variant": "",
+      "scene": {
+        "version": 1,
+        "layout": "row",
+        "objects": [
+          {
+            "id": "from",
+            "label": "Lichtenergie",
+            "shape": "box",
+            "tone": "neutral"
+          },
+          {
+            "id": "to",
+            "label": "Blattfarbstoff",
+            "shape": "box",
+            "tone": "accent"
+          }
+        ],
+        "steps": [
+          {
+            "caption": "Lichtenergie",
+            "placements": [
+              {
+                "object_id": "from",
+                "slot": 0
+              },
+              {
+                "object_id": "to",
+                "slot": 1
+              }
+            ],
+            "highlight": [
+              "from"
+            ],
+            "edges": []
+          },
+          {
+            "caption": "Blattfarbstoff",
+            "placements": [
+              {
+                "object_id": "from",
+                "slot": 0
+              },
+              {
+                "object_id": "to",
+                "slot": 1
+              }
+            ],
+            "highlight": [
+              "from",
+              "to"
+            ],
+            "edges": [
+              {
+                "start": "from",
+                "end": "to",
+                "label": ""
+              }
+            ]
+          }
+        ],
+        "transition_ms": 0
+      },
+      "text_probe": null,
+      "lab": null
+    }
+  },
+  {
+    "id": "water_stem",
+    "block": {
+      "kind": "scene",
+      "title": "Stängel",
+      "disclosure": "solution",
+      "labels": [
+        "Stängel",
+        "Blätter"
+      ],
+      "numbers": [],
+      "connections": [],
+      "marks": [],
+      "unit": "",
+      "variant": "",
+      "scene": {
+        "version": 1,
+        "layout": "row",
+        "objects": [
+          {
+            "id": "from",
+            "label": "Stängel",
+            "shape": "box",
+            "tone": "neutral"
+          },
+          {
+            "id": "to",
+            "label": "Blätter",
+            "shape": "box",
+            "tone": "accent"
+          }
+        ],
+        "steps": [
+          {
+            "caption": "Stängel",
+            "placements": [
+              {
+                "object_id": "from",
+                "slot": 0
+              },
+              {
+                "object_id": "to",
+                "slot": 1
+              }
+            ],
+            "highlight": [
+              "from"
+            ],
+            "edges": []
+          },
+          {
+            "caption": "Blätter",
+            "placements": [
+              {
+                "object_id": "from",
+                "slot": 0
+              },
+              {
+                "object_id": "to",
+                "slot": 1
+              }
+            ],
+            "highlight": [
+              "from",
+              "to"
+            ],
+            "edges": [
+              {
+                "start": "from",
+                "end": "to",
+                "label": "Wasser"
+              }
+            ]
+          }
+        ],
+        "transition_ms": 0
+      },
+      "text_probe": null,
+      "lab": null
+    }
+  }
+]

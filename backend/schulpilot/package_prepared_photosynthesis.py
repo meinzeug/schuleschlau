@@ -162,6 +162,37 @@ def prompt_pattern(candidate):
 
 def bind_schema(schema, payload):
     candidates = compile_candidates(payload)
+    plans = (payload.get("learning_entry") or {}).get("units") or []
+    fixed = plans[0].get("biology_first_entry") if len(plans) == 1 else None
+    if isinstance(fixed, dict) and fixed.get("revision") == "photosynthesis-entry-plan-1":
+        # The fixed questions were checked against one source. Never pair them
+        # with the same-looking process or figure from another uploaded page.
+        candidates = [row for row in candidates if row["source_refs"] == [fixed.get("source_ref")]]
+        if not candidates:
+            raise ValueError("Für den geplanten Biologieeinstieg fehlt die zugehörige geprüfte Grafikquelle.")
+        from .biology_entry_plan import fixed_tasks
+        from .biology_focused_graphics import task_candidate
+
+        plan = plans[0]
+        if fixed.get("tasks") != fixed_tasks(plan.get("prefix", "")):
+            raise ValueError("Der vorabgeprüfte Biologieeinstieg wurde verändert.")
+        group_id = plan.get("group_id")
+        focused = [task_candidate(payload["visual_context"], task, source_ref=fixed.get("source_ref"),
+                                  group_id=group_id) for task in fixed["tasks"]]
+        if any(row is None for row in focused):
+            raise ValueError("Für den Biologieeinstieg fehlen passende geprüfte Grafiken.")
+        binding = FocusedPackageBinding(tuple([row for row in candidates if row["disclosure"] == "given"] + focused))
+
+        def question_binding(node, candidate):
+            core, props = candidate["question_core"], node["properties"]
+            if any(props[key].get("enum") != [core[key]] for key in ("id", "type", "prompt", "answer")):
+                return None
+            props["presentation"] = {"type": "null"}
+            return node
+
+        prepared.bind_candidates(schema, binding, question_kinds=("scene",), question_binding=question_binding)
+        lock_focused_step_ids(schema, binding)
+        return binding
     if not candidates:
         return None
     return prepared.bind_candidates(schema, Binding(tuple(candidates)), question_kinds=("scene",),
@@ -212,17 +243,68 @@ class StudyUnitBinding(UnitBinding):
         return super().question_rejection(candidate, question)
 
 
+class FocusedStudyBinding(StudyUnitBinding):
+    """Pair fixed questions only with their independently reconstructed scene."""
+    def offered(self, candidate):
+        from .biology_focused_graphics import REFERENCES
+        return candidate["reference"]["id"] in {REFERENCE, *REFERENCES.values()}
+
+    def question_rejection(self, candidate, question):
+        return "Die geprüfte Biologiegrafik gehört nicht zu dieser Aufgabe."
+
+    def question_bound(self, candidate, question):
+        from .biology_followup_plan import CORE
+
+        if candidate.get("disclosure") != "solution" or not candidate.get("question_core"):
+            return False
+        normalized = dict(question)
+        if type(normalized.get("answer")) is int:
+            options = normalized.get("options")
+            if not isinstance(options, list) or not 0 <= normalized["answer"] < len(options):
+                return False
+            normalized["answer"] = options[normalized["answer"]]
+        if any(normalized.get(key) != candidate["question_core"][key] for key in CORE):
+            return False
+        # An answer is not allowed in any given introduction on this source.
+        answer = normalized["answer"].casefold()
+        return all(answer not in " ".join([row["text"], *row["block"]["labels"]]).casefold()
+                   for row in self.candidates if row["disclosure"] == "given")
+
+
+class FocusedPackageBinding(FocusedStudyBinding):
+    def hydrate(self, data):
+        return prepared.Binding.hydrate(self, data)
+
+
+def lock_focused_step_ids(schema, binding):
+    for definition in schema["$defs"].values():
+        props = definition.get("properties", {})
+        ids = props.get("presentation", {}).get("properties", {}).get("blocks", {}).get("items", {}).get("enum", [])
+        if len(ids) == 1 and ids[0] in {candidate["id"] for candidate in binding.candidates}:
+            props["id"] = {"type": "string", "enum": ids}
+            props["competence_id"] = {"type": "null"}
+
+
+def study_scope(payload):
+    """The exact topic/phase contract shared by selection and binding."""
+    study = payload.get("study_block")
+    return (isinstance(study, dict) and study.get("mode") == "understand"
+            and payload.get("required_subject") == "Biologie"
+            and isinstance(payload.get("required_topic"), str)
+            and bool(re.fullmatch(r"\s*(?:(?:die\s+)?pflanzen?\s+und\s+)?(?:foto|photo)synthese\s*",
+                                  payload["required_topic"], re.I))
+            and not payload.get("review") and not payload.get("notebook_practice")
+            and not payload.get("selected_groups")
+            and not any(payload.get(key) for key in ("homework_practice", "exam_preparation", "exam_review_practice")))
+
+
 def bind_followup(schema, payload):
     """Bind the exact source in explicit Biology notebook or goal-bound rounds."""
     is_followup = payload.get("review") is True and payload.get("practice_kind") in ("repair", "check")
     is_notebook = (payload.get("function") == "unit" and bool(payload.get("notebook_practice"))
                    and not payload.get("review"))
     study = payload.get("study_block")
-    is_study = (isinstance(study, dict) and study.get("mode") == "understand"
-                and isinstance(payload.get("required_topic"), str)
-                and bool(re.fullmatch(r"\s*(?:(?:die\s+)?pflanzen?\s+und\s+)?(?:foto|photo)synthese\s*",
-                                      payload["required_topic"], re.I))
-                and not payload.get("review") and not payload.get("notebook_practice"))
+    is_study = study_scope(payload)
     if (not (is_followup or is_notebook or is_study)
             or payload.get("required_subject") != "Biologie" or payload.get("selected_groups")
             or any(payload.get(key) for key in ("homework_practice", "exam_preparation", "exam_review_practice"))):
@@ -230,6 +312,9 @@ def bind_followup(schema, payload):
     unit_payload = {**payload, "package_partition": 0,
                     "selected_groups": [{"id": None, "subject": "Biologie"}]}
     candidates = compile_candidates(unit_payload)
+    fixed = payload.get("biology_followup_plan") if is_study else None
+    if isinstance(fixed, dict) and fixed.get("revision") == "photosynthesis-followup-plan-1":
+        candidates = [row for row in candidates if row["source_refs"] == [fixed.get("source_ref")]]
     if not candidates:
         return None
     if is_study:
@@ -253,12 +338,31 @@ def bind_followup(schema, payload):
             anchor = task.get("source_excerpt") if isinstance(task, dict) else None
             if not supports_anchor(content, quote, anchor):
                 return None
-    binding = StudyUnitBinding(tuple(candidates)) if is_study else UnitBinding(tuple(candidates))
+    if fixed:
+        from .biology_focused_graphics import task_candidate
+        from .biology_followup_plan import fixed_tasks
+
+        if fixed.get("tasks") != fixed_tasks():
+            raise ValueError("Der vorabgeprüfte Biologielernweg wurde verändert.")
+        context = payload["visual_context"]
+        focused = [task_candidate(context, task, source_ref=fixed.get("source_ref")) for task in fixed_tasks()]
+        if any(row is None for row in focused):
+            raise ValueError("Für diese Aufgaben fehlen passende geprüfte Biologiegrafiken.")
+        candidates = [row for row in candidates if row["disclosure"] == "given"] + focused
+        binding = FocusedStudyBinding(tuple(candidates))
+    else:
+        binding = StudyUnitBinding(tuple(candidates)) if is_study else UnitBinding(tuple(candidates))
     wrapper = {"$defs": schema["$defs"], "properties": {"units": {"items": copy.deepcopy(
         {key: value for key, value in schema.items() if key != "$defs"})}}}
 
     def question_binding(node, candidate):
         props = node["properties"]
+        if fixed:
+            core = candidate["question_core"]
+            if any(props[key].get("enum") != [core[key]] for key in ("id", "type", "prompt")):
+                return None
+            props["presentation"] = {"type": "null"}
+            return node
         prompt = props["prompt"]
         pattern = prompt_pattern(candidate)
         if prompt.get("pattern") and prompt["pattern"] != pattern:
@@ -270,6 +374,8 @@ def bind_followup(schema, payload):
         return node
 
     prepared.bind_candidates(wrapper, binding, question_kinds=("scene",), question_binding=question_binding)
+    if fixed:
+        lock_focused_step_ids(wrapper, binding)
     body = wrapper["properties"]["units"]["items"]
     schema.clear()
     schema.update(body, **{"$defs": wrapper["$defs"]})

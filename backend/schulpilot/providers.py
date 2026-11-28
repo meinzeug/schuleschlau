@@ -1873,6 +1873,17 @@ def request_provider(config, function, payload, image_bytes=None, *, synthetic_f
                 "Der Themenname Addieren erklärt nur den Zweck der Voraussetzung; er erlaubt kein zusätzliches Additionsverfahren. "
                 "Beginne mit 'Für das Addieren prüfen wir zuerst das Erweitern.' Danach kommt nur Erweitern, dann die vorbereiteten neuen Prüfaufgaben."
             )
+    biology_plan = payload.get("biology_followup_plan") if function == "unit" else None
+    if biology_plan:
+        if biology_plan.get("revision") != "photosynthesis-followup-plan-1":
+            raise ProviderError("Der vorabgeprüfte Biologielernweg ist ungültig.")
+        from .biology_followup_plan import bind_schema as bind_biology_followup
+
+        bind_biology_followup(schema, biology_plan, indexed=indexed_choices)
+        schema["properties"]["questions"].update(minItems=2, maxItems=2)
+        instructions += ("\nDie zwei biology_followup_plan-Aufgaben sind vollständig vorgeprüft. "
+            "Übernimm id, type, prompt, answer, options, accepted und hints exakt; ergänze nur "
+            "kurze Erklärungen. Keine neuen Aufgaben oder anderen Antworten.")
     if function == "unit" and payload.get("exam_preparation"):
         if type(block_count) is not int or not 1 <= block_count <= 5:
             raise ProviderError("Der Umfang der Klassenarbeitsvorbereitung ist ungültig.")
@@ -2747,6 +2758,10 @@ def request_provider(config, function, payload, image_bytes=None, *, synthetic_f
                 if review["question_id"] in assigned_goals:
                     review["learning_goal_id"] = assigned_goals[review["question_id"]]
         if function == "unit":
+            from .biology_followup_plan import validate as validate_biology_followup
+
+            validation_phase = "practice"
+            validate_biology_followup(payload, data)
             from .notebook_fraction_comparison import validate_output as validate_notebook_comparison
             from .notebook_fraction_expansions import validate_output as validate_notebook_expansion
 

@@ -70,7 +70,7 @@ def candidates(db, subject, text="", *, package_prepared=False, decimal_prepared
 
             if not (package_prepared or decimal_prepared) or evidence(text) is None:
                 continue
-        if row.id in ("math.fraction.wholes_remainder", "math.fraction.expansion", "math.fraction.integer_product", "math.fraction.reduction", "math.fraction.comparison", "math.multiples.common", "math.multiples.verified_sequence", "math.divisibility.verified_product", "math.divisibility.verified_set"):
+        if row.id in ("math.fraction.wholes_remainder", "math.fraction.expansion", "math.fraction.integer_product", "math.fraction.reduction", "math.fraction.comparison", "math.multiples.common", "math.multiples.verified_sequence", "math.divisibility.verified_product", "math.divisibility.verified_set", "biology.photosynthesis.light_capture", "biology.photosynthesis.stem_water", "biology.photosynthesis.root_water", "biology.photosynthesis.sugar_use"):
             continue  # Only the dedicated Unit proof binder may offer this recipe.
         # AI exploration templates are NEVER a vetted source-bound recipe.
         if recipe.get("scope") == "exploration_only":
@@ -166,13 +166,16 @@ def with_visual_context(db, child, payload, sources, *, groups=None):
         value["materials"] = [{"subject": row["subject"], "topic": row["topic"], "content": row["content"], "uncertainties": []}
                               for row in bindings]
     subjects = list(dict.fromkeys(row["subject"] for row in bindings))
+    from .package_prepared_photosynthesis import study_scope as photosynthesis_study_scope
+
     references = [row for subject in subjects for row in candidates(db, subject,
                   "\n".join(item["topic"] + "\n" + item["content"] for item in bindings if item["subject"] == subject),
                   package_prepared=(payload.get("function") == "package" and type(payload.get("package_partition")) is int)
                   or (payload.get("review") is True and payload.get("practice_kind") in ("repair", "check")
                       and payload.get("required_subject") in ("Biologie", "Physik"))
                   or (payload.get("function") == "unit" and bool(payload.get("notebook_practice"))
-                      and payload.get("required_subject") in ("Biologie", "Physik")),
+                      and payload.get("required_subject") in ("Biologie", "Physik"))
+                  or (subject == "Biologie" and photosynthesis_study_scope(payload)),
                   decimal_prepared=(payload.get("function") == "unit" or
                       (not groups and payload.get("required_subject") == "Mathematik"
                        and bool(payload.get("study_block") or payload.get("review")))))]
@@ -216,6 +219,9 @@ def with_visual_context(db, child, payload, sources, *, groups=None):
     from .study_fraction_product_graphics import add_reference as add_product_reference
 
     value = add_product_reference(db, value)
+    from .biology_focused_graphics import add_references as add_biology_focused_references
+
+    value = add_biology_focused_references(db, value)
     from .notebook_fraction_expansions import add_reference as add_notebook_expansion
 
     value = add_notebook_expansion(db, value)
@@ -437,6 +443,14 @@ def validate_steps(db, steps, subject, context, *, question=None, group_id=None,
             if subject != "Mathematik":
                 raise ValueError("Ungültiger geplanter Bruchbeweis.")
             validate_visual_step(db, step, context, question, group_id=group_id, introduction=introduction)
+            checked.append(step.model_dump())
+            continue
+        if stored.id in ("biology.photosynthesis.light_capture", "biology.photosynthesis.stem_water", "biology.photosynthesis.root_water", "biology.photosynthesis.sugar_use"):
+            from .biology_focused_graphics import validate_question_step
+
+            if introduction or subject != "Biologie":
+                raise ValueError("Ungültiger quellgebundener Biologie-Szenenbeweis.")
+            validate_question_step(step, context, question, group_id=group_id)
             checked.append(step.model_dump())
             continue
         if stored.id == "math.fraction.integer_product":

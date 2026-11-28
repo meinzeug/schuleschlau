@@ -182,10 +182,15 @@ def with_learning_entry(db, child, payload, sources, *, groups=None, enabled=Fal
     result = {**payload, "learning_entry": entry}
     if isinstance(payload.get("visual_context"), dict):
         result["visual_context"] = {**payload["visual_context"], "competences": list(allowed.values())}
-    return result
+    from .biology_entry_plan import with_first_entry
+
+    return with_first_entry(result, previous)
 
 
 def _specs(plan, count):
+    fixed = plan.get("biology_first_entry")
+    if isinstance(fixed, dict) and fixed.get("revision") == "photosynthesis-entry-plan-1" and count == 2:
+        return copy.deepcopy(fixed["tasks"])
     # Preserve the contract of already reserved jobs. New short rounds reserve
     # at least one place for applying the selected source, so a two-question
     # round does not consist entirely of unrelated prerequisite checks.
@@ -267,6 +272,9 @@ def bind_entry_schema(schema, payload):
                     for key in ("type", "prompt", "answer"):
                         props[key]["enum"] = [spec[key]]
                     props["options"]["maxItems"] = props["accepted"]["maxItems"] = 0
+                if plan.get("biology_first_entry") and spec.get("hints") is not None:
+                    props["hints"].update(minItems=1, maxItems=1)
+                    props["hints"]["items"]["enum"] = spec["hints"]
                 branches.append(branch)
         if not branches:
             raise ValueError("Das Aufgabenformat passt nicht zum begrenzten Lernstart.")
@@ -298,6 +306,8 @@ def validate_entry_output(payload, data):
             question = by_id[spec["id"]]
             if spec.get("type") and any(question[key] != spec[key] for key in CORE):
                 raise ValueError("Eine geprüfte Voraussetzung wurde verändert.")
+            if plan.get("biology_first_entry") and spec.get("hints") is not None and question.get("hints") != spec["hints"]:
+                raise ValueError("Der vorbereitete Biologiehinweis wurde verändert.")
             if spec["role"] == "prior_check" and question["type"] not in ("choice", "short"):
                 raise ValueError("Die kurze Lernprobe benötigt ein einzelnes Antwortformat.")
         unit["questions"] = [by_id[spec["id"]] for spec in expected]

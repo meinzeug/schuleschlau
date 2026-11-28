@@ -716,11 +716,9 @@ def process(job_id):
             from .commerce import usage_terms
 
             usage_terms(db, db.get(Family, child.family_id), enforce=True)
-            all_previous_prompts = [
-                q["prompt"]
-                for u in db.scalars(select(LearningUnit).where(LearningUnit.school_day_id == day.id))
-                for q in u.questions
-            ]
+            day_units = list(db.scalars(select(LearningUnit).where(
+                LearningUnit.school_day_id == day.id, LearningUnit.child_id == child.id)))
+            all_previous_prompts = [q["prompt"] for u in day_units for q in u.questions]
             previous_prompts = all_previous_prompts[-120:]
             from .grades import subject_key
             from .learning_guidance import strategies
@@ -755,6 +753,13 @@ def process(job_id):
             from .visual_references import with_visual_context
 
             payload = with_visual_context(db, child, payload, items)
+            from .biology_followup_plan import prepare as prepare_biology_followup
+
+            # The full same-day history stays local to this deterministic
+            # selector; the provider still receives the bounded history above.
+            prior_sources = set(db.execute(select(UnitSource.material_id, UnitSource.revision).where(
+                UnitSource.unit_id == day_units[0].id))) if len(day_units) == 1 and len(all_previous_prompts) == 2 else set()
+            payload = prepare_biology_followup(payload, all_previous_prompts, prior_sources=prior_sources)
             from .package_decimal_addition import HISTORY, REFERENCE
             from .package_decimal_addition import history as decimal_history
 

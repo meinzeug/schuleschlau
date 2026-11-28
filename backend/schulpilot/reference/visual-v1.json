@@ -315,6 +315,50 @@
       "variant": null
     },
     {
+      "id": "biology.photosynthesis.root_water",
+      "version": 1,
+      "subjects": ["Biologie"],
+      "kind": "scene",
+      "purpose": "Die wörtlich belegte Wasseraufnahme durch Wurzeln zeigen.",
+      "terms": [],
+      "interaction": "Wasser und Wurzeln nacheinander zeigen.",
+      "scope": "unit_composition_only",
+      "variant": null
+    },
+    {
+      "id": "biology.photosynthesis.sugar_use",
+      "version": 1,
+      "subjects": ["Biologie"],
+      "kind": "scene",
+      "purpose": "Die wörtlich belegte Nutzung des Zuckers für Wachstum und Energie zeigen.",
+      "terms": [],
+      "interaction": "Zucker und seine Nutzung nacheinander zeigen.",
+      "scope": "unit_composition_only",
+      "variant": null
+    },
+    {
+      "id": "biology.photosynthesis.light_capture",
+      "version": 1,
+      "subjects": ["Biologie"],
+      "kind": "scene",
+      "purpose": "Den wörtlich belegten Übergang der Lichtenergie zum Blattfarbstoff darstellen.",
+      "terms": [],
+      "interaction": "Lichtenergie und Aufnahme nacheinander zeigen.",
+      "scope": "unit_composition_only",
+      "variant": null
+    },
+    {
+      "id": "biology.photosynthesis.stem_water",
+      "version": 1,
+      "subjects": ["Biologie"],
+      "kind": "scene",
+      "purpose": "Den wörtlich belegten Weg des Wassers durch den Stängel zu den Blättern darstellen.",
+      "terms": [],
+      "interaction": "Stängel und Weg zu den Blättern nacheinander zeigen.",
+      "scope": "unit_composition_only",
+      "variant": null
+    },
+    {
       "id": "biology.photosynthesis.exchange",
       "version": 1,
       "subjects": ["Biologie"],

@@ -38,6 +38,8 @@ def expand_scene_quotes(data, context):
     """Alter only scene source excerpts when the same cited source proves them."""
     if not isinstance(context, dict) or not context.get('required'):
         return
+    from .biology_focused_graphics import REFERENCES
+
     refs = {row.get('ref'): row for row in context.get('sources', []) if isinstance(row, dict)}
     for unit in data.get('units') or [data]:
         subject, group = unit.get('subject'), unit.get('group_id')
@@ -45,6 +47,13 @@ def expand_scene_quotes(data, context):
         for owner, question in pairs:
             prompt = question.get('prompt', '') if question else ''
             for step in owner.get('explanation_steps') or []:
+                # These immutable, locally reconstructed proofs are checked in
+                # full by validate_question_step after this pass. Widening a
+                # quote here would invalidate the proof and cannot authorize a
+                # provider-supplied label, relation, source or disclosure.
+                reference = step.get('reference')
+                if isinstance(reference, dict) and reference.get('id') in REFERENCES.values():
+                    continue
                 sources = [refs[ref].get('content') for ref in step.get('source_refs', [])
                     if ref in refs and refs[ref].get('subject') == subject and refs[ref].get('group_id') == group]
                 for block in (step.get('presentation') or {}).get('blocks', []):
