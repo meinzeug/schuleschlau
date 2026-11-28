@@ -168,15 +168,38 @@ class _LocalPhotoPreviewState extends State<_LocalPhotoPreview> {
                         icon: Icon(Icons.chevron_right_rounded),
                       ),
                     ],
-                    IconButton(
-                      tooltip: 'Foto vergrößern',
-                      onPressed: () => scale(1),
-                      icon: Icon(Icons.zoom_in_rounded),
+                    ValueListenableBuilder<Matrix4>(
+                      valueListenable: zoom,
+                      builder: (context, value, _) => IconButton(
+                        tooltip: 'Foto vergrößern',
+                        onPressed: value.getMaxScaleOnAxis() < 8
+                            ? () => scale(1)
+                            : null,
+                        icon: Icon(Icons.zoom_in_rounded),
+                      ),
                     ),
-                    IconButton(
-                      tooltip: 'Foto verkleinern',
-                      onPressed: () => scale(-1),
-                      icon: Icon(Icons.zoom_out_rounded),
+                    ValueListenableBuilder<Matrix4>(
+                      valueListenable: zoom,
+                      builder: (context, value, _) => Semantics(
+                        liveRegion: true,
+                        label:
+                            'Vergrößerung ${(value.getMaxScaleOnAxis() * 100).round()} Prozent',
+                        child: ExcludeSemantics(
+                          child: Text(
+                            '${(value.getMaxScaleOnAxis() * 100).round()} %',
+                          ),
+                        ),
+                      ),
+                    ),
+                    ValueListenableBuilder<Matrix4>(
+                      valueListenable: zoom,
+                      builder: (context, value, _) => IconButton(
+                        tooltip: 'Foto verkleinern',
+                        onPressed: value.getMaxScaleOnAxis() > 1
+                            ? () => scale(-1)
+                            : null,
+                        icon: Icon(Icons.zoom_out_rounded),
+                      ),
                     ),
                     TextButton(
                       onPressed: resetZoom,
