@@ -24,7 +24,7 @@ void main() {
       t,
     ) async {
       final question = room.question('fraction', type: 'short')
-          ..['prompt'] = 'Berechne 2 mal 3/4. Gib das Ergebnis als vollständig gekürzten Bruch in der Form Zähler/Nenner an.'
+        ..['prompt'] = 'Berechne 2 mal 3/4. Gib das Ergebnis als vollständig gekürzten Bruch in der Form Zähler/Nenner an.'
         ..['options'] = <String>[];
       final server = room.SavedRound(questions: [question]);
       final harness = await room.openRound(t, server, textScale: scale);
@@ -88,6 +88,71 @@ void main() {
       );
       await t.pumpAndSettle();
       expect(find.text('Der Nenner muss größer als 0 sein.'), findsNothing);
+      expect(server.answers, 0);
+      expect(t.takeException(), isNull);
+      await harness.close();
+    });
+  }
+
+  for (final (width, scale) in [
+    (320.0, 1.0),
+    (390.0, 1.0),
+    (320.0, 2.0),
+    (390.0, 2.0),
+  ]) {
+    testWidgets('Bruchschreibweise erklärt offene Eingaben bei $width/$scale', (
+      t,
+    ) async {
+      final question = room.question('fraction', type: 'short')
+        ..['prompt'] = 'Berechne 2 mal 3/4. Gib das Ergebnis als vollständig gekürzten Bruch in der Form Zähler/Nenner an.'
+        ..['options'] = <String>[];
+      final server = room.SavedRound(questions: [question]);
+      final harness = await room.openRound(t, server, textScale: scale);
+      t.view.physicalSize = Size(width, 844);
+      await t.pumpAndSettle();
+      expect(
+        find.text('Gib für den Zähler eine ganze Zahl ein.'),
+        findsNothing,
+      );
+      await t.enterText(find.widgetWithText(TextField, 'Zähler'), '--2');
+      await t.enterText(find.widgetWithText(TextField, 'Nenner'), '3');
+      await t.pumpAndSettle();
+      expect(
+        find.text('Gib für den Zähler eine ganze Zahl ein.'),
+        findsOneWidget,
+      );
+      expect(
+        t
+            .widget<FilledButton>(
+              find.byKey(const ValueKey('learning-primary-action')),
+            )
+            .onPressed,
+        isNull,
+      );
+      await room.tapText(t, 'Mit / tippen');
+      final slash = find.widgetWithText(TextField, 'Dein Bruch mit /');
+      await t.enterText(slash, '');
+      await t.pumpAndSettle();
+      expect(t.widget<TextField>(slash).decoration!.helperText, isNull);
+      expect(t.widget<TextField>(slash).decoration!.errorText, isNull);
+      await t.enterText(slash, '1/');
+      await t.pumpAndSettle();
+      expect(find.text('Es fehlt noch der Nenner.'), findsOneWidget);
+      expect(t.widget<TextField>(slash).decoration!.errorText, isNull);
+      await t.enterText(slash, '1/2/3');
+      await t.pumpAndSettle();
+      expect(find.text('Ein Bruch hat nur einen Bruchstrich.'), findsOneWidget);
+      await t.enterText(slash, '1/2');
+      await t.pumpAndSettle();
+      expect(find.text('Ein Bruch hat nur einen Bruchstrich.'), findsNothing);
+      expect(
+        t
+            .widget<FilledButton>(
+              find.byKey(const ValueKey('learning-primary-action')),
+            )
+            .onPressed,
+        isNotNull,
+      );
       expect(server.answers, 0);
       expect(t.takeException(), isNull);
       await harness.close();

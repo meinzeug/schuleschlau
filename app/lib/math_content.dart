@@ -380,6 +380,32 @@ class _FractionAnswerInputState extends State<FractionAnswerInput> {
     return null;
   }
 
+  String? numeratorError(String raw) {
+    final value = raw.trim();
+    if (value.isEmpty || value == '-' || RegExp(r'^-?\d+$').hasMatch(value)) {
+      return null;
+    }
+    return 'Gib für den Zähler eine ganze Zahl ein.';
+  }
+
+  String? slashError(String raw) {
+    final parts = raw.split('/');
+    if (parts.length > 2) return 'Ein Bruch hat nur einen Bruchstrich.';
+    if (parts.length != 2) return null;
+    return numeratorError(parts.first) ?? denominatorError(parts.last);
+  }
+
+  String? slashHint(String raw) {
+    if (raw.trim().isEmpty) return null;
+    final parts = raw.split('/');
+    if (parts.length == 1) return 'Ergänze den Bruchstrich und den Nenner.';
+    if (parts.length != 2) return null;
+    final top = parts.first.trim();
+    if (top.isEmpty || top == '-') return 'Es fehlt noch der Zähler.';
+    if (parts.last.trim().isEmpty) return 'Es fehlt noch der Nenner.';
+    return null;
+  }
+
   @override
   void dispose() {
     widget.controller.removeListener(sync);
@@ -402,9 +428,8 @@ class _FractionAnswerInputState extends State<FractionAnswerInput> {
           decoration: InputDecoration(
             labelText: 'Dein Bruch mit /',
             hintText: 'Zähler/Nenner',
-            errorText: widget.controller.text.split('/').length == 2
-                ? denominatorError(widget.controller.text.split('/').last)
-                : null,
+            errorText: slashError(widget.controller.text),
+            helperText: slashHint(widget.controller.text),
           ),
         )
       else
@@ -425,9 +450,10 @@ class _FractionAnswerInputState extends State<FractionAnswerInput> {
                     FilteringTextInputFormatter.allow(RegExp(r'[-0-9]')),
                   ],
                   onChanged: (_) => update(),
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'Zähler',
                     counterText: '',
+                    errorText: numeratorError(numerator.text),
                   ),
                 ),
                 Container(
