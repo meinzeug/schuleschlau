@@ -988,6 +988,15 @@ Bei der Bestandsaufnahme vom 31.10. waren physische Android- und aktuelle sichtb
     aus. Ein getrennter vorläufiger Befund mit revisionsgebundener Prüfung
     ist technisch implementiert und isoliert getestet. Ein künstlicher
     Anbieterfall erfasste den Balken; die breitere Erkennungsabnahme bleibt offen.
+
+    **28.11.2026:** Ein enger Schemafall bewahrt eine unbeschriftete Zeichnung
+    als unsicheren Bildbefund mit leerer Abschrift und ohne erfundenes Fach
+    oder Thema; er bleibt von der Lernquelle ausgeschlossen. Ein regulär
+    reservierter echter OpenRouter-Einzelaufruf mit einer künstlichen,
+    nicht beschrifteten Grafik erkannte vier Balken und ließ die Bedeutung
+    offen. Dies ist keine allgemeine OCR-Abnahme; Gegenprüfung, weitere Motive
+    und fachliche Prüfung bleiben erforderlich.
+    [Test und Grenzen](docs/OCR_UNLABELED_DRAWING_2026_11_28.md).
     [Befund und Grenzen](docs/OCR_VISUAL_OBSERVATION_PLAN_2026_11_04.md).
 
   - [x] **Vier künstliche Referenzseiten samt Prüfsummen bereitstellen.**

@@ -52,6 +52,10 @@ Farben, image_region ihren Originalausschnitt oder null; uncertainty benennt kon
 Unklares oder ist leer. Keine mathematische Bedeutung, fremde Beschriftung oder Absicht
 hineininterpretieren. Beobachtungen sind keine Originalabschrift und kein Lernbeweis.
 Sie gehören NICHT in blocks, content, homework oder eine erfundene Formel.
+Wenn ausschließlich eine unbeschriftete Zeichnung erkennbar ist und das Fach nicht
+aus sichtbarer Schrift hervorgeht: blocks=[], subject="", topic="", homework=[],
+legibility="partial" und eine Unsicherheit zu fehlender Beschriftung/Bedeutung angeben.
+Den sichtbaren Bildbefund getrennt in visual_observations beschreiben; keine Fachzuordnung erraten.
 Gib zuerst blocks aus: ein Block je sichtbarer Überschrift, Absatz, Listenabschnitt,
 Rechenbeispiel, Tabelle oder beschrifteter Zeichnung. text enthält jeweils den echten Wortlaut,
 alle lesbaren Zeilen dieses Bereichs und alle Zahlen, Brüche, Rechenschritte und Ergebnisse.

@@ -307,7 +307,14 @@ class ExtractionOutput(Strict):
                 raise ValueError(
                     "Unleserliche Seiten brauchen einen Unsicherheitshinweis und dürfen keinen erfundenen Stoff oder Hausaufgaben enthalten."
                 )
-        elif not all(value.strip() for value in (self.subject, self.topic, self.content)):
+        elif not all(value.strip() for value in (self.subject, self.topic, self.content)) and not (
+            # A drawing without labels can have an observable appearance but
+            # no literal text, known subject or topic. It is only a partial,
+            # explicitly uncertain visual observation, never learning text.
+            self.legibility == "partial" and self.content == "" and not self.source_blocks
+            and not self.subject.strip() and not self.topic.strip() and bool(self.visual_observations)
+            and not self.homework and any(value.strip() for value in self.uncertainties)
+        ):
             raise ValueError("Lesbarer oder teilweise lesbarer Stoff benötigt Fach, Thema und Inhalt.")
         if self.legibility == "partial" and not any(value.strip() for value in self.uncertainties):
             raise ValueError("Teilweise lesbarer Stoff benötigt einen Unsicherheitshinweis.")

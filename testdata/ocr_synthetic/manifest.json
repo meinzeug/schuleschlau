@@ -1,7 +1,7 @@
 {
   "version": 1,
   "synthetic": true,
-  "review": "Sichtprüfung aller vier Dateien am 04.11.2026; Referenz und Abdeckung siehe docs/OCR_SYNTHETIC_REFERENCE_2026_11_04.md",
+  "review": "Sichtprüfung der ersten vier Dateien am 04.11.2026; die fünfte KI-generierte Datei wurde am 28.11.2026 separat betrachtet. Keine unabhängige Fachabnahme.",
   "cases": [
     {
       "file": "01_bruch_tabelle.png",
@@ -68,6 +68,15 @@
       "visual_reference": "Vier rote Häkchen; bei Aufgabe 2c ist das blaue Ergebnis 11/15 rot durchgestrichen und rechts 11/15 rot wiederholt.",
       "uncertainties": [
         "Der rote Strich bei 2c widerspricht der daneben wiederholten Lösung; Absicht der Markierung nicht erfinden."
+      ]
+    },
+    {
+      "file": "05_unbeschriftetes_diagramm.png",
+      "sha256": "40ee7c4f2309ac706fc57bb9d4b2db9d89c1714b8ab84ede05c2cec637ef98e8",
+      "readable_in_order": [],
+      "visual_reference": "Vier unterschiedlich hohe schraffierte Rechtecke an zwei mit Pfeilen endenden Linien auf kariertem Papier; keine sichtbare Beschriftung.",
+      "uncertainties": [
+        "Fach, Achsenbedeutung, Einheiten und Werte lassen sich ohne Beschriftung nicht bestimmen."
       ]
     }
   ]

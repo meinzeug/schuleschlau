@@ -6,6 +6,7 @@ import json
 
 import pytest
 from conftest import HEADERS
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from schulpilot import material_review as review
 from schulpilot.config import runtime_settings, settings
@@ -618,6 +619,84 @@ def test_empty_first_and_second_reading_persist_without_fabricated_text(pipeline
         assert db.scalar(select(func.count()).select_from(SourceRevision)) == 3
 
 
+def test_visual_only_page_is_retained_but_never_a_learning_source(pipeline):
+    observation = {'description': 'Vier gezeichnete Balken.', 'image_region': None,
+                   'uncertainty': 'Fach und Bedeutung nicht erkennbar.'}
+    visual = TranscriptionOutput.model_validate({
+        'blocks': [], 'visual_observations': [observation], 'legibility': 'partial',
+        'subject': '', 'topic': '', 'uncertainties': ['Keine Beschriftung; Bedeutung unbekannt.'],
+        'homework': [],
+    }).as_material()
+    pipeline['outputs'][:] = [visual, visual]
+    page = upload(pipeline)
+    first(pipeline, page)
+    check(pipeline)
+    view = pipeline['api'].get('/api/materials/' + page['id'])
+    assert view.status_code == 200
+    data = view.json()
+    confirmed = pipeline['api'].put(f"/api/materials/{page['id']}/visual-observations/0/review", json={
+        'revision': data['revision'], 'image_digest': data['image_digest'],
+        'observations_digest': data['visual_observations_digest'], 'review_version': 0,
+        'decision': 'confirmed', 'observation': observation,
+    })
+    assert confirmed.status_code == 200, confirmed.text
+    assert confirmed.json()['visual_observation_reviews'][0]['decision'] == 'confirmed'
+    # A visual-only observation cannot pass the separate text-confirmation
+    # endpoint as if it were a written, classified source.
+    text_confirmation = pipeline['api'].put(f"/api/materials/{page['id']}/confirm", json={
+        'revision': data['revision'], 'subject': '', 'topic': '', 'content': '',
+        'uncertainties_resolved': True, 'homework': [], 'task_decisions': [],
+    })
+    assert text_confirmation.status_code == 422
+    with DB() as db:
+        from schulpilot.learning_sources import UnusableSources, project
+        from schulpilot.notebook_practice import selection
+        from schulpilot.schulbuddy import scope_context
+        from schulpilot.schulbuddy_schemas import BuddyScope
+        from schulpilot.security import Principal
+        from schulpilot.source_lineage import usable_source
+        from schulpilot.visual_references import with_visual_context
+
+        material = db.get(Material, page['id'])
+        assert material.confirmed and material.legibility == 'partial'
+        assert material.content == material.subject == material.topic == ''
+        assert material.visual_observations[0]['description'] == observation['description']
+        assert review.held(db, material)
+        assert learning_source(db, material)['content'] == ''
+        assert not usable_source(db, material)
+        child = db.get(Child, pipeline['child']['id'])
+        with pytest.raises(UnusableSources):
+            project(db, [material])
+        with pytest.raises(HTTPException) as refused:
+            selection(db, child, material.id, [{'id': material.id, 'revision': material.revision}], 2)
+        assert refused.value.status_code == 409
+        with pytest.raises(ValueError):
+            with_visual_context(db, child, {'function': 'unit'}, [material])
+        user = db.get(User, pipeline['parent']['id'])
+        session = db.scalar(select(Session).where(Session.user_id == user.id, Session.revoked.is_(False)))
+        scope = BuddyScope(page_kind='notebooks', child_id=child.id, material_id=material.id,
+                           material_revision=material.revision)
+        _, _, _, _, payload, refs, _ = scope_context(db, Principal(user, session), scope)
+        assert refs == [] and payload['sources'] == []
+        assert observation['description'] not in json.dumps(payload, ensure_ascii=False)
+
+    # A mixed selection may use actual eligible text but must not silently
+    # merge the same-page-independent drawing into references or prompts.
+    with DB.begin() as db:
+        from schulpilot.visual_references import with_visual_context
+
+        material = db.get(Material, page['id'])
+        child = db.get(Child, pipeline['child']['id'])
+        normal = Material(child_id=child.id, title='Künstliche Regel', subject='Mathematik',
+                          topic='Brüche', content='Der Nenner nennt die Anzahl gleich großer Teile.',
+                          confirmed=True, status='confirmed')
+        db.add(normal)
+        db.flush()
+        combined = with_visual_context(db, child, {'function': 'unit'}, [normal, material])
+        assert [row['material_id'] for row in combined['visual_context']['sources']] == [normal.id]
+        assert observation['description'] not in json.dumps(combined, ensure_ascii=False)
+
+
 def test_day_after_check_failure_creates_only_safe_sources_package_and_path(pipeline, monkeypatch):
     from schulpilot.db import LearningUnit, UnitSource
     from schulpilot.study_path import sources
@@ -939,6 +1018,38 @@ def test_all_unreadable_day_is_saved_without_false_learning_or_human_blocker(pip
     assert response.json()["stage"] == "ready"
     with DB() as db:
         assert db.get(Material, page["id"])
+        assert db.scalar(select(func.count()).select_from(LearningUnit)) == 0
+        assert db.scalar(select(func.count()).select_from(Job)) == 2
+
+
+def test_visual_only_day_does_not_invent_a_subject_or_generate_a_round(pipeline):
+    from schulpilot.db import LearningUnit
+
+    api = pipeline['api']
+    day = api.post(f"/api/children/{pipeline['child']['id']}/school-day/today").json()
+    page = upload(pipeline, day)
+    visual = TranscriptionOutput.model_validate({
+        'blocks': [], 'visual_observations': [{'description': 'Vier schraffierte Balken.',
+            'image_region': None, 'uncertainty': 'Bedeutung unbekannt.'}],
+        'legibility': 'partial', 'subject': '', 'topic': '',
+        'uncertainties': ['Das Bild ist nicht beschriftet; das Fach ist unklar.'], 'homework': [],
+    }).as_material()
+    pipeline['outputs'][:] = [visual, visual]
+    response = api.post(f"/api/school-days/{day['id']}/prepare",
+                        headers={'Idempotency-Key': 'artificial-visual-only-day'})
+    assert response.status_code == 202
+    for _ in range(2):
+        advance_day()
+        with DB() as db:
+            identifier = claim(db)
+        process(identifier)
+    for _ in range(3):
+        advance_day()
+    with DB() as db:
+        saved = db.get(Material, page['id'])
+        assert saved.subject == saved.topic == saved.content == ''
+        assert saved.visual_observations and review.held(db, saved)
+        assert learning_source(db, saved)['content'] == ''
         assert db.scalar(select(func.count()).select_from(LearningUnit)) == 0
         assert db.scalar(select(func.count()).select_from(Job)) == 2
 

@@ -59,6 +59,33 @@ def material(**changes):
     }
 
 
+def test_unlabeled_drawing_can_be_recorded_without_inventing_subject_or_text():
+    """A visible, unlabelled picture is not an unreadable text page."""
+    value = TranscriptionOutput.model_validate({
+        'blocks': [], 'visual_observations': [{'description': 'Vier gezeichnete Balken.',
+            'image_region': None, 'uncertainty': 'Bedeutung und Fach nicht erkennbar.'}],
+        'legibility': 'partial', 'subject': '', 'topic': '',
+        'uncertainties': ['Das Fach und die Bedeutung der unbeschrifteten Zeichnung sind unbekannt.'],
+        'homework': [],
+    }).as_material()
+    assert value['content'] == '' and value['subject'] == value['topic'] == ''
+    assert value['visual_observations'][0]['description'] == 'Vier gezeichnete Balken.'
+    assert validate_material(value)['content'] == ''
+
+
+@pytest.mark.parametrize('change', [
+    {'legibility': 'readable'}, {'subject': 'Mathematik'}, {'topic': 'Diagramm'},
+    {'uncertainties': []}, {'visual_observations': []}, {'homework': ['Ergänze Werte']},
+])
+def test_unlabeled_drawing_cannot_be_promoted_to_lesson_or_certain_metadata(change):
+    base = {'blocks': [], 'visual_observations': [{'description': 'Vier gezeichnete Balken.',
+        'image_region': None, 'uncertainty': 'Bedeutung nicht erkennbar.'}],
+        'legibility': 'partial', 'subject': '', 'topic': '',
+        'uncertainties': ['Die Bedeutung und das Fach sind nicht erkennbar.'], 'homework': []}
+    with pytest.raises(ValidationError):
+        TranscriptionOutput.model_validate({**base, **change})
+
+
 def image_bytes(kind="text"):
     image = Image.new("RGB", (1200, 1600), "white")
     draw = ImageDraw.Draw(image)
