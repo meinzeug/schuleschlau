@@ -1,6 +1,24 @@
 # Produktions- und Prüfstand
 
 **Aktualisierung 28.11.2026:** Auf `schuleschlau.dorfspy.de` ist Release
+`20261128T201042Z-960f1fd1` mit Version `1.38.173+328` und Quellcommit
+`960f1fd1adce94bc72bd133989f6237754219be5` aktiv. API, Worker, Fotodienst,
+Codex-Worker, Repair-Dienste, Caddy sowie Sicherungs- und Restore-Timer meldeten
+aktiv. Die öffentliche Direct-APK wurde vollständig abgerufen und stimmt mit
+dem signierten Build überein; SHA-256:
+`43f408f94c1f08288ab320271ab40734ac923b0ba2214c80c9b3792f0392be6d`.
+Web und Play-AAB wurden gebaut; ein Upload in den Play Store erfolgte nicht.
+
+Vor der Aktivierung wurden eine frische verschlüsselte Sicherung, ihr
+Offsite-Abgleich und eine isolierte Serverwiederherstellung auf Schema 0071
+geprüft. Das Löschjournal war vorhanden; die Vollständigkeit seiner Historie
+und eine unabhängige Offsite-Wiederherstellung wurden nicht nachgewiesen.
+Die zuletzt geänderten Einladungs- und Lernrundenabläufe bestanden 38 gezielte
+PostgreSQL-Fälle. Der vollständige GitHub-CI-Lauf für den Release läuft noch.
+
+## Vorheriger Stand · 1.38.172+327
+
+**Historischer Stand 28.11.2026:** Auf `schuleschlau.dorfspy.de` war Release
 `20261128T192306Z-84b50cc8` mit Version `1.38.172+327` und Quellcommit
 `84b50cc89dc667cd35aba0faa9a3051af0ffd584` aktiv. Die Datenbank wurde von
 Schema 0068 auf 0071 migriert. API, Worker, Fotodienst, Codex-Worker,
@@ -20,8 +38,8 @@ ausführbar.
 Der ursprüngliche vollständige CI-Lauf enthielt drei fehlgeschlagene Fälle
 aus zwei synthetischen Testfixtures. Die gezielt geprüften Korrekturen ändern
 ausschließlich Tests und wurden anschließend nach `main` gepusht; der neue
-vollständige CI-Lauf ist noch nicht abgeschlossen. Die Live-Anwendung enthält
-den Release-Commit, nicht diese nachträglichen Test-Commits.
+vollständige CI-Lauf wurde durch den nachfolgenden Release-Push abgebrochen.
+Die damalige Live-Anwendung enthielt noch nicht diese nachträglichen Test-Commits.
 
 ## Historischer Stand · 1.38.77+232
 
