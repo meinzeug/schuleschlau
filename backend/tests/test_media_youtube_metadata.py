@@ -54,6 +54,8 @@ def test_results_are_unreviewed_sanitized_metadata_with_a_canonical_link(respons
     ("contentDetails", "regionRestriction", {"blocked": ["DE"]}),
     ("contentDetails", "regionRestriction", {"allowed": ["AT"]}),
     ("contentDetails", "regionRestriction", {"blocked": ["de"]}),
+    ("contentDetails", "regionRestriction", {}),
+    ("contentDetails", "regionRestriction", None),
 ])
 def test_restricted_malformed_or_unknown_data_is_never_advertised(response, group, key, value):
     response["items"][0][group][key] = value

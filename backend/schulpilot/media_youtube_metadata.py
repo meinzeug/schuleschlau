@@ -70,9 +70,9 @@ def _duration(value):
 
 
 def _region_available(restrictions, region):
-    if restrictions is None:
-        return True
-    if not isinstance(restrictions, dict) or set(restrictions) - {"allowed", "blocked"}:
+    # Missing is handled by the caller; a present but empty/null value is not
+    # evidence that playback is permitted in this region.
+    if not isinstance(restrictions, dict) or not restrictions or set(restrictions) - {"allowed", "blocked"}:
         return False
     if "allowed" in restrictions and "blocked" in restrictions:
         return False
@@ -114,7 +114,7 @@ def video_metadata(response, requested_ids, *, region):
         if (status.get("privacyStatus") != "public" or status.get("uploadStatus") != "processed"
                 or snippet.get("liveBroadcastContent") != "none"
                 or not isinstance(rating, dict) or "ytRating" in rating
-                or not _region_available(details.get("regionRestriction"), region)):
+                or ("regionRestriction" in details and not _region_available(details["regionRestriction"], region))):
             continue
         try:
             title = _bounded_text(snippet.get("title"), 300)
