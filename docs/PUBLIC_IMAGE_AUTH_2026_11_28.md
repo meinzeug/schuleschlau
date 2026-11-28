@@ -58,3 +58,14 @@ Reservierung. Vier künstliche PostgreSQL-Rennen prüfen beide Aufrufer, die
 erhaltene Abrechnung sowie einen während des Wartens aktivierten Notstopp.
 Sie belegen diesen Ablauf, keine allgemeine Deadlockfreiheit. Für diese Tests
 wurden kein Bildanbieter aufgerufen und keine echten Kinderdaten verwendet.
+
+Auch der tatsächliche Unterbrechungs-Reaper wurde parallel zu einem
+Bildprüfungsabschluss getestet. Vor der Korrektur sperrte er Auftrag vor
+Kostenbeleg, während der Reviewworker zuerst den Kostenbeleg und danach den
+Auftrag schrieb; PostgreSQL meldete einen Deadlock. Erfolgs- und Fehlerpfad
+sperren den Auftrag nun nach Lernrunde und Kind, aber vor Reviewzeile und
+Kostenbeleg. Gewinnt der Reaper während der Wartezeit, wird der Auftrag nicht
+wiederbelebt und kein spätes Urteil veröffentlicht. Eine gültige späte
+Anbieterkennung und ein Kostenhinweis bleiben für die spätere Abrechnung
+erhalten; ohne verifizierten Preis bleibt die Reservierung bestehen. Die
+Prüfung verwendete ausschließlich künstliche Providerergebnisse.

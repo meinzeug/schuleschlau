@@ -290,6 +290,15 @@ def process(job_id):
                 return
             db.execute(update(LearningUnit).where(LearningUnit.id == job.payload['review_unit_id']).values(status=LearningUnit.status))
             db.execute(update(Child).where(Child.id == job.child_id).values(grade=Child.grade))
+            # The interruption reaper owns Job → Usage. Take Job after the
+            # unit/child locks but before the shared review and its accounting;
+            # if the reaper already won, never publish its late result.
+            db.refresh(job, with_for_update=True)
+            if job.status != 'running':
+                from .public_image_jobs import remember_late_receipt
+
+                remember_late_receipt(db, job, result)
+                return
             from .schulbuddy import lock_sender_after_child
 
             lock_sender_after_child(db, job.payload['user_id'], job.payload['session_id'])
@@ -321,6 +330,12 @@ def process(job_id):
                 return
             db.execute(update(LearningUnit).where(LearningUnit.id == job.payload['review_unit_id']).values(status=LearningUnit.status))
             db.execute(update(Child).where(Child.id == job.child_id).values(grade=Child.grade))
+            db.refresh(job, with_for_update=True)
+            if job.status != 'running':
+                from .public_image_jobs import remember_late_receipt
+
+                remember_late_receipt(db, job, result)
+                return
             db.expire_all()
             row = db.scalar(select(PublicImageReview).where(PublicImageReview.image_key == job.payload['image_key']).with_for_update())
             if row and row.job_id == job.id and row.status == 'pending':
