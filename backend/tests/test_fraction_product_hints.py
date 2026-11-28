@@ -79,6 +79,7 @@ def test_ambiguous_or_unverified_tasks_keep_the_original_hint(changes):
     "Multipliziere drei mit zwölf und behalte den Nenner acht bei.",
     "Multipliziere Zähler und Nenner mit 12.",
     "Multipliziere den Zähler mit 99 und behalte den Nenner bei.",
+    "Multipliziere 3 mit 99 und behalte den Nenner bei.",
 ])
 def test_saved_hint_projection_replay_and_assisted_answer(api, household, old_hint):
     _, child = household
@@ -140,3 +141,26 @@ def test_complex_wrong_factor_falls_back_without_guessing():
     shown = clarify_fraction_product_hint(product_question(), text)
     assert shown == "Schau dir die Erklärung zur Multiplikation von Brüchen an und prüfe den nächsten Schritt."
     assert "99" not in shown and "36/8" not in shown
+
+
+@pytest.mark.parametrize("text", [
+    "Multipliziere 3 mit 99.",
+    "Multipliziere 99 mit 3 und behalte den Nenner bei.",
+    "Multipliziere 12 mit 99 und lass den Nenner gleich.",
+])
+def test_wrong_explicit_operands_are_corrected_using_verified_task(text):
+    shown = clarify_fraction_product_hint(product_question(), text)
+    assert shown == ("Multipliziere den Zähler mit 12 und behalte den Nenner bei. "
+                     "Das ergibt zuerst 36/8. Kürze nun Zähler und Nenner durch dieselbe Zahl. "
+                     "Wähle den vollständig gekürzten Bruch.")
+
+
+def test_unrelated_explicit_product_is_not_guessed():
+    text = "Multipliziere 7 mit 99 und behalte den Nenner bei."
+    shown = clarify_fraction_product_hint(product_question(), text)
+    assert shown == "Schau dir die Erklärung zur Multiplikation von Brüchen an und prüfe den nächsten Schritt."
+
+
+def test_reversed_correct_explicit_product_is_not_changed():
+    text = "Multipliziere 12 mit 3 und behalte den Nenner bei."
+    assert clarify_fraction_product_hint(product_question(), text).startswith(text)

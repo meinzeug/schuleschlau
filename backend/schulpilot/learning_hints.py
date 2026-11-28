@@ -57,6 +57,25 @@ def clarify_fraction_product_hint(question, text):
     # contradictory result. The narrow whole-sentence form can be repaired
     # from the independently verified task. Longer mixed instructions stay
     # noncommittal; no old hint event or stored question is rewritten.
+    number = r"[+−-]?\d{1,9}(?:[.,]\d{1,6})?"
+    explicit_product = re.search(
+        r"\bmultiplizier(?:e|st|en|t)\s+(?:die\s+zahl\s+)?(" + number + r")\s+mit\s+"
+        r"(?:der\s+zahl\s+)?(" + number + r")(?!\d|[.,]\d)", text, re.I,
+    )
+    if explicit_product:
+        values = tuple(Fraction(value.replace("−", "-").replace(",", "."))
+                       for value in explicit_product.groups())
+        if sorted(values) != sorted((Fraction(numerator), Fraction(factor))):
+            simple = re.fullmatch(
+                r"\s*multipliziere\s+(?:die\s+zahl\s+)?" + number + r"\s+mit\s+"
+                r"(?:der\s+zahl\s+)?" + number + r"(?:\s+und\s+"
+                r"(?:behalte\s+(?:den\s+)?nenner\s+bei|lass\s+(?:den\s+)?nenner\s+gleich))?\s*[.!]?\s*",
+                text, re.I,
+            )
+            if simple and any(value in (numerator, factor) for value in values):
+                text = f"Multipliziere den Zähler mit {factor} und behalte den Nenner bei."
+            else:
+                return "Schau dir die Erklärung zur Multiplikation von Brüchen an und prüfe den nächsten Schritt."
     wrong_factor = re.search(
         r"\bmultiplizier(?:e|st|en|t)\s+(?:den\s+)?zähler\s+mit\s+"
         r"(?:der\s+zahl\s+)?([+−-]?\d{1,9}(?:[.,]\d{1,6})?)(?!\d|[.,]\d)", text, re.I,
