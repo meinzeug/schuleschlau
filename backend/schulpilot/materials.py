@@ -7,6 +7,7 @@ from fastapi.responses import Response
 from PIL import Image
 from sqlalchemy import func, or_, select, update
 
+from . import private_images
 from . import schemas as s
 from .config import runtime_settings, settings
 from .db import (
@@ -45,6 +46,14 @@ class JobRateLimitExceeded(HTTPException):
 router = APIRouter(tags=["Materialien und KI-Aufträge"])
 _MAX_SOURCE_IMAGE_PIXELS = 16_000_000
 Image.MAX_IMAGE_PIXELS = _MAX_SOURCE_IMAGE_PIXELS
+
+
+def _stored_image_matches(material, digest):
+    # Database paths are not capabilities: reject links, special files,
+    # oversized files and traversal before comparing the actual image bytes.
+    image = private_images.read(material.path)
+    return image is not None and hashlib.sha256(image).hexdigest() == digest
+
 
 def material_data(material):
     value = learning_material_data(material)
@@ -178,6 +187,8 @@ def _upload_under_slot(child_id, file, school_day_id, purpose, idempotency_key, 
             if (not existing or existing.child_id != child.id or existing.image_digest != digest
                     or existing.school_day_id != school_day_id or existing.purpose != purpose):
                 raise HTTPException(409, "Diese gespeicherte Seite hat sich geändert. Bitte neu laden.")
+            if not _stored_image_matches(existing, digest):
+                raise HTTPException(409, "Das gespeicherte Foto ist nicht verfügbar. Bitte wähle es erneut aus.")
             return material_data(existing) | {"already_saved": True}
         existing = db.scalar(
             select(Material).where(Material.child_id == child.id, Material.upload_key == idempotency_key)
@@ -185,6 +196,8 @@ def _upload_under_slot(child_id, file, school_day_id, purpose, idempotency_key, 
         if existing:
             if existing.image_digest != digest or existing.school_day_id != school_day_id or existing.purpose != purpose:
                 raise HTTPException(409, "Dieser Upload-Schlüssel gehört bereits zu einem anderen Foto.")
+            if not _stored_image_matches(existing, digest):
+                raise HTTPException(409, "Das gespeicherte Foto ist nicht verfügbar. Bitte wähle es erneut aus.")
             if purpose == "exam":
                 from .exam_review import validate_upload
 
@@ -200,11 +213,14 @@ def _upload_under_slot(child_id, file, school_day_id, purpose, idempotency_key, 
     # differently cropped photos, standalone pages, homework and exams remain
     # separate. Keep every accepted key so subsequent retries stay idempotent.
     if idempotency_key and school_day_id and purpose == "notebook":
-        duplicate = db.scalar(select(Material).where(
+        candidates = db.scalars(select(Material).where(
             Material.child_id == child.id, Material.school_day_id == school_day_id,
             Material.purpose == purpose, Material.image_digest == digest,
-        ).order_by(Material.created, Material.id).limit(1))
-        if duplicate and duplicate.path and (settings.data_dir / "uploads" / duplicate.path).is_file():
+        ).order_by(Material.created.desc(), Material.id.desc()).limit(10))
+        # Old damaged copies must not hide a newer valid replacement. Keep
+        # the scan bounded; no source outside this child's day is considered.
+        duplicate = next((item for item in candidates if _stored_image_matches(item, digest)), None)
+        if duplicate:
             from .school_day import get_day, idle
 
             day, _ = get_day(db, p, school_day_id, write=True)

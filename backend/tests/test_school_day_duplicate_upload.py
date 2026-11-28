@@ -7,10 +7,12 @@ import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 
+import pytest
 from conftest import create_child
 from fastapi.testclient import TestClient
 from PIL import Image
 from schulpilot import main, materials
+from schulpilot.config import settings
 from schulpilot.db import DB, Family, Job, Material, MaterialUploadAlias, SchoolDay
 from sqlalchemy import func, select
 from test_school_day import allow_synthetic_test_transport, image_bytes
@@ -27,6 +29,53 @@ def _day(api, child):
     response = api.post(f"/api/children/{child}/school-day/today")
     assert response.status_code == 201
     return response.json()["id"]
+
+
+@pytest.mark.parametrize("damage", ["missing", "altered", "symlink"])
+def test_damaged_stored_photo_cannot_be_reused_by_new_or_prior_key(api, household, tmp_path, damage):
+    allow_synthetic_test_transport()
+    _, child = household
+    day = _day(api, child["id"])
+    first = _post(api, child["id"], day, "artificial-upload-key-0001")
+    alias = _post(api, child["id"], day, "artificial-upload-key-0002")
+    assert first.status_code == alias.status_code == 201
+    assert alias.json()["id"] == first.json()["id"]
+    with DB() as db:
+        record = db.get(Material, first.json()["id"])
+        filename = record.path
+        expected_digest = record.image_digest
+    stored = settings.data_dir / "uploads" / filename
+    target = tmp_path / "other-family-synthetic.jpg"
+    target_bytes = stored.read_bytes()
+    target.write_bytes(target_bytes)
+    stored.unlink()
+    if damage == "altered":
+        stored.write_bytes(b"synthetic damaged photo")
+    elif damage == "symlink":
+        # Even a link to byte-identical data must never become a capability.
+        stored.symlink_to(target)
+
+    for key in ("artificial-upload-key-0001", "artificial-upload-key-0002"):
+        replay = _post(api, child["id"], day, key)
+        assert replay.status_code == 409
+        assert "nicht verfügbar" in replay.json()["detail"]
+        assert str(target) not in replay.text and filename not in replay.text
+
+    fresh = _post(api, child["id"], day, "artificial-upload-key-0003")
+    assert fresh.status_code == 201
+    assert fresh.json()["id"] != first.json()["id"]
+    assert not fresh.json().get("already_saved", False)
+    repeated = _post(api, child["id"], day, "artificial-upload-key-0004")
+    assert repeated.status_code == 201
+    assert repeated.json()["id"] == fresh.json()["id"]
+    assert repeated.json()["already_saved"] is True
+    with DB() as db:
+        original = db.get(Material, first.json()["id"])
+        replacement = db.get(Material, fresh.json()["id"])
+        assert original.image_digest == replacement.image_digest == expected_digest
+        assert original.path == filename and replacement.path != filename
+        assert db.get(MaterialUploadAlias, (child["id"], "artificial-upload-key-0003")) is None
+    assert target.read_bytes() == target_bytes
 
 
 def test_identical_day_upload_with_new_key_reuses_original_and_replays(api, household):
