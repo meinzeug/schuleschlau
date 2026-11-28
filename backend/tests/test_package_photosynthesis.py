@@ -436,3 +436,53 @@ def test_anchor_rejections_are_fixed_content_free_categories():
         "Der Fotosyntheseanker passt nicht zur vorbereiteten Quelle."
     assert binding.question_rejection(candidate, {"prompt": "Pflanze und Fotosynthese"}) == \
         "Vorbereitete Grafik passt nicht zu den ausdrücklichen Frageparametern."
+
+
+@pytest.mark.parametrize("mode", ["source_probe", "reuse_evidence", "prerequisite_probe"])
+def test_every_entry_question_keeps_plant_and_photosynthesis_anchor_in_final_wire_schema(mode):
+    from schulpilot import learning_entry, providers
+    from schulpilot.package_prepared_photosynthesis import PROMPT_PATTERN
+    from schulpilot.subject_content import bind_graphic_schema
+
+    payload = payload_for(SOURCE_ENERGY, "Biologie")
+    payload["learning_entry"] = {"units": [{"group_id": "g1", "subject": "Biologie",
+        "entry_mode": mode, "prefix": "bio", "probes": [], "allocation_version": 2}]}
+    with DB() as db:
+        payload["visual_context"]["references"] = visual_references.candidates(db, "Biologie", SOURCE_ENERGY, package_prepared=True)
+    schema = providers.strict_schema(PackageOutput, preserve_limits=True)
+    providers.prepare_package_schema(schema, payload, partition=True)
+    bind_graphic_schema(schema, ["Biologie"])
+    visual_references.bind_schema(schema, payload)
+    learning_entry.bind_entry_schema(schema, payload)
+    assert package_part_output.bind_schema(schema, payload) is not None
+    codec = package_output_transport.bind(package_transport.schema_projection(schema))
+    wire = codec.wire_schema
+    prompt_key = codec.aliases["prompt"]
+    definitions = wire["$defs"]
+    seen = set()
+    found = []
+
+    def walk(node):
+        if isinstance(node, list):
+            for child in node:
+                walk(child)
+        elif isinstance(node, dict):
+            ref = node.get("$ref")
+            if isinstance(ref, str) and ref.startswith("#/$defs/"):
+                name = ref.rsplit("/", 1)[1]
+                if name not in seen:
+                    seen.add(name)
+                    walk(definitions[name])
+            properties = node.get("properties", {})
+            if prompt_key in properties:
+                field = properties[prompt_key]
+                while "$ref" in field:
+                    field = definitions[field["$ref"].rsplit("/", 1)[1]]
+                found.append(field)
+            for key, child in node.items():
+                if key != "$defs":
+                    walk(child)
+
+    walk(wire)
+    assert found
+    assert all(field.get("pattern") == PROMPT_PATTERN for field in found)
