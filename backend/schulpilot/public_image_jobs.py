@@ -291,6 +291,9 @@ def process(job_id):
             if job.status != "running":
                 remember_late_receipt(db, job, result)
                 return  # The reaper retained the unknown reservation; no result is published.
+            from .schulbuddy import lock_sender_after_child
+
+            lock_sender_after_child(db, job.payload["user_id"], job.payload["session_id"])
             db.expire_all()
             _, _, (_, current_spec) = authority(db, job)
             build = db.scalar(select(PublicImageBuild).where(PublicImageBuild.lookup_key == job.payload["lookup_key"]).with_for_update())

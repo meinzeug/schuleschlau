@@ -77,3 +77,13 @@ Parallelitätstests prüfen erfolgreichen und fehlerhaften Bildabschluss sowie
 den Vorrang des Reapers während wartender Kindersperre. In letzterem Fall
 werden weder Auftrag noch Bild wiederbelebt; die unbekannte Reservierung und
 eine gültige späte Generation-ID mit Kostenhinweis bleiben erhalten.
+
+Für den Bildgenerierungsabschluss wurde zusätzlich ein Zeitfenster zwischen
+letzter Berechtigungsprüfung und Commit reproduziert: Ein Konto konnte dort
+bereits deaktiviert werden. Nach Lernrunde, Kind und Auftrag sperrt der
+Ergebnisworker nun auch Benutzer und Sitzung ohne Warten und prüft danach die
+Berechtigung frisch. Eine bereits gehaltene Kontosperre verwirft das Bild,
+erhält aber einen schon gemeldeten Preis. Vier künstliche PostgreSQL-Rennen
+prüfen Benutzer- und Sitzungsänderungen vor dem Commit sowie Konflikte mit
+bereits gehaltenen Sperren. Ein Widerruf nach Versand kann den bereits
+erfolgten Anbieteraufruf nicht zurückholen.
