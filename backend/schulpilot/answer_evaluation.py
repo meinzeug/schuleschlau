@@ -582,6 +582,10 @@ def evaluate(question, answer):
         return checked
     if checked := lcm_short_answer(question, answer):
         return checked
+    from .study_fraction_integer import evaluate as fraction_integer_answer
+
+    if checked := fraction_integer_answer(question, answer):
+        return checked
     if checked := fraction_comparison(question, answer):
         return checked
     if checked := fraction_component(question, answer):

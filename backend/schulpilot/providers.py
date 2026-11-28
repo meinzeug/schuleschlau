@@ -1290,8 +1290,17 @@ def request_provider(config, function, payload, image_bytes=None, *, synthetic_f
         if coach_expansion is not None:
             expansion_limit = coach_expansion["denominator_limit"]
             excluded.extend(coach_expansion["excluded_prompts"])
+        from .study_fraction_integer import plan as plan_fraction_integer
+
         try:
-            math_examples = fraction_tasks(
+            integer_plan = plan_fraction_integer(payload)
+        except ProviderError as error:
+            # This deterministic check runs before dispatch; no provider cost.
+            error.billing_result = Result({}, 0, 0, 0,
+                telemetry={"pre_dispatch": True}, cost_source="cancelled")
+            raise
+        try:
+            math_examples = integer_plan or fraction_tasks(
                 material_items,
                 payload.get("required_subject", ""),
                 payload.get("required_topic", ""),

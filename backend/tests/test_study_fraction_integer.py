@@ -1,0 +1,97 @@
+import copy
+import re
+
+import pytest
+from schulpilot.study_fraction_integer import plan
+
+pytest_plugins = ["test_math_provider"]
+
+RULE = ("Multipliziere beim Rechnen nur den Zähler mit der\n"
+        "ganzen Zahl. Der Nenner bleibt zunächst unverändert.")
+
+
+def payload():
+    return {"required_subject": "Mathematik", "required_topic": "Brüche mit ganzen Zahlen multiplizieren und kürzen",
+            "study_block": {"mode": "understand", "question_count": 2},
+            "material": {"content": RULE + "\n\nBeispiel 3/8 mal 12 = 36/8. Der Wert ändert sich nicht."},
+            "previous_prompts": ["Berechne 2/3 · 4."]}
+
+
+def test_taught_product_uses_two_different_actions_with_new_correct_numbers():
+    result = plan(payload())
+    assert len(result) == 2
+    assert "Bruch vor dem Kürzen" in result[0]["prompt"]
+    assert "Zähler, bevor du kürzt" in result[1]["prompt"]
+    for question in result:
+        n, d, k = map(int, re.search(r"(\d+)/(\d+) · (\d+)", question["prompt"]).groups())
+        assert (n, d, k) not in {(3, 8, 12), (2, 3, 4)}
+        assert question["answer"] == (f"{n*k}/{d}" if "Bruch vor" in question["prompt"] else str(n*k))
+        assert question["source_excerpt"] == RULE
+    assert plan(payload()) == result
+
+
+@pytest.mark.parametrize("mutation", [
+    lambda p: p.update(required_subject="Biologie"),
+    lambda p: p.update(required_topic="Brüche vergleichen"),
+    lambda p: p["study_block"].update(mode="apply"),
+    lambda p: p["material"].update(confirmed=False),
+    lambda p: p["material"].update(content="Brüche multiplizieren. 3/8 mal 12 = 36/8."),
+    lambda p: p["material"].update(content=RULE.replace("bleibt zunächst unverändert", "wird ebenfalls multipliziert")),
+    lambda p: p["material"].update(content="Das ist falsch: " + RULE),
+    lambda p: p["material"].update(content="Nur mit 2: " + RULE),
+])
+def test_no_generalized_plan_without_positive_matching_rule(mutation):
+    candidate = copy.deepcopy(payload())
+    mutation(candidate)
+    assert plan(candidate) == []
+
+
+def test_math_schema_locks_each_question_and_its_answer():
+    from schulpilot import providers, schemas
+    planned = plan(payload())
+    schema = schemas.UnitOutput.model_json_schema()
+    providers.bind_math_tasks(schema, planned)
+    branches = schema["$defs"]["Question"]["anyOf"]
+    for branch, task in zip(branches, planned, strict=True):
+        for key in ("id", "type", "prompt", "answer"):
+            assert branch["properties"][key]["enum"] == [task[key]]
+
+
+def test_planned_questions_check_the_actual_product_and_requested_form():
+    from schulpilot.answer_evaluation import evaluate
+
+    first, second = plan(payload())
+    assert evaluate(first, first["answer"])["outcome"] == "correct"
+    assert evaluate(first, "999/1")["outcome"] == "incorrect"
+    assert evaluate(second, second["answer"])["outcome"] == "correct"
+    assert evaluate(second, "999")["outcome"] == "incorrect"
+    forged = {**first, "answer": "999/1"}
+    assert evaluate(forged, "999/1")["outcome"] == "uncertain"
+
+
+def test_equivalent_but_wrong_denominator_is_not_marked_correct():
+    from schulpilot.answer_evaluation import evaluate
+
+    question = {"type": "short", "prompt": "Berechne 3/8 · 4. Gib den Bruch vor dem Kürzen mit Nenner 8 an.",
+                "answer": "12/8", "accepted": []}
+    assert evaluate(question, "12/8")["outcome"] == "correct"
+    assert evaluate(question, "3/2")["outcome"] == "incorrect"
+
+
+def test_provider_schema_binds_both_new_actions_before_dispatch(arithmetic_transport):
+    from schulpilot.providers import request_provider
+    from test_math_provider import submitted_request
+
+    config, _, calls, _, _ = arithmetic_transport
+    data = payload()
+    data["study_block"]["tasks"] = []
+    output = request_provider(config, "unit", data)
+    assert len(calls) == 1
+    sent, schema, _ = submitted_request(config, calls[0])
+    planned = sent["math_tasks"]
+    assert len(planned) == 2
+    assert "Bruch vor dem Kürzen" in planned[0]["prompt"]
+    assert "Zähler, bevor du kürzt" in planned[1]["prompt"]
+    for branch, task in zip(schema["$defs"]["Question"]["anyOf"], planned, strict=True):
+        assert branch["properties"]["answer"]["enum"] == [task["answer"]]
+    assert [q["answer"] for q in output.data["questions"]] == [q["answer"] for q in planned]
