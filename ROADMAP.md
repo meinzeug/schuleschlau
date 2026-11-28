@@ -2222,6 +2222,13 @@ Die folgenden Punkte beschreiben ausstehende, wiederholbare Betriebs- und Freiga
   Keine Zugangsdaten oder Inhalte der verschlüsselten Einstellungen ausgegeben.
 - [x] **P1 – Berechtigung und Sitzungsentzug als wiederkehrende Freigabeprüfung ausführen**
 
+  - [x] **Push-Registrierung gegen Sitzungs- und Rollenwechsel schützen.**
+    Vor der Übernahme oder Entfernung eines Gerätetokens werden Benutzer und
+    Sitzung in fester Sperrreihenfolge erneut geprüft. Ein zwischenzeitlicher
+    Widerruf oder Rollenwechsel verhindert Token- und Zustellungsänderungen.
+    Synthetische PostgreSQL-Rennen und SQLite-Regressionen sind bestanden;
+    tatsächliche Push-Zustellung wird dadurch nicht belegt.
+
   - [x] **Schulprofil, Klassenarbeitsplanung und Eltern-Erinnerungen gegen
     gleichzeitigen Widerruf absichern.** Die kurzen Schreibtransaktionen
     prüfen Berechtigung nach der Kindersperre erneut und schützen Sitzung und
