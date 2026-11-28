@@ -217,6 +217,9 @@ def bind_followup(schema, payload):
                    and not payload.get("review"))
     study = payload.get("study_block")
     is_study = (isinstance(study, dict) and study.get("mode") == "understand"
+                and isinstance(payload.get("required_topic"), str)
+                and bool(re.fullmatch(r"\s*(?:(?:die\s+)?pflanzen?\s+und\s+)?(?:foto|photo)synthese\s*",
+                                      payload["required_topic"], re.I))
                 and not payload.get("review") and not payload.get("notebook_practice"))
     if (not (is_followup or is_notebook or is_study)
             or payload.get("required_subject") != "Biologie" or payload.get("selected_groups")
@@ -227,6 +230,21 @@ def bind_followup(schema, payload):
     candidates = compile_candidates(unit_payload)
     if not candidates:
         return None
+    if is_study:
+        tasks = study.get("tasks")
+        count = study.get("question_count")
+        if type(count) is not int or not isinstance(tasks, list) or len(tasks) != count:
+            return None
+        # Every task anchor must be a literal passage of this exact process,
+        # not merely another topic on the same page or in the same subject.
+        quote = " ".join(candidates[0]["block"]["source_excerpt"].casefold().split())
+        for task in tasks:
+            anchor = task.get("source_excerpt") if isinstance(task, dict) else None
+            if not isinstance(anchor, str) or len(anchor.strip()) < 8:
+                return None
+            value = " ".join(anchor.casefold().split())
+            if value not in quote:
+                return None
     binding = StudyUnitBinding(tuple(candidates)) if is_study else UnitBinding(tuple(candidates))
     wrapper = {"$defs": schema["$defs"], "properties": {"units": {"items": copy.deepcopy(
         {key: value for key, value in schema.items() if key != "$defs"})}}}

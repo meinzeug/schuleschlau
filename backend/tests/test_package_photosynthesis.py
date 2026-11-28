@@ -335,7 +335,9 @@ def test_understanding_stage_binds_only_supported_source_and_hides_literal_answe
         refs = visual_references.candidates(db, "Biologie", SOURCE_ENERGY, package_prepared=True)
     source = {**base["visual_context"]["sources"][0], "group_id": None}
     payload = {"required_subject": "Biologie", "required_topic": "Fotosynthese",
-               "study_block": {"mode": "understand", "question_count": 2},
+               "study_block": {"mode": "understand", "question_count": 2, "tasks": [
+                   {"source_excerpt": "Mit Lichtenergie stellt die Pflanze aus Wasser und Kohlenstoffdioxid bei der Fotosynthese Zucker her."},
+                   {"source_excerpt": "Dabei entsteht Sauerstoff, der an die Luft gelangt."}]},
                "visual_context": {"required": True, "references": refs, "sources": [source]}}
     schema = providers.strict_schema(UnitOutput, preserve_limits=True)
     providers.indexed_choice_schema(schema, bounded_matches=True)
@@ -376,6 +378,12 @@ def test_understanding_stage_binds_only_supported_source_and_hides_literal_answe
         binding.hydrate(invalid)
     assert "PRIVATE" not in str(rejected.value)
     assert bind_followup(schema, {**payload, "study_block": {"mode": "recall"}}) is None
+    assert bind_followup(schema, {**payload, "required_topic": "Zellaufbau"}) is None
+    assert bind_followup(schema, {**payload, "required_topic": "Zellaufbau und Fotosynthese"}) is None
+    mixed_tasks = {**payload["study_block"], "tasks": [payload["study_block"]["tasks"][0],
+        {"source_excerpt": "Der Zellkern steuert die Zelle."}]}
+    assert bind_followup(schema, {**payload, "study_block": mixed_tasks}) is None
+    assert bind_followup(schema, {**payload, "study_block": {"mode": "understand", "question_count": 2}}) is None
     incomplete = {**payload, "visual_context": {**payload["visual_context"],
         "sources": [{**source, "content": SOURCE_ENERGY.replace("Dabei entsteht Sauerstoff, der an die Luft gelangt.", "")}]}}
     assert bind_followup(schema, incomplete) is None
