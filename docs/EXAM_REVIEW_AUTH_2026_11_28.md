@@ -18,3 +18,13 @@ auf die Ergebnisablage; nach ihrer neuen Quellenrevision zeigt die App den
 älteren Bericht als veraltet und blendet seine Aufgaben aus. Die bestehenden
 Tests zur Quelländerung während des Anbieteraufrufs bleiben ergänzend nötig.
 Diese Tests verwenden keine realen Klassenarbeiten und keinen echten Anbieter.
+
+Auch für die Klassenarbeitsplanung wurde in isoliertem PostgreSQL ein Widerruf
+zwischen letzter Sitzungsprüfung und Commit reproduziert. Die gemeinsame
+Planungs-Sperre hält nun nach Child auch Benutzer und Sitzung mit dem bestehenden
+NOWAIT-Guard bis zum Transaktionsende und liest danach Rechte und Sitzung neu.
+Künstliche Tests decken Eltern- und Kindersitzung, Widerruf beim Warten auf
+Child sowie Konflikte beim Anlegen, Ändern und idempotenten Wiederholen ab.
+Auch eine Vorbereitung bei belegter Kindersitzung erzeugt weder Job noch
+Kostenreservierung.
+Dies ist keine Aussage über alle anderen Schreibpfade der Anwendung.

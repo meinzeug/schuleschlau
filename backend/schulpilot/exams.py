@@ -24,12 +24,19 @@ def fingerprint(value):
 
 
 def lock_child(db, p, child_id, *, write=True):
+    from .schulbuddy import lock_sender_after_child
+
+    user_id, session_id = p.user.id, p.session.id
     child_access(db, p, child_id, write=write)
     db.execute(update(Child).where(Child.id == child_id).values(grade=Child.grade))
+    # Revalidation alone leaves a window before commit in which a revoked
+    # session could still create or change an exam. Keep User -> Session
+    # locks only after Child, and never wait on a competing account action.
+    lock_sender_after_child(db, user_id, session_id)
     # Membership/session changes committed while waiting for the lock must win.
     db.expire_all()
-    session = db.get(Session, p.session.id)
-    user = db.get(User, p.user.id)
+    session = db.get(Session, session_id)
+    user = db.get(User, user_id)
     if (not session or session.revoked or session.expires <= now() or now() - session.seen > 7 * 86400 or
             not user or session.user_id != user.id or user.disabled or not user.verified):
         raise HTTPException(401, "Bitte erneut anmelden.")
