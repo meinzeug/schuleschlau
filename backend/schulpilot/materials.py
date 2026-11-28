@@ -51,8 +51,7 @@ Image.MAX_IMAGE_PIXELS = _MAX_SOURCE_IMAGE_PIXELS
 def _stored_image_matches(material, digest):
     # Database paths are not capabilities: reject links, special files,
     # oversized files and traversal before comparing the actual image bytes.
-    image = private_images.read(material.path)
-    return image is not None and hashlib.sha256(image).hexdigest() == digest
+    return private_images.matches_digest(material.path, digest)
 
 
 def material_data(material):

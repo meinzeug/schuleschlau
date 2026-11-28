@@ -337,3 +337,20 @@ Heft- und acht Profilbildanfragen der Mischphase waren nach 15 ausdrücklichen
 Überlastwiederholungen erfolgreich; 149 begleitende GETs ergaben HTTP 200.
 Es gab keine externen Anbieteraufrufe. Ein einzelner Lauf und die Mikroprobe
 sind kein kontrollierter Vorher-nachher-Vergleich und keine Kapazitätsfreigabe.
+
+Ein weiterer Lauf mit Pufferänderung **und** neuem Integritätsabgleich der
+Duplikatfotos bestand ebenfalls ohne OOM. Die API meldete dabei einen
+kurzzeitigen Spitzenwert von 367.308.800 Byte bei `memory.max` 367.001.600
+Byte sowie 164 `max`-Ereignisse; der Kernel kann kurzzeitig höhere Werte
+melden. Alle acht Heft- und acht Profilbildanfragen der Mischphase waren nach
+17 ausdrücklichen Überlastwiederholungen erfolgreich, ebenso 216 begleitende
+GETs. Die einzelne Probe bestätigt keine dauerhafte Speicherreserve oder
+Kapazitätsfreigabe.
+
+Nach der Umstellung des Duplikat-Hashabgleichs auf zwei begrenzte,
+ungepufferte Lesedurchläufe ergab ein weiterer isolierter Mischlastlauf eine
+API-Spitze von 367.001.600 Byte und acht `max`-Ereignisse, ohne OOM. Die acht
+Heft- und acht Profilbildanfragen waren nach neun ausdrücklichen
+Überlastwiederholungen in dieser Phase erfolgreich; 109 begleitende GETs
+ergaben HTTP 200. Der API-Spitzenwert lag damit erneut am Limit. Auch diese
+Einzelprobe ist keine Freigabe oder ein kontrollierter Vorher-nachher-Vergleich.

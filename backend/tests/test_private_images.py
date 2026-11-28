@@ -1,8 +1,10 @@
 """Artificial malformed upload pointers never become filesystem authority."""
 
+import hashlib
 import io
 import json
 import os
+import tracemalloc
 import zipfile
 from types import SimpleNamespace
 
@@ -32,6 +34,83 @@ def test_bounded_read_rejects_traversal_links_and_nonregular_files(tmp_path, mon
     with pytest.raises(ValueError):
         unlink_uploads(["../secret.jpg", str(secret)])
     assert secret.read_bytes() == b"synthetic private content"
+
+
+def test_streaming_digest_checks_real_bounded_private_files(tmp_path, monkeypatch):
+    monkeypatch.setattr(private_images, "settings", SimpleNamespace(data_dir=tmp_path))
+    uploads = tmp_path / "uploads"
+    uploads.mkdir()
+    content = b"synthetic image" * 100
+    digest = hashlib.sha256(content).hexdigest()
+    (uploads / "normal.jpg").write_bytes(content)
+    (uploads / "link.jpg").symlink_to(uploads / "normal.jpg")
+    (uploads / "hard-source.jpg").write_bytes(content)
+    os.link(uploads / "hard-source.jpg", uploads / "hard.jpg")
+    os.mkfifo(uploads / "pipe.jpg")
+    with (uploads / "large.jpg").open("wb") as file:
+        file.truncate(MAX_IMAGE_BYTES + 1)
+    assert private_images.matches_digest("normal.jpg", digest)
+    assert not private_images.matches_digest("normal.jpg", "0" * 64)
+    assert not private_images.matches_digest("normal.jpg", "not a digest")
+    assert not private_images.matches_digest("normal.jpg", digest, max_bytes=len(content) - 1)
+    for name in ("../normal.jpg", "link.jpg", "hard.jpg", "pipe.jpg", "large.jpg", "missing.jpg"):
+        assert not private_images.matches_digest(name, digest)
+
+
+@pytest.mark.parametrize("change", ["modify", "grow", "replace"])
+def test_streaming_digest_rejects_file_change_during_read(tmp_path, monkeypatch, change):
+    monkeypatch.setattr(private_images, "settings", SimpleNamespace(data_dir=tmp_path))
+    uploads = tmp_path / "uploads"
+    uploads.mkdir()
+    path = uploads / "image.jpg"
+    content = b"x" * (2 * private_images._HASH_CHUNK_BYTES)
+    path.write_bytes(content)
+    original_sha256 = hashlib.sha256
+    digest = original_sha256(content).hexdigest()
+
+    class ChangeAfterFirstChunk:
+        def __init__(self):
+            self.hasher = original_sha256()
+            self.changed = False
+
+        def update(self, data):
+            self.hasher.update(data)
+            if self.changed:
+                return
+            self.changed = True
+            if change == "modify":
+                with path.open("r+b") as file:
+                    file.write(b"y")
+            elif change == "grow":
+                with path.open("ab") as file:
+                    file.write(b"y")
+            else:
+                # Even byte-identical replacement is a different pathname
+                # target; its identity cannot validate the old descriptor.
+                path.rename(uploads / "renamed.jpg")
+                path.write_bytes(content)
+
+        def hexdigest(self):
+            return self.hasher.hexdigest()
+
+    monkeypatch.setattr(private_images.hashlib, "sha256", ChangeAfterFirstChunk)
+    assert not private_images.matches_digest("image.jpg", digest)
+
+
+def test_streaming_digest_has_bounded_python_allocation(tmp_path, monkeypatch):
+    monkeypatch.setattr(private_images, "settings", SimpleNamespace(data_dir=tmp_path))
+    uploads = tmp_path / "uploads"
+    uploads.mkdir()
+    image = b"synthetic" * (1024 * 1024)
+    (uploads / "large.jpg").write_bytes(image)
+    digest = hashlib.sha256(image).hexdigest()
+    tracemalloc.start()
+    try:
+        assert private_images.matches_digest("large.jpg", digest)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert peak < 1024 * 1024
 
 
 @pytest.mark.parametrize("bad_name", ["../secret.jpg", "link.jpg"])
