@@ -76,3 +76,17 @@ Bildbefund erfasst; ein Befund ließ sich einzeln bestätigen. Beide erzeugten
 Einheiten waren vor der Bereinigung den passenden Quellen zugeordnet.
 [Einzelheiten und Grenzen](OPENROUTER_VISUAL_TEST_2026_11_04.md). Zwei ähnliche
 Beobachtungen bleiben getrennt; eine vollständige OCR-Abnahme steht aus.
+
+## Ergänzung: Elternprüfung und Kontowiderruf, 28. November
+
+Eine isolierte künstliche JPEG-Zeichnung mit einem nicht beschrifteten,
+teilweise farbig markierten Balken wurde mit einem **vorgegebenen**
+vorläufigen Bildbefund im Elternprüfpfad getestet. Es wurde dabei keine
+KI-Erkennung behauptet. Vor dem Fix konnten Sitzungswiderruf und
+Kontodeaktivierung nach der Zugriffsprüfung, aber vor dem Speichern der
+Bestätigung committen. Der bestehende Benutzer-/Sitzungs-Guard wird jetzt
+nach der Kindersperre verwendet und verhindert dies; ein bereits gesperrtes
+Benutzerkonto führt kontrolliert zu 409. Auch zwei unterschiedliche
+gleichzeitige Elternkorrekturen haben nur einen Revisionsgewinner. Der Befund
+bleibt unverändert und getrennt von der Lernquelle; die ausdrückliche Prüfung
+erzeugt keinen Leistungsnachweis. Die breitere Bildabnahme bleibt offen.

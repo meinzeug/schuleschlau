@@ -1,6 +1,7 @@
 """Artificial image observations are private provisional data, never lesson text."""
 from types import SimpleNamespace
 
+import pytest
 from schulpilot.db import DB, Child, Material
 from schulpilot.families import export_child
 from schulpilot.material_review import _protected_readings, request
@@ -11,6 +12,179 @@ from sqlalchemy import select
 
 def obs(description):
     return {"description": description, "image_region": None, "uncertainty": "vorläufig"}
+
+
+@pytest.mark.parametrize('change', ['session', 'user'])
+def test_visual_review_serializes_account_change_on_artificial_drawing(api, household, monkeypatch, change):
+    """A logout cannot commit while a parent confirms a provisional drawing."""
+    import hashlib
+    import io
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    from fastapi.testclient import TestClient
+    from PIL import Image, ImageDraw
+    from schulpilot import source_lineage
+    from schulpilot.config import settings
+    from schulpilot.db import Session, User, engine
+    from schulpilot.main import app
+    from schulpilot.security import digest as token_digest
+    from schulpilot.source_lineage_models import VisualObservationReview
+    from sqlalchemy import text, update
+    from sqlalchemy.exc import OperationalError
+
+    if engine.dialect.name != 'postgresql':
+        pytest.skip('Requires independent PostgreSQL row locks')
+    _, child = household
+    drawing = Image.new('RGB', (600, 180), 'white')
+    draw = ImageDraw.Draw(drawing)
+    for index in range(8):
+        draw.rectangle((20 + 60 * index, 50, 80 + 60 * index, 110),
+                       fill='blue' if index < 3 else 'white', outline='black', width=2)
+    output = io.BytesIO()
+    drawing.save(output, format='JPEG')
+    content = output.getvalue()
+    image_hash = hashlib.sha256(content).hexdigest()
+    uploads = settings.data_dir / 'uploads'
+    uploads.mkdir(exist_ok=True)
+    (uploads / 'synthetic-drawing.jpg').write_bytes(content)
+    observations = [obs('Ein Balken mit mehreren Feldern; einige sind blau.')]
+    observations_hash = source_lineage.digest(observations)
+    with DB.begin() as db:
+        material = Material(child_id=child['id'], title='Künstliche Zeichnung', content='Künstliche Übung',
+                            status='confirmed', confirmed=True, path='synthetic-drawing.jpg',
+                            image_digest=image_hash, visual_observations=observations)
+        db.add(material)
+        db.flush()
+        mid, revision = material.id, material.revision
+        session_id = db.scalar(select(Session.id).where(Session.token_hash ==
+            token_digest(api.headers['Authorization'][7:])))
+    entered, release = threading.Event(), threading.Event()
+    original_digest = source_lineage.digest
+
+    def pause(value):
+        result = original_digest(value)
+        if value == observations:
+            entered.set()
+            assert release.wait(timeout=15), 'test did not release the review'
+        return result
+
+    monkeypatch.setattr(source_lineage, 'digest', pause)
+    headers = dict(api.headers)
+    body = {'revision': revision, 'image_digest': image_hash, 'observations_digest': observations_hash,
+            'review_version': 0, 'decision': 'confirmed', 'observation': observations[0]}
+
+    def review():
+        with TestClient(app, headers=headers) as client:
+            return client.put(f'/api/materials/{mid}/visual-observations/0/review', json=body)
+
+    blocked = False
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(review)
+        try:
+            assert entered.wait(timeout=15)
+            try:
+                with DB.begin() as revoker:
+                    revoker.execute(text("SET LOCAL lock_timeout = '500ms'"))
+                    if change == 'session':
+                        revoker.execute(update(Session).where(Session.id == session_id).values(revoked=True))
+                    else:
+                        user_id = revoker.scalar(select(Session.user_id).where(Session.id == session_id))
+                        revoker.execute(update(User).where(User.id == user_id).values(disabled=True))
+            except OperationalError as error:
+                assert getattr(error.orig, 'sqlstate', None) == '55P03'
+                blocked = True
+        finally:
+            release.set()
+        response = future.result(timeout=30)
+    assert blocked, f'{change} change committed while the drawing was reviewed'
+    assert response.status_code == 200, response.text
+    with DB() as db:
+        material = db.get(Material, mid)
+        assert material.visual_observations == observations
+        assert 'Balken' not in learning_source(db, material)['content']
+        assert len(list(db.scalars(select(VisualObservationReview).where(
+            VisualObservationReview.material_id == mid)))) == 1
+
+
+def test_visual_review_account_lock_returns_without_waiting(api, household):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from fastapi.testclient import TestClient
+    from schulpilot.db import Session, User, engine
+    from schulpilot.main import app
+    from schulpilot.security import digest as token_digest
+    from schulpilot.source_lineage import digest
+    from schulpilot.source_lineage_models import VisualObservationReview
+    from sqlalchemy import update
+
+    if engine.dialect.name != 'postgresql':
+        pytest.skip('Requires independent PostgreSQL row locks')
+    _, child = household
+    observations = [obs('Ein künstlicher Balken')]
+    with DB.begin() as db:
+        material = Material(child_id=child['id'], title='Künstliche Zeichnung', content='Übung',
+                            status='review', image_digest='a' * 64, visual_observations=observations)
+        db.add(material)
+        db.flush()
+        mid, revision = material.id, material.revision
+        user_id = db.scalar(select(Session.user_id).where(Session.token_hash ==
+            token_digest(api.headers['Authorization'][7:])))
+    body = {'revision': revision, 'image_digest': 'a' * 64, 'observations_digest': digest(observations),
+            'review_version': 0, 'decision': 'confirmed', 'observation': observations[0]}
+    headers = dict(api.headers)
+
+    def review():
+        with TestClient(app, headers=headers) as client:
+            return client.put(f'/api/materials/{mid}/visual-observations/0/review', json=body)
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with DB.begin() as blocker:
+            blocker.execute(update(User).where(User.id == user_id).values(disabled=User.disabled))
+            response = pool.submit(review).result(timeout=15)
+            assert response.status_code == 409, response.text
+    with DB() as db:
+        assert not db.scalars(select(VisualObservationReview).where(
+            VisualObservationReview.material_id == mid)).all()
+
+
+def test_parallel_visual_corrections_have_one_revision_winner(api, household):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    from fastapi.testclient import TestClient
+    from schulpilot.db import engine
+    from schulpilot.main import app
+    from schulpilot.source_lineage import digest
+    from schulpilot.source_lineage_models import VisualObservationReview
+
+    if engine.dialect.name != 'postgresql':
+        pytest.skip('Requires independent PostgreSQL row locks')
+    _, child = household
+    observations = [obs('Künstliche unbeschriftete Felder')]
+    with DB.begin() as db:
+        material = Material(child_id=child['id'], title='Künstliche Zeichnung', content='Übung',
+                            status='review', image_digest='a' * 64, visual_observations=observations)
+        db.add(material)
+        db.flush()
+        mid, revision = material.id, material.revision
+    headers = dict(api.headers)
+    barrier = threading.Barrier(2)
+
+    def submit(description):
+        body = {'revision': revision, 'image_digest': 'a' * 64, 'observations_digest': digest(observations),
+                'review_version': 0, 'decision': 'corrected', 'observation': obs(description)}
+        with TestClient(app, headers=headers) as client:
+            barrier.wait(timeout=15)
+            return client.put(f'/api/materials/{mid}/visual-observations/0/review', json=body)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(submit, ['Drei blaue Felder', 'Vier blaue Felder']))
+    assert sorted(response.status_code for response in results) == [200, 409]
+    with DB() as db:
+        reviews = list(db.scalars(select(VisualObservationReview).where(VisualObservationReview.material_id == mid)))
+        assert len(reviews) == 1 and reviews[0].version == 1
+        assert reviews[0].observation['description'] in ('Drei blaue Felder', 'Vier blaue Felder')
 
 
 def test_snapshot_projection_export_and_delete(api, household):

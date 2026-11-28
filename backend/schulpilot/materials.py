@@ -350,6 +350,13 @@ def review_visual_observation(material_id: str, index: int, data: s.VisualObserv
     session_id, user_id = p.session.id, p.user.id
     material, child = get_material(db, p, material_id, write=True)
     child_id = child.id
+    # A status change or logout must not commit between the parent check and
+    # the revision-bound confirmation of this child's provisional drawing.
+    # Do not wait for User/Session while holding Child: the existing guard
+    # uses the established User SHARE NOWAIT -> Session order.
+    from .schulbuddy import lock_sender_after_child
+
+    lock_sender_after_child(db, user_id, session_id)
     db.expire_all()
     session = db.get(Session, session_id, populate_existing=True)
     user = db.get(User, user_id, populate_existing=True)
