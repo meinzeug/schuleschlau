@@ -341,7 +341,7 @@ class _StudyPathPanelState extends State<StudyPathPanel>
       );
       if (!mounted || version != generation || !ownerMatches) return;
       final jobId = job['id'];
-      if (jobId is! String || jobId.trim().isEmpty) {
+      if (jobId is! String || jobId.trim().isEmpty || jobId.trim() != jobId) {
         throw ApiError(
           'Das hat gerade nicht geklappt. Versuch es später noch einmal.',
         );

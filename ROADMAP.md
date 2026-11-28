@@ -1409,10 +1409,11 @@ Bei der Bestandsaufnahme vom 31.10. waren physische Android- und aktuelle sichtb
 - [ ] **P1 – Alle Kinderansichten sprachlich und in ihrer Bedienung entrümpeln**
 
   - [x] **Unvollständige Antwort bei der Rundenvorbereitung verständlich
-    behandeln.** Fehlt die Auftragskennung, ist sie leer oder kein Text,
+    behandeln.** Fehlt die Auftragskennung, ist sie leer, hat äußere
+    Leerzeichen oder ist kein Text,
     erhält das Kind eine kurze Fehlermeldung statt einer Aufforderung, den
     Lernweg zu prüfen. Die Ansicht öffnet keinen ungültigen Auftrag und
-    startet keine automatische Wiederholung. Vier künstliche Flutterfälle
+    startet keine automatische Wiederholung. Fünf künstliche Flutterfälle
     prüfen fehlende, leere und typfremde Kennungen auf der VM und im
     Chrome-Webrunner; die umfassende
     Kinderabnahme bleibt offen.

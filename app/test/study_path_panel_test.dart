@@ -697,7 +697,7 @@ void main() {
       'Die KI-Ausgabe erfüllt die Aufgabenprüfung nicht. Es wurden keine Ersatzaufgaben erstellt. Prüfstellen: units.0.questions.0',
     ),
   ];
-  for (final invalidId in [null, '', '  ', 42]) {
+  for (final invalidId in [null, '', '  ', ' job ', 42]) {
     testWidgets(
       'Unvollständige Auftragsantwort $invalidId verwirrt Kinder nicht',
       (tester) async {
