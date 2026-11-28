@@ -2229,6 +2229,13 @@ Die folgenden Punkte beschreiben ausstehende, wiederholbare Betriebs- und Freiga
   automatisierte Freigabeprüfung ersetzt keinen unabhängigen Sicherheitstest.
 - [ ] **P1 – Datenlebenszyklus und Löschung pro Datenart prüfen**
 
+  - [x] **Private Exporte beim Entzug der Familienrechte absichern.**
+    Fertig aufgebaute Kinder- und Familienarchive werden vor der Freigabe an
+    die ursprüngliche Sitzung, Mitgliedschaft und betroffene Familie gebunden;
+    abgewiesene temporäre Archive werden entfernt. Synthetische PostgreSQL-
+    Rennen prüfen Entzug und Export in beiden Reihenfolgen. Ein nach Freigabe
+    begonnenes Streaming lässt sich durch späteren Entzug nicht zurückholen.
+
   - [x] **Kostenbelege beim Familienexport an das eigene Kind binden.**
     Beide Exportwege prüfen die tatsächliche Kind-Familien-Zuordnung. Bei einer
     beschädigten Belegzuordnung erhält kein fremder Haushalt den Beleg oder
