@@ -269,6 +269,60 @@ def csv_cell(value):
     return "'" + value if value.startswith(("\t", "\r", "\n")) or re.match(r"^\s*[=+@-]", value) else value
 
 
+def csv_grade_snapshot(row):
+    """Only the actual private CSV values, plus identity and revision."""
+    return (row.id, row.revision, row.subject, row.topic, row.kind, row.scale, str(row.value),
+            row.weight, row.assessed_on, row.school_year_start, row.semester, row.note)
+
+
+def release_grade_csv(db, user_id, session_id, family_id, membership_id, child_id, snapshots):
+    """Short shared locks make delivery atomic with revocation and erasure."""
+    from sqlalchemy.exc import OperationalError
+
+    from .db import Family, Membership, Session
+    from .security import Principal
+
+    db.rollback()  # Do not retain the authorization/data snapshot across CSV construction.
+    if db.bind.dialect.name == 'sqlite':
+        db.execute(update(User).where(User.id == user_id).values(display_name=User.display_name))
+    elif db.bind.dialect.name != 'postgresql':
+        raise RuntimeError('Grade export authorization requires PostgreSQL or SQLite')
+
+    def locked(statement):
+        if db.bind.dialect.name == 'postgresql':
+            statement = statement.with_for_update(read=True, nowait=True)
+        try:
+            return list(db.scalars(statement.execution_options(populate_existing=True)))
+        except OperationalError as error:
+            if getattr(error.orig, 'sqlstate', None) != '55P03':
+                raise
+            db.rollback()
+            raise HTTPException(409, 'Die Noten oder Familienberechtigung werden gerade geändert. Bitte erneut exportieren.') from None
+
+    users = locked(select(User).where(User.id == user_id))
+    sessions = locked(select(Session).where(Session.id == session_id))
+    user, session = (users[0] if users else None), (sessions[0] if sessions else None)
+    if (not user or user.role != 'parent' or user.disabled or not user.verified or not session
+            or session.user_id != user_id or session.revoked or session.expires <= now() or now() - session.seen > 7 * 86400):
+        raise HTTPException(401, 'Bitte erneut anmelden.')
+    children = locked(select(Child).where(Child.id == child_id, Child.family_id == family_id))
+    members = locked(select(Membership).where(Membership.id == membership_id,
+        Membership.user_id == user_id, Membership.family_id == family_id))
+    families = locked(select(Family).where(Family.id == family_id))
+    if not children or not members or not families:
+        raise HTTPException(404, 'Kind nicht gefunden.')
+    child_access(db, Principal(user, session), child_id)
+    current = {}
+    ids = sorted(snapshots)
+    for start_index in range(0, len(ids), 500):
+        rows = locked(select(SchoolGrade).where(SchoolGrade.child_id == child_id,
+            SchoolGrade.id.in_(ids[start_index:start_index + 500])).order_by(SchoolGrade.id))
+        current.update((row.id, csv_grade_snapshot(row)) for row in rows)
+    if current != snapshots:
+        raise HTTPException(409, 'Die Noten wurden geändert. Bitte erneut exportieren.')
+    db.commit()  # Locks never extend to network delivery.
+
+
 @router.get("/children/{child_id}/grades-export.csv")
 def export_grades(child_id: str, subject: str | None = Query(None, max_length=80),
                 q: str = Query("", max_length=160),
@@ -280,18 +334,23 @@ def export_grades(child_id: str, subject: str | None = Query(None, max_length=80
                 order: Literal["default", "oldest", "newest", "subject"] = "default",
                 source: Literal["all", "pdf", "manual"] = "all", goal: Literal["all", "linked", "none"] = "all",
                 p=Depends(parent), db=Depends(get_db)):
+    user_id, session_id = p.user.id, p.session.id
     child = child_access(db, p, child_id)
+    family, membership = family_access(db, p, child.family_id)
+    family_id, membership_id = family.id, membership.id
     query = filtered_grades(db, child, subject=subject, q=q, kind=kind, scale=scale,
         date_precision=date_precision, start=start, end=end, school_year=school_year, semester=semester, source=source, goal=goal)
     rows = list(db.scalars(ordered_grades(query, order).limit(10001)))
     if len(rows) > 10000:
         raise HTTPException(422, "Bitte den Zeitraum oder das Fach eingrenzen. Ein Export umfasst höchstens 10.000 Noten.")
+    snapshots = {row.id: csv_grade_snapshot(row) for row in rows}
     output = io.StringIO(newline="")
     writer = csv.writer(output, delimiter=";")
     writer.writerow(["Fach", "Thema", "Leistungsart", "Notensystem", "Wert", "Gewichtung", "Einzeldatum", "Schuljahr Beginn", "Halbjahr", "Notiz"])
     for row in rows:
         writer.writerow([csv_cell(row.subject), csv_cell(row.topic), row.kind, row.scale, str(row.value),
             row.weight, row.assessed_on or "", row.school_year_start or "", row.semester or "", csv_cell(row.note)])
+    release_grade_csv(db, user_id, session_id, family_id, membership_id, child_id, snapshots)
     return Response(content="\ufeff" + output.getvalue(), media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": 'attachment; filename="schuleschlau-noten.csv"', "Cache-Control": "private, no-store"})
 
