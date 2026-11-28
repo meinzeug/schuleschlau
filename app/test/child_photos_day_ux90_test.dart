@@ -326,6 +326,45 @@ void main() {
     await old.tap(tester, 'Gespeicherte Seite ansehen');
     expect(find.text('Ziel /material/page1'), findsOneWidget);
   });
+  testWidgets('Duplicate upload records one page without another failure', (
+    tester,
+  ) async {
+    final server = d.PreparationServer(pages: [])
+      ..realUploads = true
+      ..duplicateUploadAt = 2;
+    final state = server.state();
+    for (var i = 1; i <= 2; i++) {
+      final id = 'receipt$i';
+      await state.pendingUploads.receipt('kid', id, {
+        'child': 'child',
+        'day': 'day',
+        'name': 'Künstliches Foto $i',
+        'stage': 'queued',
+      });
+      await state.pendingUploads.add(
+        'kid',
+        'child',
+        'day',
+        bytes(2),
+        receiptId: id,
+      );
+    }
+    await showDay(tester, state);
+    await old.tap(tester, 'Fotos abgeben');
+    for (var i = 0; i < 300 && server.submissions < 1; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 30)),
+      );
+      await d.settleUi(tester);
+    }
+    expect(server.uploads, 2);
+    expect(server.pages, hasLength(1));
+    expect(server.submissions, 1);
+    final receipts = await state.pendingUploads.receipts('kid');
+    expect(receipts.map((r) => r['stage']), ['saved', 'already_saved']);
+    expect(receipts.map((r) => r['material_id']).toSet(), {'page1'});
+    expect(await state.pendingUploads.read('kid'), isEmpty);
+  });
   testWidgets('Deleted duplicate source is not shown as still saved', (
     tester,
   ) async {

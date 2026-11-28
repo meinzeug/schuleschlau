@@ -45,7 +45,7 @@ class PreparationServer {
   bool archived = false, realUploads = false, aiAvailable = true;
   int reads = 0, starts = 0, submissions = 0, savedForLater = 0, postponed = 0;
   int minutes = 8, uploads = 0;
-  int? failUploadAt;
+  int? failUploadAt, duplicateUploadAt;
   final requests = <String>[];
   final keys = <String>[];
   List<Json> units = [];
@@ -178,6 +178,9 @@ class PreparationServer {
       uploads++;
       if (uploads == failUploadAt) {
         return response({'detail': 'Abgabe fehlgeschlagen'}, 503);
+      }
+      if (uploads == duplicateUploadAt && pages.isNotEmpty) {
+        return response({...pages.first, 'already_saved': true}, 201);
       }
       final page = source(uploads, status: 'uploaded');
       pages.add(page);
