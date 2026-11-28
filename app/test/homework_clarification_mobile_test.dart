@@ -93,8 +93,9 @@ void main() {
         if (request.method == 'POST') {
           keys.add(request.headers['idempotency-key']);
           bodies.add(request.body);
-          if (keys.length == 1)
+          if (keys.length == 1) {
             throw TimeoutException('synthetic interruption');
+          }
           return fixtures.reply({'id': 'clarification'}, 202);
         }
         return fixtures.reply(fixtures.fixture(turns: [analysis]));
@@ -125,6 +126,120 @@ void main() {
     expect(keys[0], isNotNull);
     expect(keys[1], keys[0]);
     expect(bodies[1], bodies[0]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Clarification shows progress and keeps the answer on failure', (
+    tester,
+  ) async {
+    final analysis = fixtures.analysisTurn();
+    analysis['reply'] = {
+      'phase': 'clarify',
+      'answer': 'Ich brauche eine Angabe.',
+      'next_step': 'Schau auf das Foto.',
+      'next_question': 'Welche Zeile?',
+      'tasks': [],
+      'more_tasks': false,
+    };
+    String? status;
+    var posts = 0;
+    final state = fixtures.account(
+      MockClient((request) async {
+        if (request.method == 'POST') {
+          posts++;
+          status = 'queued';
+          return fixtures.reply({'id': 'followup'}, 202);
+        }
+        return fixtures.reply(
+          fixtures.fixture(
+            turns: [
+              analysis,
+              if (status != null)
+                {
+                  'id': 'followup',
+                  'status': status,
+                  'source_changed': false,
+                  'question': 'Die erste Zeile',
+                  'homework': {
+                    'action': 'clarify',
+                    'analysis_id': 'analysis',
+                    'sequence': 2,
+                  },
+                  if (status == 'ready')
+                    'reply': {
+                      'phase': 'analyzed',
+                      'tasks': [
+                        {
+                          'id': 't1',
+                          'title': 'Rechteckfläche',
+                          'source_quote': fixtures.taskText,
+                        },
+                      ],
+                      'more_tasks': false,
+                    },
+                },
+            ],
+          ),
+        );
+      }),
+    );
+    await fixtures.open(tester, state, width: 390);
+    final answer = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField &&
+          widget.decoration?.labelText == 'Deine Antwort',
+    );
+    await tester.ensureVisible(answer);
+    await tester.enterText(answer, 'Die erste Zeile');
+    await tester.pump();
+    await tester.ensureVisible(find.text('Antwort senden'));
+    await tester.pump();
+    await tester.tap(find.text('Antwort senden'));
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(
+      find.text('Schulbuddy schaut sich deine Antwort an …'),
+      findsOneWidget,
+    );
+    expect(
+      tester.widget<TextField>(answer).controller?.text,
+      'Die erste Zeile',
+    );
+    status = 'failed';
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Schulbuddy schaut sich deine Antwort an …'),
+      findsNothing,
+    );
+    expect(
+      find.text(
+        'Das hat noch nicht geklappt. Deine Antwort ist noch da. Du kannst es erneut versuchen.',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      tester.widget<TextField>(answer).controller?.text,
+      'Die erste Zeile',
+    );
+    expect(posts, 1);
+    await tester.ensureVisible(find.text('Antwort senden'));
+    await tester.pump();
+    await tester.tap(find.text('Antwort senden'));
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(posts, 2);
+    status = 'ready';
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Schulbuddy schaut sich deine Antwort an …'),
+      findsNothing,
+    );
+    expect(find.text('Rechteckfläche'), findsWidgets);
+    expect(posts, 2);
     expect(tester.takeException(), isNull);
   });
 }

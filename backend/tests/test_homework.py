@@ -890,8 +890,24 @@ def test_empty_overview_clarification_creates_source_bound_tasks_once(book, tran
     assert finished['status'] == 'ready', finished
     assert finished['reply']['tasks'][0]['source_quote'] == TEXT
     assert detail(book)['turns'][0]['reply']['tasks'] == []
+    # A legacy client still receives the original analyze turn. It cannot
+    # understand clarify, and reopening must not trigger another model call.
+    assert ask(book, 'analyze').json()['id'] == initial['id']
+    assert len(transport['calls']) == 2
     assert transport['calls'][-1]['sources'][0]['content'] == TEXT
     assert transport['calls'][-1]['homework']['previous_clarification']['next_question'] == 'Welche Zeile?'
     with DB() as db:
         assert db.scalar(select(func.count()).select_from(Usage)) == 2
         assert db.scalar(select(func.count()).select_from(Attempt)) == 0
+    with DB.begin() as db:
+        original = db.get(TutorTurn, initial['id'])
+        for index in range(41):
+            db.add(TutorTurn(id=uuid.uuid4().hex, child_id=original.child_id, user_id=original.user_id,
+                session_id=original.session_id, material_id=original.material_id, status='ready',
+                homework_context={'action': 'hint', 'sequence': 3 + index}, question='Künstlicher Hinweis',
+                reply={'kind': 'answer', 'answer': 'Lies noch einmal.', 'sources': []},
+                source_revisions=original.source_revisions, created=original.created + 100 + index))
+    # Both overviews stay in the bounded detail response even once they fall
+    # outside its recent-history window; legacy readers still see analyze.
+    overview_ids = {turn['id'] for turn in detail(book)['turns']}
+    assert {initial['id'], finished['id']} <= overview_ids

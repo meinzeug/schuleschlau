@@ -1532,7 +1532,7 @@ class _HomeworkDetailScreenState extends State<_HomeworkDetailBody>
           (scope['draft'] ?? '') == (target['draft'] ?? '');
     });
     if (!received) return;
-    if (['question', 'clarify'].contains(target['action']) &&
+    if (target['action'] == 'question' &&
         question.text.trim() == request['question']) {
       question.clear();
     }
@@ -2414,8 +2414,7 @@ class _HomeworkDetailScreenState extends State<_HomeworkDetailBody>
         uncertainBody = null;
         uncertainKey = null;
         // A new question belongs to the child, not to this completed request.
-        if (['question', 'clarify'].contains(action) &&
-            question.text.trim() == body['question']) {
+        if (action == 'question' && question.text.trim() == body['question']) {
           question.clear();
         }
         rememberEdit();
@@ -2943,6 +2942,12 @@ class _HomeworkDetailScreenState extends State<_HomeworkDetailBody>
 
     final completed = tasks.where((task) => done.contains(task['id'])).length;
     final clarification = Json.from((analysis?['reply'] as Map?) ?? {});
+    final clarificationTurn = turns.where((turn) {
+      final context = turn['homework'] as Map?;
+      return context?['action'] == 'clarify' &&
+          context?['analysis_id'] == analysis?['id'] &&
+          turn['source_changed'] != true;
+    }).lastOrNull;
     final nextOpen = tasks
         .where((task) => task['id'] != selectedId && !done.contains(task['id']))
         .firstOrNull;
@@ -3108,6 +3113,23 @@ class _HomeworkDetailScreenState extends State<_HomeworkDetailBody>
                         const SizedBox(height: 12),
                         LearningContent(clarification[key].toString()),
                       ],
+                    if (pending) ...[
+                      const SizedBox(height: 16),
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          'Schulbuddy schaut sich deine Antwort an …',
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      const LinearProgressIndicator(),
+                    ] else if (clarificationTurn?['status'] == 'failed') ...[
+                      const SizedBox(height: 12),
+                      const Notice(
+                        'Das hat noch nicht geklappt. Deine Antwort ist noch da. Du kannst es erneut versuchen.',
+                        warning: true,
+                      ),
+                    ],
                     if (canWrite) ...[
                       const SizedBox(height: 16),
                       TextField(

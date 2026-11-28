@@ -11,7 +11,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import Field
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import load_only
 
 from .db import Child, Job, LearningUnit, Material, TutorTurn, UnitSource, get_db, now
@@ -233,7 +233,8 @@ def enrich_context(db, child, turn, payload):
         previous = analysis_turn(db, material, data.get("analysis_id"))
         latest = db.scalar(current_turns(material).where(TutorTurn.status == "ready",
             TutorTurn.homework_context["action"].as_string().in_(["analyze", "clarify"]))
-            .order_by(TutorTurn.homework_context["sequence"].as_integer().desc(), TutorTurn.id.desc()).limit(1))
+            .order_by(func.coalesce(TutorTurn.homework_context["sequence"].as_integer(), 0).desc(),
+                      TutorTurn.created.desc(), TutorTurn.id.desc()).limit(1))
         if (previous.reply.get("phase") != "clarify" or previous.reply.get("tasks")
                 or not latest or latest.id != previous.id or data.get("task_id") or data.get("draft")
                 or not turn.question.strip() or turn.reply_to):
@@ -461,7 +462,8 @@ def practice_exclusions(db, material):
     prompts = [material.content or "", *re.split(r"\n\s*\n", material.content or ""), *(material.content or "").splitlines()]
     analysis = db.scalar(current_turns(material).where(TutorTurn.status == "ready",
         TutorTurn.homework_context["action"].as_string().in_(["analyze", "clarify"]))
-        .order_by(TutorTurn.homework_context["sequence"].as_integer().desc(), TutorTurn.id.desc()).limit(1))
+        .order_by(func.coalesce(TutorTurn.homework_context["sequence"].as_integer(), 0).desc(),
+                  TutorTurn.created.desc(), TutorTurn.id.desc()).limit(1))
     if analysis:
         prompts.extend(task["source_quote"] for task in (analysis.reply or {}).get("tasks", []))
     units = db.scalars(select(LearningUnit).join(UnitSource, UnitSource.unit_id == LearningUnit.id).where(
@@ -649,9 +651,17 @@ def detail(material_id: str, p=Depends(authenticated), db=Depends(get_db)):
     # working context, not an invitation to run a second analysis on a GET.
     analysis = db.scalar(current_turns(material).where(TutorTurn.status == "ready",
         TutorTurn.homework_context["action"].as_string().in_(["analyze", "clarify"]))
-        .order_by(TutorTurn.homework_context["sequence"].as_integer().desc(), TutorTurn.id.desc()).limit(1))
+        .order_by(func.coalesce(TutorTurn.homework_context["sequence"].as_integer(), 0).desc(),
+                  TutorTurn.created.desc(), TutorTurn.id.desc()).limit(1))
     if analysis and all(turn.id != analysis.id for turn in turns):
         turns.append(analysis)
+    # Older clients only recognize the original action. Retain that bounded
+    # overview in the response without starting another model request.
+    original = db.scalar(current_turns(material).where(TutorTurn.status == "ready",
+        TutorTurn.homework_context["action"].as_string() == "analyze")
+        .order_by(TutorTurn.created.desc(), TutorTurn.id.desc()).limit(1))
+    if original and all(turn.id != original.id for turn in turns):
+        turns.append(original)
     turns.sort(key=lambda t: (t.homework_context.get("sequence", 0), t.created, t.id))
     state = dict(material.homework_state or {})
     state.pop("requests", None)
