@@ -1408,6 +1408,20 @@ Bei der Bestandsaufnahme vom 31.10. waren physische Android- und aktuelle sichtb
 
 - [ ] **P1 – Alle Kinderansichten sprachlich und in ihrer Bedienung entrümpeln**
 
+  - [x] **Hausaufgaben-Rückfrage ohne Aufgabenliste sichtbar machen.**
+    Statt „0 von 0“ sieht das Kind Erklärung, nächsten Schritt und Rückfrage;
+    ein vorhandenes Foto lässt sich ausdrücklich öffnen. Künstliche Flutter-
+    und Chrome-Webrunnerfälle prüfen 320 und 390 Pixel mit größerer Schrift.
+    Eine Antwort auf die Rückfrage kann ohne erkannte Aufgabe im bestehenden
+    Ablauf noch nicht eingegeben werden und bleibt als Folgearbeit offen.
+
+  - [ ] **Hausaufgaben-Rückfrage ohne erkannte Aufgabe beantwortbar machen.**
+    Einen ausdrücklichen, quellgebundenen Folgeauftrag für diese Situation
+    prüfen und implementieren. Eingaben, Berechtigungen, Reservierung und
+    Sitzungswechsel müssen erhalten bleiben; keine Aufgaben oder Antworten
+    erfinden. Mit künstlichen Daten und einem echten freigegebenen Modellaufruf
+    fachlich und im mobilen Browser nachweisen.
+
   - [x] **Unvollständige Antwort bei der Rundenvorbereitung verständlich
     behandeln.** Fehlt die Auftragskennung, ist sie leer, hat äußere
     Leerzeichen oder ist kein Text,
