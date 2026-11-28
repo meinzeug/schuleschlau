@@ -645,6 +645,16 @@ Bei der Bestandsaufnahme vom 31.10. waren physische Android- und aktuelle sichtb
 
 ## Lernqualität und fachliche Sicherheit
 
+- [x] **Widersprüchliche Bruchtipps bei geprüfter Auswahlaufgabe abfangen.**
+  Fordert ein Tipp bei einem nachgewiesenen Bruch-mal-Ganzzahl-Ergebnis
+  fälschlich zum Multiplizieren beider Bruchteile oder mit einem anderen Faktor
+  auf, wird diese konkrete Anweisung ersetzt beziehungsweise auf die Erklärung
+  verwiesen. Das gilt auch bei anschließend erwähntem Kürzen; richtige Hinweise
+  bleiben erhalten. Alte Antworten und Hilfeereignisse werden nicht verändert.
+  Synthetische SQLite- und PostgreSQL-Fälle prüfen Anzeige, Wiederholung und
+  Hilfewertung. Eine allgemeine fachliche Abnahme aller KI-Hinweise ersetzt
+  dieser eng begrenzte Fall nicht.
+
 - [x] **Anschlussübung nach unklarer Antwort sicher erneut anfordern.**
   Bei Servern mit ausgewiesener Auftragskennung verwendet ein bewusster
   erneuter Klick für dieselbe angezeigte Auftragsgeneration denselben
