@@ -6,8 +6,71 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 
 import 'vocabulary_test.dart' as fixture;
+import 'page_tools_test_helpers.dart' as tools;
 
 void main() {
+  for (final sample in [
+    (320.0, 1.0),
+    (390.0, 1.0),
+    (320.0, 2.0),
+    (390.0, 2.0),
+  ]) {
+    testWidgets('Suche ohne Treffer sperrt keine Sprachrunde bei $sample', (
+      tester,
+    ) async {
+      final calls = <http.Request>[];
+      await fixture.open(
+        tester,
+        calls,
+        width: sample.$1,
+        textScale: sample.$2,
+        openTools: false,
+        cards: false,
+        respond: (request) async {
+          if (request.url.path.endsWith('/imports')) {
+            return fixture.reply({'imports': []});
+          }
+          if (request.url.path.endsWith('/rounds')) {
+            return fixture.reply({'unit_id': 'round'});
+          }
+          final result = fixture.listing();
+          if (request.url.queryParameters['search'] == 'xyz') {
+            result['items'] = [];
+            result['pagination'] = {'page': 1, 'page_size': 15, 'total': 0};
+          }
+          return fixture.reply(result);
+        },
+      );
+      await tools.openPageTools(tester, 'vocabulary-tools');
+      final input = find.widgetWithText(TextField, 'Wörter suchen');
+      await tester.enterText(input, 'xyz');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+      await tools.closePageTools(tester, 'vocabulary-tools');
+      expect(
+        find.textContaining('Keine passenden Wörter gefunden'),
+        findsOneWidget,
+      );
+      final start = find.widgetWithText(FilledButton, 'Wörter üben');
+      expect(tester.widget<FilledButton>(start).onPressed, isNotNull);
+      await fixture.tap(tester, start);
+      expect(
+        find.textContaining('Suche und Ansichtsfilter begrenzen'),
+        findsOneWidget,
+      );
+      expect(calls.every((r) => r.method == 'GET'), isTrue);
+      await fixture.tap(tester, find.text('Runde beginnen'));
+      final write = calls.singleWhere(
+        (r) => r.method == 'POST' && r.url.path.endsWith('/rounds'),
+      );
+      final request = jsonDecode(write.body) as Map;
+      expect(write.url.path, endsWith('/rounds'));
+      expect(write.headers['Idempotency-Key'], isNotEmpty);
+      expect(request['target_locale'], 'en-GB');
+      expect(request['search'], isNull);
+      expect(tester.takeException(), isNull);
+    });
+  }
   for (final width in [320.0, 390.0]) {
     testWidgets(
       'word round has one clear start with optional settings at $width',

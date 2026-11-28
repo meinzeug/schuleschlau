@@ -3598,7 +3598,12 @@ class _VocabularyScreenState extends State<_VocabularyBody>
                               onPressed:
                                   busy ||
                                       loading ||
+                                      // Search results are only a view; the
+                                      // round uses the whole chosen language.
+                                      // A selected collection has no separate
+                                      // count, so retain its conservative gate.
                                       (resume == null &&
+                                          collection != null &&
                                           (data?['items'] as List? ?? [])
                                               .isEmpty)
                                   ? null
