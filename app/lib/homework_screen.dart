@@ -2903,6 +2903,7 @@ class _HomeworkDetailScreenState extends State<_HomeworkDetailBody>
     }
 
     final completed = tasks.where((task) => done.contains(task['id'])).length;
+    final clarification = Json.from((analysis?['reply'] as Map?) ?? {});
     final nextOpen = tasks
         .where((task) => task['id'] != selectedId && !done.contains(task['id']))
         .firstOrNull;
@@ -3044,6 +3045,39 @@ class _HomeworkDetailScreenState extends State<_HomeworkDetailBody>
                             'Die Aufgaben konnten nicht gelesen werden.',
                         warning: true,
                       ),
+                  ],
+                ),
+              ),
+            ] else if (tasks.isEmpty) ...[
+              Panel(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'Ich brauche noch eine Angabe',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    for (final key in const [
+                      'answer',
+                      'next_step',
+                      'next_question',
+                    ])
+                      if ((clarification[key] ?? '')
+                          .toString()
+                          .trim()
+                          .isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        LearningContent(clarification[key].toString()),
+                      ],
+                    if (photo!['has_image'] == true) ...[
+                      const SizedBox(height: 16),
+                      OutlinedButton.icon(
+                        onPressed: () =>
+                            zoomNotebookPhoto(context, widget.state, photo!),
+                        icon: const Icon(Icons.photo_outlined),
+                        label: const Text('Foto ansehen'),
+                      ),
+                    ],
                   ],
                 ),
               ),
