@@ -7,6 +7,7 @@ import time
 
 from fastapi import HTTPException
 from sqlalchemy import and_, delete, or_, select, update
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import load_only
 
 from .db import DB, Child, Job, LearningUnit, Material, RateBucket, Session, UnitSource, User
@@ -14,7 +15,7 @@ from .material_vocabulary import preview
 from .notebook_auto_models import NotebookAutoIntent
 from .notebook_practice import selection
 from .providers import ProviderError
-from .security import Principal, lock_session_after_child
+from .security import Principal
 
 _cursor = None
 
@@ -136,12 +137,8 @@ def failed_source(db, job, child):
     return None
 
 
-def lock_publication_session(db, job):
-    """Serialize an auto-round publication with revocation, never the AI call.
-
-    The worker already holds the child lock. Restrict this to a persisted
-    automatic intent so older manual notebook jobs retain their contract.
-    """
+def validate_job_origin(db, job):
+    """Reject an auto job whose persisted intent names a different sender."""
     payload = job.payload if isinstance(job.payload, dict) else {}
     material_id, revision = payload.get("material_id"), payload.get("material_revision")
     if not payload.get("notebook_practice") or not material_id or type(revision) is not int:
@@ -154,9 +151,42 @@ def lock_publication_session(db, job):
         return
     origin = payload.get("completion_origin")
     if (not isinstance(origin, dict) or not isinstance(origin.get("user_id"), str)
-            or not isinstance(origin.get("session_id"), str)):
+            or not isinstance(origin.get("session_id"), str)
+            or (origin.get("user_id"), origin.get("session_id"), origin.get("family_id"))
+            != (intent.user_id, intent.session_id, intent.family_id)):
         raise ProviderError("Die Anmeldung für diese Runde ist nicht mehr gültig.")
-    lock_session_after_child(db, origin["user_id"], origin["session_id"])
+    return origin
+
+
+def lock_publication_session(db, job):
+    """Serialize an auto-round publication with revocation, never the AI call.
+
+    The worker already holds the child lock. Restrict this to a persisted
+    automatic intent so older manual notebook jobs retain their contract.
+    """
+    origin = validate_job_origin(db, job)
+    if not origin:
+        return
+    from .schulbuddy import lock_sender_after_child
+
+    lock_sender_after_child(db, origin["user_id"], origin["session_id"])
+
+
+def _try_lock_authority(db, intent):
+    """Defer a busy account without reserving a job or holding a stale check."""
+    if db.bind.dialect.name == "sqlite":
+        return True  # The caller already holds SQLite's writer lock.
+    if db.bind.dialect.name != "postgresql":
+        raise RuntimeError("Automatic preparation requires PostgreSQL or SQLite")
+    try:
+        with db.begin_nested():
+            db.scalar(select(User.id).where(User.id == intent.user_id).with_for_update(read=True, nowait=True))
+            db.scalar(select(Session.id).where(Session.id == intent.session_id).with_for_update(nowait=True))
+        return True
+    except OperationalError as error:
+        if getattr(error.orig, "sqlstate", None) != "55P03":
+            raise
+        return False
 
 
 def _advance(db, intent_id):
@@ -181,6 +211,8 @@ def _advance(db, intent_id):
             intent.status = "completed"
         return
     if intent.status != "pending":
+        return
+    if not _try_lock_authority(db, intent):
         return
     authority = {"version": 1, "user_id": intent.user_id, "session_id": intent.session_id, "family_id": intent.family_id}
     validate(db, child, authority)

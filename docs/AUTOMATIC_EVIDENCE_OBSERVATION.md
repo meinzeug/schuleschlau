@@ -243,3 +243,27 @@ Der Bytevergleich schützt nicht vor einer nach dem Vergleich unabhängig von
 der Datenbank erfolgenden Änderung der Datei. Ein atomarer Abgleich aller
 Provider- und Einstellungenänderungen sowie historischer Aufträge ohne
 Sitzungsbindung ist durch diese Änderung nicht nachgewiesen.
+
+### Automatische Vorbereitung einer Einzelheft-Runde
+
+Die Reservierung bindet den gespeicherten Benutzer und die Sitzung unter der
+Kindersperre an einen kurzen PostgreSQL-Transaktionsabschluss. Sind Benutzer
+oder Sitzung durch eine andere Kontoaktion gesperrt, wird der noch unbezahlte
+Intent unverändert zurückgestellt; ein späterer Schedulerlauf prüft ihn neu.
+Dabei entstehen kein Auftrag, keine Reservierung und kein Anbieteraufruf.
+Ein tatsächlicher Widerruf oder veränderte Familienrechte sperren den Intent
+wie bisher. Vor der Veröffentlichung werden zusätzlich Benutzer und Sitzung
+serialisiert und mit den gespeicherten Intent-IDs verglichen. Die Sperren
+werden während der KI-Anfrage nicht gehalten. Ein Widerruf während der
+Anfrage wird danach erneut geprüft, die bereits angefallenen Kosten bleiben
+nachvollziehbar. Bereits gespeicherte Antworten werden nicht verändert.
+
+PostgreSQL-Barriereprüfungen decken Benutzer- und Sitzungssperre während der
+Reservierung, das unbezahlte Zurückstellen bei belegtem Konto, eine
+Quellrevision vor der Kindersperre sowie die Deaktivierung während des
+Veröffentlichungscommits ab. Diese künstlichen Prüfungen belegen keinen
+echten Anbieteraufruf und keine Vollständigkeit aller Autorisierungs- oder
+Quelländerungspfade. Der zusätzliche Intent-Absendervergleich greift nur bei
+eindeutig anhand der gespeicherten Material-, Revisions- und Jobverknüpfung
+zuordenbaren automatischen Aufträgen; fehlende oder beschädigte Verknüpfungen
+sind damit nicht pauschal repariert.

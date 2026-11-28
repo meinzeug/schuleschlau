@@ -77,6 +77,10 @@ def validate_submission_authority(db, job):
     # New explicit unit/package jobs carry the original server-bound session.
     # Older jobs and the separate preparation coordinator use their existing
     # contracts; its own validate_job checks the preparing session and family.
+    if job.kind == "unit":
+        from .notebook_auto import validate_job_origin
+
+        validate_job_origin(db, job)
     if job.kind in ("unit", "package") and "completion_origin" in job.payload:
         from .study_authority import validate
 
