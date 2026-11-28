@@ -3,6 +3,7 @@
 The originating session and exact safe source selection remain bound to the job.
 Neither listing pages nor reopening a status page schedules paid work.
 """
+import re
 import time
 
 from fastapi import HTTPException
@@ -166,14 +167,32 @@ def validate_job_origin(db, job):
     """Reject an auto job whose persisted intent names a different sender."""
     payload = job.payload if isinstance(job.payload, dict) else {}
     material_id, revision = payload.get("material_id"), payload.get("material_revision")
+    marker = payload.get("automatic_notebook_intent")
+    marked = "automatic_notebook_intent" in payload
+    # Older automatic jobs predate the explicit marker but used this exact,
+    # internal deterministic idempotency-key namespace. A matching manual
+    # key is conservatively subject to the same origin check.
+    legacy_auto = isinstance(job.idempotency, str) and bool(re.fullmatch(
+        r"[a-f0-9]{32}:notebook-auto:[a-f0-9]{32}:[1-9][0-9]*", job.idempotency))
+    if marked and (not isinstance(marker, dict) or set(marker) != {"version", "id"}
+                   or type(marker.get("version")) is not int or marker["version"] != 1
+                   or not isinstance(marker.get("id"), str)
+                   or not re.fullmatch(r"[a-f0-9]{32}", marker["id"])):
+        raise ProviderError("Die Anmeldung für diese Runde ist nicht mehr gültig.")
     if not payload.get("notebook_practice") or not material_id or type(revision) is not int:
+        if marked or legacy_auto:
+            raise ProviderError("Die Anmeldung für diese Runde ist nicht mehr gültig.")
         return
     intent = db.scalar(select(NotebookAutoIntent).where(
         NotebookAutoIntent.material_id == material_id, NotebookAutoIntent.revision == revision,
         NotebookAutoIntent.child_id == job.child_id, NotebookAutoIntent.job_id == job.id,
     ))
     if not intent:
+        if marked or legacy_auto:
+            raise ProviderError("Die Anmeldung für diese Runde ist nicht mehr gültig.")
         return
+    if (marked and marker["id"] != intent.id) or ((marked or legacy_auto) and intent.status != "queued"):
+        raise ProviderError("Die Anmeldung für diese Runde ist nicht mehr gültig.")
     origin = payload.get("completion_origin")
     if (not isinstance(origin, dict) or not isinstance(origin.get("user_id"), str)
             or not isinstance(origin.get("session_id"), str)
@@ -238,7 +257,7 @@ def _advance(db, intent_id):
         intent.status = "blocked"
         return
     payload = {"material_id": material.id, "assignment_id": None, "review_of": None,
-               **intent.selection}
+               **intent.selection, "automatic_notebook_intent": {"version": 1, "id": intent.id}}
     guard(db, child, payload)
     # An existing round or a failed attempt is evidence, never a reason to
     # silently pay for a second provider call for the same source revision.

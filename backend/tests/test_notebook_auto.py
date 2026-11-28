@@ -3,7 +3,19 @@ import pytest
 import test_material_auto_review as review_tests
 import test_notebook_practice as notebook_tests
 from schulpilot import notebook_auto
-from schulpilot.db import DB, Attempt, Child, Job, Material, Membership, Session, UnitSource, Usage, engine
+from schulpilot.db import (
+    DB,
+    Attempt,
+    Child,
+    Job,
+    LearningUnit,
+    Material,
+    Membership,
+    Session,
+    UnitSource,
+    Usage,
+    engine,
+)
 from schulpilot.notebook_auto_models import NotebookAutoIntent
 from sqlalchemy import func, select
 
@@ -198,9 +210,14 @@ def test_round_uses_one_reserved_job_and_publishes_once(notebook, monkeypatch):
     notebook_auto.advance_one()
     with DB() as db:
         job_id = db.get(NotebookAutoIntent, intent_id).job_id
+        assert db.get(Job, job_id).payload["automatic_notebook_intent"] == {"version": 1, "id": intent_id}
+    public_job = notebook.client.get(f"/api/jobs/{job_id}")
+    assert public_job.status_code == 200
+    assert "automatic_notebook_intent" not in public_job.text and intent_id not in public_job.text
     result, calls = notebook_tests.process(notebook, monkeypatch, job_id, 3)
     assert result["status"] == "completed", result
     assert len(calls) == 1
+    assert "automatic_notebook_intent" not in str(calls[0]) and intent_id not in str(calls[0])
     notebook_auto.advance_one()
     notebook_auto.advance_one()
     with DB() as db:
@@ -443,3 +460,73 @@ def test_two_children_share_atomic_job_limit_and_wait_independently(notebook, mo
     with DB() as db:
         assert sorted(row.status for row in db.scalars(select(NotebookAutoIntent))) == ["queued", "queued"]
         assert db.scalar(select(func.count()).select_from(Job)) == 2
+
+
+@pytest.mark.parametrize("when", ["before", "during"])
+def test_auto_job_with_lost_intent_link_never_publishes_or_retries(notebook, monkeypatch, when):
+    intent_id, _ = prepare(notebook)
+    notebook_auto.advance_one()
+    with DB.begin() as db:
+        intent = db.get(NotebookAutoIntent, intent_id)
+        job_id = intent.job_id
+        before_units = db.scalar(select(func.count()).select_from(LearningUnit))
+        before_attempts = db.scalar(select(func.count()).select_from(Attempt))
+        if when == "before":
+            intent.job_id = None
+
+    def lose_link():
+        if when == "during":
+            with DB.begin() as db:
+                db.get(NotebookAutoIntent, intent_id).job_id = None
+
+    result, calls = notebook_tests.process(notebook, monkeypatch, job_id, 3, callback=lose_link)
+    assert result["status"] == "failed"
+    assert len(calls) == (0 if when == "before" else 1)
+    assert result["cost"] == (0 if when == "before" else 200)
+    notebook_auto.advance_one()
+    with DB() as db:
+        assert db.scalar(select(func.count()).select_from(LearningUnit)) == before_units
+        assert db.scalar(select(func.count()).select_from(Attempt)) == before_attempts
+        assert db.scalar(select(func.count()).select_from(Job).where(Job.child_id == notebook.child["id"])) == 1
+
+
+@pytest.mark.parametrize("corruption", ["missing_link", "bad_version", "wrong_id", "removed_legacy_link", "blocked"])
+def test_auto_intent_marker_and_legacy_key_reject_corruption_without_provider(notebook, monkeypatch, corruption):
+    intent_id, _ = prepare(notebook)
+    notebook_auto.advance_one()
+    with DB.begin() as db:
+        intent = db.get(NotebookAutoIntent, intent_id)
+        job = db.get(Job, intent.job_id)
+        job_id = job.id
+        payload = dict(job.payload)
+        if corruption in ("missing_link", "removed_legacy_link"):
+            intent.job_id = None
+        if corruption == "blocked":
+            intent.status = "blocked"
+        if corruption == "removed_legacy_link":
+            payload.pop("automatic_notebook_intent")
+        elif corruption == "bad_version":
+            payload["automatic_notebook_intent"] = {"version": True, "id": intent.id}
+        elif corruption == "wrong_id":
+            payload["automatic_notebook_intent"] = {"version": 1, "id": "a" * 32}
+        job.payload = payload
+        # Python compares True == 1; force the actual JSON corruption to be
+        # written so the strict persisted-type guard is exercised.
+        from sqlalchemy.orm.attributes import flag_modified
+
+        flag_modified(job, "payload")
+    result, calls = notebook_tests.process(notebook, monkeypatch, job_id, 3)
+    assert result["status"] == "failed" and result["cost"] == 0 and calls == []
+
+
+def test_legacy_auto_with_valid_intent_still_works_without_sending_private_marker(notebook, monkeypatch):
+    intent_id, _ = prepare(notebook)
+    notebook_auto.advance_one()
+    with DB.begin() as db:
+        intent = db.get(NotebookAutoIntent, intent_id)
+        job = db.get(Job, intent.job_id)
+        job_id = job.id
+        job.payload = {key: value for key, value in job.payload.items() if key != "automatic_notebook_intent"}
+    result, calls = notebook_tests.process(notebook, monkeypatch, job_id, 3)
+    assert result["status"] == "completed" and len(calls) == 1
+    assert "automatic_notebook_intent" not in calls[0]

@@ -292,6 +292,25 @@ eindeutig anhand der gespeicherten Material-, Revisions- und Jobverknüpfung
 zuordenbaren automatischen Aufträgen; fehlende oder beschädigte Verknüpfungen
 sind damit nicht pauschal repariert.
 
+Neue automatische Einzelheft-Aufträge erhalten zusätzlich eine private,
+serverseitig gesetzte Intent-Kennung. Vor dem Anbieteraufruf und vor der
+Veröffentlichung müssen Intent, Kind, Quellrevision, Job, Status und Absender
+zusammenpassen. Der Worker weist auch alte automatische Aufträge mit der
+exakten internen `notebook-auto`-Idempotenzkennung zurück, falls die
+Verknüpfung fehlt. Ein manuell gewählter Schlüssel in diesem internen
+Namensraum unterliegt vorsichtshalber derselben Prüfung. Die Kennung gelangt
+weder in die Job-API noch in den Anbieterprompt. Bei Verlust während eines
+Aufrufs bleibt dessen regulärer Kostenbeleg erhalten; es wird keine Runde
+veröffentlicht oder automatisch erneut erzeugt. Synthetische Tests decken
+die Fälle vor und während des Aufrufs sowie intakte alte und manuelle
+Aufträge ab. Wenn bei einem Altauftrag sowohl Intent als auch interne
+Idempotenzkennung fehlen, kann seine Herkunft weiterhin nicht sicher
+rekonstruiert werden; diese Fälle sind nicht pauschal als geschützt belegt.
+In isolierten künstlichen Tests bestanden 108 SQLite-Fälle (zwei PostgreSQL-
+Sperrtests dort übersprungen), zehn gezielte PostgreSQL-Fälle und sieben
+vorhandene PostgreSQL-Sperr-/Widerrufstests. Dabei wurde kein echter Anbieter
+aufgerufen; die Verlustfälle verwendeten eine simulierte Kostenbuchung.
+
 ### Automatische Folgeetappen und Abrechnung bei Preisüberschreitung
 
 Der automatische Tagesplan sperrt vor der Reservierung zusätzlich Benutzer
