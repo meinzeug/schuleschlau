@@ -454,7 +454,9 @@ class _NotebookShelfState extends State<_NotebookShelfBody> {
                   const LearningStartIllustration(),
 
                 Text(
-                  ownOnly && query.isEmpty
+                  reviewOnly && query.isEmpty
+                      ? 'Keine Hefte mit offenen Prüfungen.'
+                      : ownOnly && query.isEmpty
                       ? 'Deine Hefte sind noch leer.'
                       : 'Hier passt gerade kein Fach.',
                 ),
@@ -464,6 +466,7 @@ class _NotebookShelfState extends State<_NotebookShelfBody> {
                     searchFocus.unfocus();
                     setState(() {
                       ownOnly = false;
+                      reviewOnly = false;
                       search.clear();
                     });
                     remember();
