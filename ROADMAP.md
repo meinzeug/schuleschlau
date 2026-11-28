@@ -1426,6 +1426,11 @@ Bei der Bestandsaufnahme vom 31.10. waren physische Android- und aktuelle sichtb
 
 - [ ] **P1 – Alle Kinderansichten sprachlich und in ihrer Bedienung entrümpeln**
 
+  - [x] **Leere Hausaufgabensuche erklären.** Bei einem Such- oder Filterzustand
+    ohne Treffer erscheint ein kurzer Hinweis und der vorhandene Rücksetzknopf.
+    Der aktive Aufgabenstand wird dadurch nicht verändert. Künstliche Widget-
+    und Chrome-Webrunnerfälle prüfen 320 und 390 Pixel mit größerer Schrift.
+
   - [x] **Hausaufgaben-Rückfrage ohne Aufgabenliste sichtbar machen.**
     Statt „0 von 0“ sieht das Kind Erklärung, nächsten Schritt und Rückfrage;
     ein vorhandenes Foto lässt sich ausdrücklich öffnen. Künstliche Flutter-

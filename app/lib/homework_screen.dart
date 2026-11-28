@@ -2612,7 +2612,11 @@ class _HomeworkDetailScreenState extends State<_HomeworkDetailBody>
             ),
             SizedBox(height: 12),
             taskChoices(),
-            if (visibleTasks.isEmpty)
+            if (visibleTasks.isEmpty) ...[
+              Semantics(
+                liveRegion: true,
+                child: const Text('Keine passende Aufgabe gefunden.'),
+              ),
               TextButton(
                 onPressed: () {
                   if (!own || !foreground || !routeVisible) return;
@@ -2624,6 +2628,7 @@ class _HomeworkDetailScreenState extends State<_HomeworkDetailBody>
                 },
                 child: Text('Aufgabenfilter zurücksetzen'),
               ),
+            ],
             SizedBox(height: 12),
           ],
         );
