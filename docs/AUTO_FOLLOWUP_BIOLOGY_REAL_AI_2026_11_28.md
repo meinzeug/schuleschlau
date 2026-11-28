@@ -69,3 +69,69 @@ die Lichtaufnahme oder den Wassertransport. Dafür fehlen geprüfte, jeweils
 quellen- und aufgabengebundene Darstellungen. Der erfolgreiche Lauf belegt
 deshalb weder eine ausreichend anschauliche Erklärung noch einen Abschluss
 des offenen Roadmap-Punkts. Der Produktivstand wurde nicht verändert.
+
+Ein weiterer isolierter Test mit vier neuen, auf die jeweiligen Aufgaben
+gebundenen **schematischen Text-/Pfeildarstellungen** speicherte die
+Einstiegsrunde: Wasser → Wurzeln und Zucker → Wachstum/Energie wurden aus
+jeweils demselben bestätigten künstlichen Quelltext rekonstruiert und vor der
+Antwort serverseitig nicht in die öffentliche Ansicht übernommen. Die Folgeetappe schlug nach dem Modellaufruf fehl;
+es erfolgte kein automatischer Wiederholungsversuch. Die datensparsame
+Diagnose lautet `visual/schema_validation`; die Modellantwort wurde nicht
+gespeichert. Die vier tatsächlichen Kosten betrugen 0,001174, 0,020174,
+0,022296 und 0,029172 USD, zusammen **0,072816 USD**, jeweils `reported`.
+
+Ein lokaler Gegenversuch mit demselben Grafikschema zeigte unabhängig davon
+einen reproduzierbaren Konflikt: Der allgemeine Zitaterweiterer änderte für
+das aus „Blättern“ gebildete Label „Blätter“ einen unveränderlich gebundenen
+Szenenbeleg. Der Proof wies die Änderung korrekt zurück. Der Reparaturschritt
+wird für die vier dedizierten Proofreferenzen ausgelassen; deren vollständige
+Quellen-, Aufgaben-, Referenz- und Aufdeckprüfung erfolgt weiterhin danach.
+Ob dieser Konflikt den konkreten Anbieterfehler verursacht hat, ist mangels
+gespeicherter Modellantwort unbekannt. Ein isolierter Wiederholungslauf nach
+diesem Codefix muss gesondert beurteilt werden.
+
+Der einmalige neue isolierte Lauf nach dem Fix speicherte beide Fotoerkennungen,
+die Einstiegsrunde und genau eine automatisch erzeugte Folgeetappe. Die vier
+Fragen nutzten jeweils ihre eigene passende Referenz für Wurzeln, Zuckernutzung,
+Lichtaufnahme und Wasserweg. Der reguläre serverseitige Sichtbarkeitsfilter
+hielt alle vier Lösungsszenen vor der Beantwortung zurück. Es wurden keine
+Antworten oder Lernzeiten eingetragen. Die einzelnen gemeldeten Kosten waren
+0,001211 USD (Luna-OCR), 0,017894 USD (Sol-Gegenprüfung), 0,021632 USD
+(Sol-Einstieg) und 0,029410 USD (Sol-Folgeetappe), zusammen **0,070147 USD**.
+Für alle hier dokumentierten künstlichen Biologieläufe ergeben sich
+**0,685649 USD**. Alle Kosten des neuen Laufs waren `reported`.
+
+Die Aufgaben und Erklärungen passten zum künstlichen Quelltext. Ein Tipp zur
+Zuckernutzung verriet allerdings sinngemäß bereits beide gesuchten Bestandteile:
+Er sprach davon, dass die Pflanze größer wird und Energie braucht. Dass kein
+Tipp die vollständige Musterantwort wörtlich enthielt, beweist also keine
+ausreichende didaktische Staffelung. Die korrekte Berücksichtigung genutzter
+Hilfe muss weiterhin über die bestehende Bewertungslogik erfolgen; sie ersetzt
+keinen hilfreichen, gestuften Hinweis.
+
+Für genau diese vier serverseitig geplanten Aufgaben wurden daraufhin kurze
+Hinweise festgelegt, die zum passenden Heftsatz beziehungsweise zum Vergleichen
+der Aussagen führen. Das Ausgabeschema und die anschließende Validierung
+verlangen den jeweiligen Hinweis unverändert; andere Themen werden davon nicht
+erfasst. Ein weiterer einzelner isolierter Echtlauf mit dem festen künstlichen
+Foto speicherte zwei OCR-Ergebnisse, Einstieg und eine automatische Folgeetappe.
+Alle vier gespeicherten Hinweise entsprachen dem festen Vertrag, die passende
+jeweilige Szenenreferenz blieb bis zur Antwort verborgen. Ein Test auf die
+Abgabe und Bewertung von Antworten war das nicht. Die gemeldeten Kosten dieses
+Laufs betrugen 0,001111 USD (Luna-OCR), 0,018096 USD (Sol-Gegenprüfung),
+0,020724 USD (Sol-Einstieg) und 0,029112 USD (Sol-Folgeetappe), zusammen
+**0,069043 USD**. Der dokumentierte Gesamtverbrauch aller künstlichen
+Biologieläufe beträgt damit **0,754692 USD**. Diese enge Prüfung belegt weder
+allgemein hilfreiche Hinweise noch die Abdeckung anderer Fächer und Quellen.
+
+Ein automatisierter Chrome-Test bediente für jede der vier künstlichen Szenen
+bei 390 Pixeln den Wechsel zum zweiten Schritt. Separat wurden vier Screenshots
+der finalen Szene in einer lokalen Flutter-Vorschau bei 390 × 844 Pixeln
+aufgenommen und visuell geprüft: [Wurzeln](evidence/auto-biology-scenes-2026-11-28/root.png),
+[Zuckernutzung](evidence/auto-biology-scenes-2026-11-28/sugar.png),
+[Lichtaufnahme](evidence/auto-biology-scenes-2026-11-28/stage-2.png),
+[Wasserweg](evidence/auto-biology-scenes-2026-11-28/stage-3-final.png).
+Diese Screenshots zeigen **Textkästen und Pfeile**, keine anschaulichen
+Pflanzenmodelle. Sie stammen aus einer künstlichen Widgetvorschau, nicht aus
+einem vollständigen Browserlauf der tatsächlichen Lernrunde. Eine vollständige
+grafische Qualitäts- oder allgemeine Fachabnahme bleibt offen.
