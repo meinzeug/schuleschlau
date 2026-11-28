@@ -258,6 +258,11 @@ def save_profile(child_id: str, data: ProfileInput, p=Depends(authenticated), db
     # followed by another fresh authorization check after a possible wait.
     db.execute(update(User).where(User.id == child.user_id).values(display_name=User.display_name))
     db.get(User, child.user_id, populate_existing=True)
+    # A fresh read alone does not serialize a concurrent revocation. Protect
+    # the acting user/session until commit, without waiting under Child.
+    from .schulbuddy import lock_sender_after_child
+
+    lock_sender_after_child(db, actor_id, session_id)
     child = lock_parent(db, p, child_id)
     actor = db.get(User, actor_id, populate_existing=True)
     login = db.get(Session, session_id, populate_existing=True)
