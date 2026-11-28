@@ -15,6 +15,96 @@ void main() {
 
   for (final size in [const Size(320, 600), const Size(390, 844)]) {
     for (final scale in [1.0, 2.0]) {
+      testWidgets('Fotos nach Fehler kindgerecht bei $size/$scale', (
+        tester,
+      ) async {
+        final fixture = fixtures.Fixture();
+        fixture.report = {
+          ...fixtures.review(),
+          'status': 'unconfirmed',
+          'summary': '',
+          'tasks': [],
+          'pages': [
+            {
+              'id': 'page1',
+              'title': 'Seite 1',
+              'confirmed': false,
+              'status': 'review',
+              'uncertainties': ['Beschriftung unleserlich'],
+            },
+            {
+              'id': 'page2',
+              'title': 'Seite 2',
+              'confirmed': false,
+              'status': 'uploaded',
+              'uncertainties': [],
+            },
+          ],
+          'scan': {
+            'status': 'failed',
+            'can_submit': true,
+            'error': 'Das Foto konnte nicht gelesen werden.',
+          },
+        };
+        await fixture.mount(
+          tester,
+          selected: 'exam',
+          tab: 'review',
+          size: size,
+          scale: scale,
+        );
+        expect(
+          find.text('Deine Eltern prüfen noch deine Fotos.'),
+          findsOneWidget,
+        );
+        expect(find.text('Einige Stellen sind unklar'), findsOneWidget);
+        expect(find.text('Noch einmal versuchen'), findsOneWidget);
+        expect(find.text('Arbeit fotografieren'), findsNothing);
+        expect(fixture.writes, isEmpty);
+        await fixtures.tap(tester, find.text('Einige Stellen sind unklar'));
+        expect(find.textContaining('Beschriftung unleserlich'), findsOneWidget);
+        await fixtures.tap(tester, find.text('Weitere Fotos hinzufügen'));
+        expect(find.text('Arbeit fotografieren'), findsOneWidget);
+        expect(find.text('Bilder auswählen'), findsOneWidget);
+        expect(fixture.writes, isEmpty);
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
+  testWidgets('Neue Arbeit zeigt direkte Fotoauswahl', (tester) async {
+    final fixture = fixtures.Fixture();
+    fixture.report = {
+      ...fixtures.review(),
+      'status': 'empty',
+      'summary': '',
+      'tasks': [],
+      'pages': [],
+    };
+    await fixture.mount(tester, selected: 'exam', tab: 'review');
+    expect(find.text('Arbeit fotografieren'), findsOneWidget);
+    expect(find.text('Bilder auswählen'), findsOneWidget);
+    expect(find.text('Weitere Fotos hinzufügen'), findsNothing);
+    expect(fixture.writes, isEmpty);
+  });
+
+  testWidgets('Auch ein leerer Auszug zeigt seine Unsicherheit', (
+    tester,
+  ) async {
+    final fixture = fixtures.Fixture();
+    fixture.report = {
+      ...fixtures.review(),
+      'tasks': [],
+      'uncertainties': ['Die Zuordnung ist unklar.'],
+    };
+    await fixture.mount(tester, selected: 'exam', tab: 'review');
+    await fixtures.tap(tester, find.text('Einige Stellen sind unklar'));
+    expect(find.text('Die Zuordnung ist unklar.'), findsOneWidget);
+    expect(fixture.writes, isEmpty);
+  });
+
+  for (final size in [const Size(320, 600), const Size(390, 844)]) {
+    for (final scale in [1.0, 2.0]) {
       testWidgets(
         'Leere Arbeiten führen bei $size/$scale zur nächsten Aktion',
         (tester) async {

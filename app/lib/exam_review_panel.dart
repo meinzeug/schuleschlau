@@ -1052,7 +1052,7 @@ class _ExamReviewPanelState extends State<ExamReviewPanel> {
                 ),
             ] else if ((data!['summary'] ?? '').toString().isNotEmpty)
               LearningContent('${data!['summary']}'),
-            if (compactReview && uncertainties.isNotEmpty)
+            if (state.isChild && uncertainties.isNotEmpty)
               ExpansionTile(
                 key: ValueKey((
                   'exam-review-uncertainties',
@@ -1071,13 +1071,17 @@ class _ExamReviewPanelState extends State<ExamReviewPanel> {
                 Notice('$uncertainty'),
             if (data!['error'] is String) Notice(data!['error']),
             if (editable)
-              if (state.isChild && tasks.isNotEmpty && photos.isEmpty)
-                PageToolsGroup(
-                  id: 'exam-review-photo-actions',
-                  title: 'Weitere Fotos hinzufügen',
-                  scope: (widget.examId, data!['context_revision']),
-                  isCurrent: () => scope.active,
-                  child: photoActions(),
+              if (state.isChild &&
+                  (tasks.isNotEmpty ||
+                      examObjects(data!['pages']).isNotEmpty) &&
+                  photos.isEmpty)
+                ExpansionTile(
+                  key: ValueKey((
+                    'exam-review-photo-actions',
+                    data!['context_revision'],
+                  )),
+                  title: const Text('Weitere Fotos hinzufügen'),
+                  children: [photoActions()],
                 )
               else
                 photoActions(),
@@ -1129,7 +1133,9 @@ class _ExamReviewPanelState extends State<ExamReviewPanel> {
                         'blocked',
                         'stale',
                       ].contains((data!['scan'] as Map?)?['status'])
-                    ? 'Erkennung bewusst erneut abgeben'
+                    ? state.isChild
+                          ? 'Noch einmal versuchen'
+                          : 'Erkennung bewusst erneut abgeben'
                     : 'Gespeicherte Fotos lesen lassen',
                 enabled: !busy,
                 onPressed: submitScan,
