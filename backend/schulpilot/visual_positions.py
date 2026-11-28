@@ -132,7 +132,16 @@ def save_position(unit_id: str, value: PositionRequest, actor: str = Header(defa
     from .db import User
 
     db.execute(update(Child).where(Child.id == unit.child_id).values(grade=Child.grade))
-    db.execute(update(User).where(User.id == p.user.id).values(display_name=User.display_name))
+    from .admin_users import _target_rows
+
+    # Exclusive User locks serialize this user's positions across units. A
+    # competing account change must not wait while we already hold Unit/Child.
+    _target_rows(db, select(User.id).where(User.id == user_id), nowait=True)
+    # The User lock above already serializes account changes; hold Session
+    # too, without waiting under Unit/Child, until the position commits.
+    from .security import lock_session_after_child
+
+    lock_session_after_child(db, user_id, session_id)
     db.expire_all()
     from .db import Session
 
