@@ -337,6 +337,67 @@ def test_other_family_cannot_read_or_request_a_unit_image(api, image_case, mailb
     assert calls == []
 
 
+@pytest.mark.parametrize('change,expected', [('revoked', 401), ('read_only', 403)])
+@pytest.mark.parametrize('cached', [False, True])
+def test_changed_authority_cannot_reserve_image_after_waiting_for_unit(api, image_case, monkeypatch, change, expected, cached):
+    """An authenticated request may wait behind a concurrent unit writer."""
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    from fastapi.testclient import TestClient
+    from schulpilot import learning
+    from schulpilot.db import Membership, Session, engine
+    from schulpilot.main import app
+    from sqlalchemy import update
+
+    if engine.dialect.name != 'postgresql':
+        pytest.skip('Requires independent PostgreSQL row locks')
+    case, _, calls = image_case
+    if cached:
+        assert start(api, case).status_code == 202
+        with DB.begin() as db:
+            existing = db.scalar(select(Job).where(Job.kind == 'public_image'))
+            existing.status = 'running'
+            existing_id = existing.id
+        process(existing_id)
+        assert api.get('/api/units/' + case['unit'] + '/public-image').json()['status'] == 'ready'
+    with DB() as db:
+        before = (db.query(Job).filter(Job.kind == 'public_image').count(), db.query(PublicImageBuild).count(),
+                  db.query(Usage).filter(Usage.function == 'public_image').count(), len(calls))
+    entered = threading.Event()
+    original_get_unit = learning.get_unit
+
+    def announce(db, principal, unit_id, *args, **kwargs):
+        if kwargs.get('lock') and unit_id == case['unit']:
+            entered.set()
+        return original_get_unit(db, principal, unit_id, *args, **kwargs)
+
+    monkeypatch.setattr(learning, 'get_unit', announce)
+    headers = dict(api.headers)
+
+    def request():
+        with TestClient(app, headers=headers) as client:
+            return start(client, case, 'synthetic-revoked-image-key')
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with DB.begin() as blocker:
+            blocker.execute(update(LearningUnit).where(LearningUnit.id == case['unit']).values(status=LearningUnit.status))
+            result = pool.submit(request)
+            assert entered.wait(timeout=15), 'request did not reach the unit lock'
+            with DB.begin() as revoker:
+                if change == 'revoked':
+                    revoker.get(Session, case['session']).revoked = True
+                else:
+                    membership = revoker.scalar(select(Membership).where(Membership.user_id == case['parent']))
+                    membership.permission = 'view'
+        response = result.result(timeout=30)
+    assert response.status_code == expected, response.text
+    with DB() as db:
+        after = (db.query(Job).filter(Job.kind == 'public_image').count(), db.query(PublicImageBuild).count(),
+                 db.query(Usage).filter(Usage.function == 'public_image').count(), len(calls))
+    assert after == before
+
+
 def test_different_family_reuses_same_public_picture_after_authorization(api, image_case, mailbox):
     from conftest import HEADERS, create_child, register
     from fastapi.testclient import TestClient
@@ -364,6 +425,19 @@ def test_different_family_reuses_same_public_picture_after_authorization(api, im
         assert other.get(path).json()['status'] == 'ready'
         assert other.get(path + '/file').content.startswith(b'\x89PNG')
         assert other.post(path, headers={'Idempotency-Key': uuid4().hex}).json()['status'] == 'ready'
+        # Deleting the originating child's private data must not delete this
+        # public-only image or grant access to the erased child's old unit.
+        deleted = api.request('DELETE', '/api/children/' + case['child'],
+                              json={'password': 'secure-parent-pass-123'})
+        assert deleted.status_code == 200, deleted.text
+        old_path = '/api/units/' + case['unit'] + '/public-image'
+        assert other.get(old_path).status_code == 404
+        assert other.get(path).json()['status'] == 'ready'
+        assert other.get(path + '/file').content.startswith(b'\x89PNG')
+        with DB() as db:
+            assert db.get(LearningUnit, case['unit']) is None
+            assert db.get(Job, jid) is None
+            assert db.query(PublicImage).count() == 1
     assert len(calls) == 1
 
 

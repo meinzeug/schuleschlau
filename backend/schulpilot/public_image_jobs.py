@@ -15,7 +15,7 @@ from .learning_assets import actor, public_focus_for_unit, public_selection_for_
 from .public_image_catalog import find_current, lookup_key, publish
 from .public_image_contract import ImageContractError, public_prompt, request_resolved_image
 from .public_image_models import PublicImageBuild
-from .security import Principal, authenticated, child_access, rate_limit
+from .security import Principal, authenticated, child_access, lock_session_after_child, rate_limit
 from .subject_content import canonical_profile
 from .visual_references import digest
 
@@ -134,7 +134,16 @@ def prepare(unit_id: str, key: str = Header(default="", alias="Idempotency-Key")
     if unit.synthetic or db.get(Family, child.family_id).synthetic:
         raise HTTPException(409, "Die Demo startet keine zusätzliche Bilderzeugung.")
     db.execute(update(Child).where(Child.id == child.id).values(grade=Child.grade))
-    child_access(db, p, child.id, write=p.user.role == "parent")
+    # A previously authenticated request can wait behind a Unit/Child writer
+    # while its session is revoked or its family access changes. Serialize the
+    # mutation with revocation and discard stale identity-map data before any
+    # catalogue reuse, job, budget reservation or paid provider request.
+    lock_session_after_child(db, p.user.id, p.session.id)
+    db.expire_all()
+    unit = get_unit(db, p, unit_id)
+    child = child_access(db, p, unit.child_id, write=p.user.role == "parent")
+    if unit.synthetic or db.get(Family, child.family_id).synthetic:
+        raise HTTPException(409, "Die Demo startet keine zusätzliche Bilderzeugung.")
     config = db.get(ProviderConfig, 1)
     if not config or config.provider != "openrouter":
         raise HTTPException(503, "Für öffentliche Bilder ist noch kein passender Bildanbieter eingerichtet.")
