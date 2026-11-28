@@ -3,7 +3,11 @@ import json
 import random
 import subprocess
 import sys
+import tracemalloc
+import weakref
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Barrier
 
 import pytest
 from fastapi import HTTPException
@@ -50,7 +54,7 @@ def test_photo_decoder_preserves_original_pixels_orientation_and_warning(fmt, or
     raw = fixture(fmt, orientation=orientation)
     expected, warnings = original_normalize(raw)
     actual, geometry, actual_warnings = normalize_photo(raw)
-    assert actual.getvalue() == expected
+    assert actual.readonly and actual == expected
     assert actual_warnings == warnings
     assert geometry['input_width'] == 733 and geometry['input_height'] == 501
     assert geometry['output_bytes'] == len(expected)
@@ -121,11 +125,77 @@ def test_photo_response_buffer_preserves_output_and_validation(monkeypatch, buff
     monkeypatch.setattr(photo_isolation, '_isolated_test_result', lambda _raw: payload)
     if case == 'valid':
         actual, actual_geometry, warnings = normalize_photo(raw)
-        assert actual.getvalue() == image and actual_geometry == geometry and warnings == []
+        assert actual.readonly and actual == image and actual_geometry == geometry and warnings == []
     else:
         with pytest.raises(HTTPException) as exc:
             normalize_photo(raw)
         assert exc.value.status_code == 503
+
+
+def test_large_normalized_response_is_not_copied_in_api(monkeypatch):
+    from schulpilot import photo_isolation
+
+    raw = b'synthetic input'
+    image = b'\xff\xd8\xff' + b'x' * (9 * 1024 * 1024)
+    geometry = {'width': 1, 'height': 1, 'input_width': 1, 'input_height': 1,
+                'input_bytes': len(raw), 'output_bytes': len(image), 'orientation': 'baked'}
+    metadata = json.dumps({'status': 'ok', 'geometry': geometry, 'warnings': []}).encode()
+    payload = bytearray(len(metadata).to_bytes(4, 'big') + metadata + image)
+    monkeypatch.setattr(photo_isolation, '_isolated_test_result', lambda _raw: payload)
+    tracemalloc.start()
+    try:
+        result, actual_geometry, _ = normalize_photo(raw)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert result.readonly and result.obj is payload
+    assert result == image and actual_geometry == geometry
+    # Allow interpreter overhead, but not another copy of the JPEG.
+    assert peak < len(image) // 2
+
+
+def test_parallel_responses_and_invalid_buffer_are_released(monkeypatch):
+    from schulpilot import photo_isolation
+
+    class TrackedBuffer(bytearray):
+        pass
+
+    references = []
+    barrier = Barrier(2)
+
+    def response(raw):
+        image = b'\xff\xd8\xff' + raw
+        geometry = {'width': 1, 'height': 1, 'input_width': 1, 'input_height': 1,
+                    'input_bytes': len(raw), 'output_bytes': len(image), 'orientation': 'baked'}
+        metadata = json.dumps({'status': 'ok', 'geometry': geometry, 'warnings': []}).encode()
+        payload = TrackedBuffer(len(metadata).to_bytes(4, 'big') + metadata + image)
+        references.append(weakref.ref(payload))
+        if raw != b'invalid':
+            barrier.wait(timeout=5)
+        else:
+            payload[-len(image)] = 0
+        return payload
+
+    monkeypatch.setattr(photo_isolation, '_isolated_test_result', response)
+
+    def normalize_and_discard(raw):
+        result, _, _ = normalize_photo(raw)
+        assert result.readonly and result == b'\xff\xd8\xff' + raw
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        list(pool.map(normalize_and_discard, [b'first', b'second']))
+    assert len(references) == 2 and all(ref() is None for ref in references)
+
+    def reject_and_discard():
+        try:
+            normalize_photo(b'invalid')
+        except HTTPException as error:
+            assert error.status_code == 503
+        else:
+            pytest.fail('Invalid JPEG signature was accepted')
+
+    reject_and_discard()
+    assert len(references) == 3 and all(ref() is None for ref in references)
 
 
 def test_busy_intake_preserves_upload_and_idempotent_retry(api, household):

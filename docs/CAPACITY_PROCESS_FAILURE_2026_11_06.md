@@ -316,3 +316,24 @@ Die frühere Freigabe reduziert die Lebensdauer doppelter Fotodaten, beweist
 aber keine dauerhafte Vermeidung von OOM. Längere und anders zusammengesetzte
 Last, mehrere API-Prozesse, tatsächliche Produktivlast sowie Aktivierung und
 Rückweg sind weiterhin offen. Der zugehörige Roadmap-Hauptpunkt bleibt offen.
+
+## Ergänzung: schreibgeschützte JPEG-Sicht, 28.11.2026
+
+Die API verwendet den validierten Antwortpuffer des isolierten Fotodienstes
+nun als schreibgeschützte Sicht, um ihn direkt zu hashen und zu speichern.
+Die bisherige vollständige `BytesIO`-Kopie während das Eingabefoto noch im
+Speicher ist entfällt. Größenprüfung, Bildvalidierung, erneute Autorisierung
+und Upload-Idempotenz bleiben unverändert. Künstliche Tests kontrollieren
+unter anderem parallele und ungültige Antworten sowie die Freigabe der Puffer.
+
+Eine künstliche 9.437.187-Byte-Pufferprobe ergab bei `tracemalloc` 2.284 Byte
+zusätzliche Python-Spitzenallokation gegenüber 9.438.069 Byte für den bisherigen
+`BytesIO`-Schritt. Diese Mikroprobe erfasst nicht den Prozess oder Kernelcache.
+Ein zusätzlicher isolierter Lauf mit vier künstlichen Familien, 15,9-MP-Fotos,
+Profilbild-Mischlast, laufendem künstlichem Worker, PostgreSQL und temporären
+Dateien auf lokaler Platte erreichte einen API-cgroup-Spitzenwert von
+353.894.400 Byte bei 350 MiB Limit, ohne `max`- oder OOM-Ereignis. Alle acht
+Heft- und acht Profilbildanfragen der Mischphase waren nach 15 ausdrücklichen
+Überlastwiederholungen erfolgreich; 149 begleitende GETs ergaben HTTP 200.
+Es gab keine externen Anbieteraufrufe. Ein einzelner Lauf und die Mikroprobe
+sind kein kontrollierter Vorher-nachher-Vergleich und keine Kapazitätsfreigabe.

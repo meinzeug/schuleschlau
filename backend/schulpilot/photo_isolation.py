@@ -1,6 +1,5 @@
 """Call the private bounded photo service without passing credentials or metadata."""
 import hashlib
-import io
 import json
 import os
 import pwd
@@ -105,7 +104,10 @@ def normalize_photo(raw):
         content = memoryview(payload)[4 + size:]
         if len(content) != geometry['output_bytes'] or content[:3] != b'\xff\xd8\xff':
             raise DecoderUnavailable()
-        return io.BytesIO(content), geometry, warnings
+        # Keep the validated JPEG as a read-only view of the bounded response.
+        # Constructing BytesIO here copies the entire output while the input
+        # photo is still live in the caller, adding up to 10 MiB at the peak.
+        return content.toreadonly(), geometry, warnings
     except HTTPException:
         raise
     except (OSError, KeyError, ValueError, subprocess.TimeoutExpired, DecoderUnavailable):

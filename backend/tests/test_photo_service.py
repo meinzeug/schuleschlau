@@ -58,7 +58,7 @@ def test_private_socket_photo_and_health(photo_service):
     subprocess.run([sys.executable, '-I', str(HEALTH), str(path), str(os.getuid())], check=True)
     raw = fixture('JPEG', orientation=6)
     image, geometry, _ = photo_isolation.normalize_photo(raw)
-    assert image.getvalue().startswith(b'\xff\xd8\xff')
+    assert image.readonly and image[:3] == b'\xff\xd8\xff'
     assert geometry['width'] == 501 and geometry['height'] == 733
     assert geometry['input_bytes'] == len(raw)
 

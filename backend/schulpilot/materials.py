@@ -153,7 +153,7 @@ def _upload_under_slot(child_id, file, school_day_id, purpose, idempotency_key, 
         # The normalized JPEG and its digest are sufficient for all later
         # authorization, idempotency and persistence checks.
         del raw
-    digest = hashlib.sha256(output.getvalue()).hexdigest()
+    digest = hashlib.sha256(output).hexdigest()
     # One lock per child also serializes replay checks, day state and file ownership.
     db.execute(update(Child).where(Child.id == child.id).values(grade=Child.grade))
     # The bounded decoder can outlive a session or family permission. Serialize
@@ -252,7 +252,7 @@ def _upload_under_slot(child_id, file, school_day_id, purpose, idempotency_key, 
         synthetic=False,
     )
     try:
-        destination.write_bytes(output.getvalue())
+        destination.write_bytes(output)
         destination.chmod(0o600)
         db.add(material)
         db.flush()

@@ -3128,6 +3128,18 @@ Bestandteil des bestehenden Buildvertrags.
     Der Plattentest erreichte trotz Erfolg kurz das volle API-Limit;
     deshalb bleibt dieser Punkt offen.
 
+    **28.11.2026, zusätzlicher lokaler Teilfix:** Der geprüfte JPEG-Puffer
+    wird über eine schreibgeschützte Sicht gehasht und gespeichert, statt ihn
+    bei noch vorhandenem Eingabefoto in `BytesIO` zu kopieren. Eine künstliche
+    9-MiB-Pufferprobe maß mit `tracemalloc` 2.284 Byte statt 9.438.069 Byte
+    zusätzliche Python-Spitzenallokation für diesen Schritt. Das ist keine
+    Messung des gesamten Prozesses. Ein zusätzlicher isolierter Lauf unter
+    350 MiB mit vier künstlichen Familien, großen Heft- und Profilfotos und
+    gleichzeitigem Worker bestand ohne OOM; 15 Überlastwiederholungen waren
+    in der Mischphase nötig. Eine einzelne Stichprobe belegt keine allgemeine
+    Betriebsreserve; der Hauptpunkt bleibt offen.
+    [Messung](docs/CAPACITY_PROCESS_FAILURE_2026_11_06.md#ergänzung-schreibgeschützte-jpeg-sicht-28112026).
+
     **06.11.2026, lokal umgesetzt:** Die Normalisierung läuft in einem eigenen,
     begrenzten Fotodienst; die API begrenzt die Aufnahme und prüft Sitzung,
     Familienrechte und Freigabe nach dem Dekodieren erneut. Zwei künstliche
