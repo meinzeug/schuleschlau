@@ -307,6 +307,46 @@ void main() {
     await old.tap(tester, 'Gespeicherte Seite ansehen');
     expect(find.text('Ziel /material/page1'), findsOneWidget);
   });
+  testWidgets('Exact duplicate receipt explains the existing page', (
+    tester,
+  ) async {
+    final server = d.PreparationServer();
+    final state = server.state();
+    await state.pendingUploads.receipt('kid', 'receipt', {
+      'child': 'child',
+      'day': 'day',
+      'name': 'Künstliches Foto',
+      'stage': 'already_saved',
+      'material_id': 'page1',
+    });
+    await showDay(tester, state);
+    await old.tap(tester, 'Deine Fotoauswahl');
+    expect(find.text('Schon gespeichert · keine zweite Seite'), findsOneWidget);
+    expect(server.requests.every((r) => r.startsWith('GET ')), isTrue);
+    await old.tap(tester, 'Gespeicherte Seite ansehen');
+    expect(find.text('Ziel /material/page1'), findsOneWidget);
+  });
+  testWidgets('Deleted duplicate source is not shown as still saved', (
+    tester,
+  ) async {
+    final server = d.PreparationServer(pages: []);
+    final state = server.state();
+    await state.pendingUploads.receipt('kid', 'receipt', {
+      'child': 'child',
+      'day': 'day',
+      'name': 'Künstliches Foto',
+      'stage': 'already_saved',
+      'material_id': 'page1',
+    });
+    await showDay(tester, state);
+    await old.tap(tester, 'Deine Fotoauswahl');
+    expect(
+      find.text('War schon gespeichert · Seite nicht mehr vorhanden'),
+      findsOneWidget,
+    );
+    expect(find.text('Gespeicherte Seite ansehen'), findsNothing);
+    expect(server.requests.every((r) => r.startsWith('GET ')), isTrue);
+  });
   testWidgets('A running countercheck is not presented as a parent task', (
     tester,
   ) async {

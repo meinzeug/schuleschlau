@@ -575,7 +575,7 @@ class _SchoolDayScreenState extends State<_SchoolDayContext>
       if (!sameDay(version, id)) return;
       if (photo['receipt'] != null) {
         await state.pendingUploads.receipt(owner, photo['receipt'], {
-          'stage': 'saved',
+          'stage': saved['already_saved'] == true ? 'already_saved' : 'saved',
           'material_id': saved['id'],
           'reason': '',
         });
@@ -738,6 +738,9 @@ class _SchoolDayScreenState extends State<_SchoolDayContext>
   String receiptStatus(Json row) {
     final page = pages.where((p) => p['id'] == row['material_id']).firstOrNull;
     if (page != null) {
+      if (row['stage'] == 'already_saved') {
+        return 'Schon gespeichert · keine zweite Seite';
+      }
       final review = page['material_review'];
       if (page['confirmed'] != true &&
           review is Map &&
@@ -760,6 +763,7 @@ class _SchoolDayScreenState extends State<_SchoolDayContext>
       'cropped' => 'Zugeschnitten',
       'queued' => 'Auf diesem Gerät gespeichert · noch nicht gesendet',
       'saved' => 'Auf dem Server gespeichert',
+      'already_saved' => 'War schon gespeichert · Seite nicht mehr vorhanden',
       'not_accepted' => 'Dieser Auswahlversuch wurde nicht übernommen',
       _ => 'Bitte Status prüfen',
     };

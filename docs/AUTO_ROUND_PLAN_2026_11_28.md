@@ -45,8 +45,13 @@ Ein ausgeschöpftes kurzes Anfragelimit verzögert die Reservierung bis zum
 nächsten Fenster; Kosten- und Kontingentsperren bleiben davon getrennt und
 stoppen den Auftrag. Ein fehlgeschlagener Anbieterauftrag wird nicht dadurch
 wiederholt.
-Gleiche Fotos mit verschiedenen Uploadkennungen werden noch nicht allgemein
-als Duplikate erkannt. Eine erfolgreiche echte KI-Probe für die neuen Abläufe
+Exakt gleiche normalisierte Fotos desselben Kindes und Schultags werden bei
+Upload mit Schlüssel nun als eine Seite gespeichert, auch wenn die Schlüssel
+verschieden sind; alle akzeptierten Schlüssel bleiben wiederholbar. Der
+Fotoverlauf benennt die bereits gespeicherte Seite. Unterschiedliche Fotos,
+andere Tage und andere Bereiche bleiben getrennt. Ältere Uploads ohne Schlüssel
+behalten ihren ausdrücklichen Duplikathinweis; eine allgemeine Erkennung nur
+ähnlicher Fotos findet nicht statt. Eine erfolgreiche echte KI-Probe für die neuen Abläufe
 und ihre vollständige Browserprüfung stehen noch aus. Die bei automatischen
 Etappen beobachtete Lernstandsänderung ist noch nicht atomar vollständig
 abgesichert; siehe [Evidenzbeobachtung](AUTOMATIC_EVIDENCE_OBSERVATION.md).

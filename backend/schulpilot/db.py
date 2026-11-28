@@ -411,6 +411,18 @@ class Material(Base):
                       Index("ix_materials_child_purpose", "child_id", "purpose", "created", "id"))
 
 
+class MaterialUploadAlias(Base):
+    """Extra idempotency keys for one exact duplicate of a school-day photo."""
+
+    __tablename__ = "material_upload_aliases"
+    child_id = Column(ForeignKey("children.id", ondelete="CASCADE"), primary_key=True)
+    upload_key = Column(String(80), primary_key=True)
+    material_id = Column(ForeignKey("materials.id", ondelete="CASCADE"), nullable=False, index=True)
+    image_digest = Column(String(64), nullable=False)
+    school_day_id = Column(String(32), nullable=False)
+    purpose = Column(String(16), nullable=False)
+
+
 class Assignment(Base):
     __tablename__ = "assignments"
     id = Column(String(32), primary_key=True, default=uid)

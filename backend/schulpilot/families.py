@@ -588,6 +588,7 @@ def export_child(db, child):
         LearningEvent,
         LearningMemory,
         LocalProcessingFailure,
+        MaterialUploadAlias,
         NotificationRead,
         SchoolGrade,
         VocabularyAction,
@@ -602,7 +603,7 @@ def export_child(db, child):
 
     result = {"child": child_data(db, child), "grade_settings": {"planning_enabled": child.grade_planning_enabled},
               "profile_image": avatar_metadata(db, child.user_id)}
-    for model in (LearningMemory, LearningEvent, ChildCostBucket):
+    for model in (LearningMemory, LearningEvent, ChildCostBucket, MaterialUploadAlias):
         result[model.__tablename__] = [{c.name: getattr(row, c.name) for c in model.__table__.columns}
             for row in db.scalars(select(model).where(model.child_id == child.id))]
     from .local_processing_failures import failure_data

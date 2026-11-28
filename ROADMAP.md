@@ -24,6 +24,15 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
   vorbereitung angepasst; Lernbeginn und weitere Antworten bleiben bewusst.
   [Architektur, Reihenfolge und offene Abnahme](docs/AUTO_ROUND_PLAN_2026_11_28.md).
 
+  - [x] **Identische Tagesfotos mit unterschiedlichen Uploadschlüsseln nicht
+    doppelt verarbeiten.** Exakt gleiche normalisierte Fotos desselben Kindes
+    und Schultags werden bei Uploads mit Schlüssel auf eine erhaltene Seite
+    zurückgeführt; weitere Schlüssel bleiben für Wiederholungen erhalten und
+    werden mit der Seite gelöscht. Der Fotoverlauf benennt den Vorgang. SQLite,
+    PostgreSQL, parallele Uploads, Export, Löschung und Migration wurden mit
+    künstlichen Bildern geprüft. Bei älteren Clients ohne Schlüssel und bei
+    anderen Fotozuschnitten bleibt die bisherige Prüfung gesondert offen.
+
   - [x] **Status automatischer Einzelheft-Runden im Lernbereich zeigen.**
     Wartende und laufende Vorbereitungen werden als solche angezeigt;
     bestehende passende Jobs öffnen ihre Statusseite. Nach einem Fehler führt

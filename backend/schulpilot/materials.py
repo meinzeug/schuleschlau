@@ -5,7 +5,7 @@ import re
 from fastapi import APIRouter, Depends, File, Header, HTTPException, UploadFile
 from fastapi.responses import Response
 from PIL import Image
-from sqlalchemy import or_, select, update
+from sqlalchemy import func, or_, select, update
 
 from . import schemas as s
 from .config import runtime_settings, settings
@@ -17,6 +17,7 @@ from .db import (
     Job,
     LearningUnit,
     Material,
+    MaterialUploadAlias,
     ProviderConfig,
     UnitSource,
     get_db,
@@ -168,6 +169,16 @@ def _upload_under_slot(child_id, file, school_day_id, purpose, idempotency_key, 
     if family.synthetic or not (site.real_data_approved and site.privacy_evidence):
         raise HTTPException(503, "Der Materialimport ist gerade nicht freigegeben.")
     if idempotency_key:
+        alias = db.get(MaterialUploadAlias, (child.id, idempotency_key))
+        if alias:
+            if (alias.image_digest != digest or alias.school_day_id != school_day_id
+                    or alias.purpose != purpose):
+                raise HTTPException(409, "Dieser Upload-Schlüssel gehört bereits zu einem anderen Foto.")
+            existing = db.get(Material, alias.material_id, populate_existing=True)
+            if (not existing or existing.child_id != child.id or existing.image_digest != digest
+                    or existing.school_day_id != school_day_id or existing.purpose != purpose):
+                raise HTTPException(409, "Diese gespeicherte Seite hat sich geändert. Bitte neu laden.")
+            return material_data(existing) | {"already_saved": True}
         existing = db.scalar(
             select(Material).where(Material.child_id == child.id, Material.upload_key == idempotency_key)
         )
@@ -184,6 +195,32 @@ def _upload_under_slot(child_id, file, school_day_id, purpose, idempotency_key, 
 
         validate_upload(db, p, child, exam_id, exam_revision)
     rate_limit(db, "upload:" + p.user.id, 30, 3600, commit=False)
+    # Modern school-day retries may assign a new key to the exact same image.
+    # Reuse only within the same child, day and notebook purpose; similar or
+    # differently cropped photos, standalone pages, homework and exams remain
+    # separate. Keep every accepted key so subsequent retries stay idempotent.
+    if idempotency_key and school_day_id and purpose == "notebook":
+        duplicate = db.scalar(select(Material).where(
+            Material.child_id == child.id, Material.school_day_id == school_day_id,
+            Material.purpose == purpose, Material.image_digest == digest,
+        ).order_by(Material.created, Material.id).limit(1))
+        if duplicate and duplicate.path and (settings.data_dir / "uploads" / duplicate.path).is_file():
+            from .school_day import get_day, idle
+
+            day, _ = get_day(db, p, school_day_id, write=True)
+            if day.child_id != child.id:
+                raise HTTPException(404, "Schultag nicht gefunden.")
+            idle(db, child.id)
+            if day.stage != "collecting":
+                raise HTTPException(409, "Bitte zuerst zum Schritt „Seiten sammeln“ zurückgehen.")
+            alias_count = db.scalar(select(func.count()).select_from(MaterialUploadAlias).where(
+                MaterialUploadAlias.material_id == duplicate.id))
+            if alias_count >= 64:
+                raise HTTPException(409, "Dieses Foto ist bereits gespeichert. Bitte die vorhandene Seite öffnen.")
+            db.add(MaterialUploadAlias(child_id=child.id, upload_key=idempotency_key,
+                material_id=duplicate.id, image_digest=digest, school_day_id=school_day_id, purpose=purpose))
+            db.commit()
+            return material_data(duplicate) | {"already_saved": True}
     page_number = None
     if school_day_id:
         from .school_day import append_page
