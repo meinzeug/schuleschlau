@@ -135,6 +135,12 @@ void main() {
       await t.pumpAndSettle();
       expect(t.widget<TextField>(slash).decoration!.helperText, isNull);
       expect(t.widget<TextField>(slash).decoration!.errorText, isNull);
+      await t.enterText(slash, '--2');
+      await t.pumpAndSettle();
+      expect(
+        find.text('Gib für den Zähler eine ganze Zahl ein.'),
+        findsOneWidget,
+      );
       await t.enterText(slash, '1/');
       await t.pumpAndSettle();
       expect(find.text('Es fehlt noch der Nenner.'), findsOneWidget);

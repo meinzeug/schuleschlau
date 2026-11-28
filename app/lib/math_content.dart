@@ -391,6 +391,7 @@ class _FractionAnswerInputState extends State<FractionAnswerInput> {
   String? slashError(String raw) {
     final parts = raw.split('/');
     if (parts.length > 2) return 'Ein Bruch hat nur einen Bruchstrich.';
+    if (parts.length == 1) return numeratorError(parts.first);
     if (parts.length != 2) return null;
     return numeratorError(parts.first) ?? denominatorError(parts.last);
   }
