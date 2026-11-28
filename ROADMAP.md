@@ -1383,6 +1383,19 @@ Bei der Bestandsaufnahme vom 31.10. waren physische Android- und aktuelle sichtb
 
 - [ ] **P1 – Alle Kinderansichten sprachlich und in ihrer Bedienung entrümpeln**
 
+  - [x] **Reine Zeichnungen und unvollständige Bildseiten verständlich führen.**
+    Eine gespeicherte Zeichnung ohne erkannten Text bietet keine nicht
+    ausführbare Lernrunde oder Heftfrage an. Eltern können Angaben ergänzen;
+    Speichern wird erst mit Fach, Thema und lesbarem Text angeboten. Die
+    Bildhinweise bleiben ungeprüft. Künstliche Flutterfälle prüfen 320 und
+    390 Pixel sowie doppelte Schriftgröße; eine Geräteabnahme bleibt offen.
+
+  - [x] **Vokabelübung bei leerer Suche erreichbar halten.** Eine Suche
+    filtert nur die Anzeige und sperrt keine Sprachrunde, wenn bestätigte
+    Wörter verfügbar sind. Die Runde startet erst nach Bestätigung. Bei
+    ausgewählter Sammlung bleibt die bestehende Prüfung erhalten. Künstliche
+    Widgetfälle prüfen kleine Ansichten, große Schrift und die Startaktion.
+
   - [x] **Lernzeit auf Heute ohne Dezimalminuten anzeigen.** Liegen
     Serversekunden vor, sieht das Kind Minuten und Sekunden; bei älteren
     Servern bleibt der ungefähre Minutenwert erhalten. Die Anzeige rundet ein
