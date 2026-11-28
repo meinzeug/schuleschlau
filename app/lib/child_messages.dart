@@ -240,6 +240,14 @@ class _ChildMessagesHubState extends State<_ChildMessagesBody> {
     );
   }
 
+  String previewOf(String body) {
+    final compact = body.replaceAll(RegExp(r'\s+'), ' ').trim();
+    final chars = compact.characters;
+    return chars.length > 150
+        ? '${chars.take(150).toString().trimRight()}…'
+        : compact;
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!current) return const SizedBox.shrink();
@@ -651,7 +659,15 @@ class _ChildMessagesHubState extends State<_ChildMessagesBody> {
                         ],
                       ),
                       const SizedBox(height: 14),
-                      SelectableText(message['body'] ?? ''),
+                      if ((message['body'] ?? '').toString().length > 450) ...[
+                        Text(
+                          'Vorschau',
+                          style: TextStyle(color: context.palette.muted),
+                        ),
+                        const SizedBox(height: 4),
+                        SelectableText(previewOf('${message['body'] ?? ''}')),
+                      ] else
+                        SelectableText(message['body'] ?? ''),
                       if ((message['body'] ?? '').toString().length > 450)
                         Align(
                           alignment: Alignment.centerLeft,
