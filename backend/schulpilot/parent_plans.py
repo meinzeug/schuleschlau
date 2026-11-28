@@ -392,6 +392,59 @@ def fold_calendar(lines):
     return "\r\n".join(output) + "\r\n"
 
 
+def calendar_assignment_snapshot(row):
+    return (row.id, row.revision, row.subject, row.topic, row.due, row.mandatory, row.source_status, row.done)
+
+
+def release_deadline_calendar(db, user_id, session_id, family_id, membership_id, child_id, snapshots):
+    """Authorize the completed calendar atomically with revocation and removal."""
+    from sqlalchemy import update
+    from sqlalchemy.exc import OperationalError
+
+    from .db import Child, Family, Session, now
+    from .security import Principal
+
+    db.rollback()
+    if db.bind.dialect.name == 'sqlite':
+        db.execute(update(User).where(User.id == user_id).values(display_name=User.display_name))
+    elif db.bind.dialect.name != 'postgresql':
+        raise RuntimeError('Calendar authorization requires PostgreSQL or SQLite')
+
+    def locked(statement):
+        if db.bind.dialect.name == 'postgresql':
+            statement = statement.with_for_update(read=True, nowait=True)
+        try:
+            return list(db.scalars(statement.execution_options(populate_existing=True)))
+        except OperationalError as error:
+            if getattr(error.orig, 'sqlstate', None) != '55P03':
+                raise
+            db.rollback()
+            raise HTTPException(409, 'Die Termine oder Familienberechtigung werden geändert. Bitte erneut exportieren.') from None
+
+    users = locked(select(User).where(User.id == user_id))
+    sessions = locked(select(Session).where(Session.id == session_id))
+    user, session = (users[0] if users else None), (sessions[0] if sessions else None)
+    if (not user or user.role != 'parent' or user.disabled or not user.verified or not session
+            or session.user_id != user_id or session.revoked or session.expires <= now() or now() - session.seen > 7 * 86400):
+        raise HTTPException(401, 'Bitte erneut anmelden.')
+    children = locked(select(Child).where(Child.id == child_id, Child.family_id == family_id))
+    members = locked(select(Membership).where(Membership.id == membership_id,
+        Membership.user_id == user_id, Membership.family_id == family_id))
+    families = locked(select(Family).where(Family.id == family_id))
+    if not children or not members or not families:
+        raise HTTPException(404, 'Kind nicht gefunden.')
+    child_access(db, Principal(user, session), child_id)
+    current = {}
+    ids = sorted(snapshots)
+    for start in range(0, len(ids), 500):
+        rows = locked(select(Assignment).where(Assignment.child_id == child_id,
+            Assignment.id.in_(ids[start:start + 500])).order_by(Assignment.id))
+        current.update((row.id, calendar_assignment_snapshot(row)) for row in rows)
+    if current != snapshots:
+        raise HTTPException(409, 'Die Termine wurden geändert. Bitte erneut exportieren.')
+    db.commit()
+
+
 @router.get("/children/{child_id}/learning-deadlines.ics")
 def export_deadlines(child_id: str, start: date | None = None, end: date | None = None,
                      obligation: Literal["all", "mandatory", "voluntary"] = "all",
@@ -401,12 +454,17 @@ def export_deadlines(child_id: str, start: date | None = None, end: date | None 
     from fastapi.responses import Response
 
     from .db import now
+    from .security import family_access
 
+    user_id, session_id = p.user.id, p.session.id
     child = child_access(db, p, child_id)
+    family, membership = family_access(db, p, child.family_id)
+    family_id, membership_id = family.id, membership.id
     _, _, query = deadline_selection(db, child, start, end, obligation)
     rows = list(db.scalars(query.limit(1001)))
     if len(rows) > 1000:
         raise HTTPException(422, "Bitte den Kalenderzeitraum eingrenzen. Eine Datei enthält höchstens 1.000 Termine.")
+    snapshots = {row.id: calendar_assignment_snapshot(row) for row in rows}
     stamp = datetime.fromtimestamp(now(), timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//SchuleSchlau//Private Elterntermine//DE", "CALSCALE:GREGORIAN"]
     for row in rows:
@@ -421,5 +479,7 @@ def export_deadlines(child_id: str, start: date | None = None, end: date | None 
             "DESCRIPTION:" + calendar_text(label + ". Statische private Kopie, keine automatische Synchronisierung mit SchuleSchlau."),
             "TRANSP:TRANSPARENT", "END:VEVENT"])
     lines.append("END:VCALENDAR")
-    return Response(fold_calendar(lines), media_type="text/calendar; charset=utf-8",
+    content = fold_calendar(lines)
+    release_deadline_calendar(db, user_id, session_id, family_id, membership_id, child_id, snapshots)
+    return Response(content, media_type="text/calendar; charset=utf-8",
         headers={"Content-Disposition": 'attachment; filename="schuleschlau-termine.ics"', "Cache-Control": "private, no-store"})
