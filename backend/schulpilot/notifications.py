@@ -32,7 +32,16 @@ from .db import (
     now,
     uid,
 )
-from .security import admin, audit, authenticated, decrypt, digest, encrypt, insert_ignore, rate_limit
+from .security import (
+    admin,
+    audit,
+    authenticated,
+    decrypt,
+    digest,
+    encrypt,
+    insert_ignore,
+    rate_limit,
+)
 
 router = APIRouter(prefix="/notifications", tags=["Benachrichtigungen"])
 log = logging.getLogger("schulpilot.push")
@@ -195,34 +204,46 @@ def devices(p=Depends(authenticated), db=Depends(get_db)):
 
 @router.put("/device")
 def register(data: DeviceRequest, p=Depends(authenticated), db=Depends(get_db)):
-    if p.user.role not in ("child", "parent"):
+    user_id, session_id, role = p.user.id, p.session.id, p.user.role
+    if role not in ("child", "parent"):
         raise HTTPException(403, "Familienbenachrichtigungen sind für Eltern und Kinder verfügbar.")
-    if data.family_calls and p.user.role != "parent":
+    if data.family_calls and role != "parent":
         raise HTTPException(403, "Eingehende Familienanrufe sind für Eltern verfügbar.")
-    if p.user.role == "child":
-        child = db.scalar(select(Child).where(Child.user_id == p.user.id))
+    if role == "child":
+        child = db.scalar(select(Child).where(Child.user_id == user_id))
         if not child or not s.Preferences(**child.preferences).push_consent:
             raise HTTPException(403, "Bitte deine Eltern, Benachrichtigungen für dich zu erlauben. Danach kannst du sie hier selbst einschalten.")
-    config = public_config(testing=test_allowed(db, p.user.id))
+    config = public_config(testing=test_allowed(db, user_id))
     if not config["available"]:
         raise HTTPException(503, config["notice"])
-    rate_limit(db, "push-register:" + p.user.id, 20, 3600)
-    if p.user.role == "child":
-        db.execute(update(Child).where(Child.user_id == p.user.id).values(grade=Child.grade))
+    rate_limit(db, "push-register:" + user_id, 20, 3600)
+    if role == "child":
+        db.execute(update(Child).where(Child.user_id == user_id).values(grade=Child.grade))
         db.refresh(child)
         if not s.Preferences(**child.preferences).push_consent:
             raise HTTPException(403, "Deine Eltern haben Benachrichtigungen für dich noch nicht erlaubt. Danach kannst du sie hier selbst einschalten.")
+    elif db.bind.dialect.name == "sqlite":
+        # Parents do not take a child lock. Serialize the subsequent read with
+        # session revocation before changing any device or delivery.
+        db.execute(update(Session).where(Session.id == session_id).values(seen=Session.seen))
+    # A new PushDevice also takes a User FK lock. Acquire User before Session
+    # so account deletion/disable cannot form a User -> Session lock cycle.
+    from .schulbuddy import lock_sender_after_child
+
+    lock_sender_after_child(db, user_id, session_id)
+    if db.get(User, user_id).role != role:
+        raise HTTPException(409, "Dein Konto hat sich geändert. Bitte melde dich erneut an.")
     token_hash = digest(data.token)
     # One token can belong to one session only. Moving accounts on a shared
     # device destroys all queued deliveries for its former registration.
     existing = db.scalar(select(PushDevice).where(PushDevice.token_hash == token_hash))
-    if existing and existing.session_id != p.session.id:
+    if existing and existing.session_id != session_id:
         db.delete(existing)
         db.flush()
         existing = None
     # One active registration per app session; replacements are atomic.
-    db.execute(delete(PushDevice).where(PushDevice.session_id == p.session.id, PushDevice.token_hash != token_hash))
-    device = existing or PushDevice(user_id=p.user.id, session_id=p.session.id, token_hash=token_hash)
+    db.execute(delete(PushDevice).where(PushDevice.session_id == session_id, PushDevice.token_hash != token_hash))
+    device = existing or PushDevice(user_id=user_id, session_id=session_id, token_hash=token_hash)
     for name, value in data.model_dump(exclude={"token"}).items():
         setattr(device, name, value)
     if not data.family_calls:
@@ -231,7 +252,7 @@ def register(data: DeviceRequest, p=Depends(authenticated), db=Depends(get_db)):
     device.updated = int(now())
     db.add(device)
     db.commit()
-    return {**device_data(device, p.session.id), "call_capable": p.user.role == "parent" and device.family_calls}
+    return {**device_data(device, session_id), "call_capable": role == "parent" and device.family_calls}
 
 
 @router.delete("/devices/{device_id}")

@@ -69,6 +69,20 @@ Berechtigung an. Tokenwechsel aktualisiert genau die angemeldete Sitzung;
 Fehler werden sichtbar, weitere Versuche erfolgen bewusst beim Speichern oder
 bei einer regulären Sitzungswiederaufnahme. Kein Fallbackanbieter.
 
+Vor dem Speichern einer Gerätezulassung wird die anmeldende Sitzung unter
+einer Datenbanksperre erneut geprüft. Ein zuvor gestarteter Request darf nach
+einem Sitzungswiderruf kein Token von einer anderen Sitzung übernehmen oder
+deren wartende Zustellungen entfernen. Bei Kinderkonten erfolgt die Prüfung
+nach der gesperrten Elternfreigabe; eine konkurrierende Kontoaktion kann einen
+ausdrücklichen erneuten Versuch erfordern. Auf PostgreSQL wird der Benutzer
+vor der Sitzung ohne Warten gesperrt, damit eine gleichzeitige Kontoänderung
+keinen Sperrzyklus über den Geräte-Fremdschlüssel erzeugt. Eine zwischenzeitlich
+geänderte Rolle bricht die Registrierung ab, bevor Eltern- oder Kinderrechte
+übernommen werden. Synthetische Tests prüfen den Widerruf vor der Registrierung
+für Eltern und Kinder auf SQLite und PostgreSQL, die umgekehrte Reihenfolge und
+beide Rollenwechsel auf PostgreSQL. Dies belegt keine native Anzeige oder
+Zustellung einer Push-Nachricht.
+
 ## Sichtbare Android-Meldung
 
 Der native Flutter-Host erstellt `schulpilot_updates_v1` mit einem weißen
