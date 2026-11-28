@@ -155,6 +155,17 @@ def test_fixed_photo_to_real_automatic_followup(api, household):
                 UnitSource.material_id == material_id, UnitSource.revision == page.revision))
         assert db.scalar(select(func.count()).select_from(Attempt)) == 0
         usage = list(db.scalars(select(Usage).where(Usage.child_id == child["id"])))
+        evidence_target = os.getenv("SCHOOLSCHLAU_ISOLATED_EVIDENCE_OUT")
+        if evidence_target:
+            # Fixed artificial input and generated content only; no keys, IDs,
+            # account names or production records are included in this trace.
+            evidence = {"source": page.content, "stages": [{"subject": unit.subject, "topic": unit.topic,
+                "explanation": unit.explanation, "questions": unit.questions} for unit in all_units],
+                "usage": [{"function": row.function, "model": row.model, "cost_micros": row.cost_micros,
+                           "cost_source": row.cost_source} for row in usage]}
+            descriptor = os.open(evidence_target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+                json.dump(evidence, stream, ensure_ascii=False, indent=2)
         print(json.dumps({"real_provider": True, "browser_checked": False,
             "automatic_followup_jobs": len(stage_jobs), "saved_rounds": len(all_units),
             "provider_models": sorted({row.model for row in usage}),

@@ -33,7 +33,7 @@ def test_empty_visual_step_uses_saved_explanation_without_changing_snapshot():
     assert original[0]["text"] == "1"
     assert readable_single_step(original * 2, explanation) == original * 2
     assert readable_single_step([{"text": "x = 1"}], explanation)[0]["text"] == "x = 1"
-    assert readable_single_step(original, "1") == original
+    assert readable_single_step(original, "1", allow_cutoff=True) == original
     caption = {"id": "two", "text": "Die belegte Pfeilfolge: play → played",
                "reference": {"id": "general.source_relation.phases"},
                "presentation": {"blocks": [{"source_excerpt": "play → played"}]}}
@@ -688,3 +688,86 @@ def test_empty_incomplete_legacy_snapshot_keeps_its_reason(generated_visual_unit
         assert value["explanation_visual_status"] == "incomplete"
         assert value["explanation_visual_reason"] == "missing_steps"
         assert value["explanation_steps"] == []
+
+
+def test_cut_off_limit_uses_safe_saved_explanation_only_for_single_step():
+    from schulpilot.visual_references import readable_single_step
+
+    text = "Das ist eine Erklärung. " + "a" * (350 - len("Das ist eine Erklärung. ") - 1) + "„"
+    original = [{"id": "one", "text": text, "presentation": {"blocks": []}}]
+    full = "Bei dieser Rechnung multiplizierst du den Zähler mit der ganzen Zahl."
+    assert len(text) == 350
+    assert readable_single_step(original, full, allow_cutoff=True)[0]["text"] == full
+    assert original[0]["text"] == text
+    assert readable_single_step(original * 2, full, allow_cutoff=True) == original * 2
+    assert readable_single_step(original, "1", allow_cutoff=True) == original
+    complete = [{**original[0], "text": text[:-1] + "."}]
+    assert readable_single_step(complete, full, allow_cutoff=True) == complete
+
+
+def test_cutoff_fallback_never_shows_unseen_answers_or_claims_incomplete_text_ready(generated_visual_unit):
+    from schulpilot.db import LearningUnit
+    from schulpilot.visual_references import projection, question_projection
+
+    uid, _, _ = generated_visual_unit
+    fragment = "Vollständiger Satz. " + "a" * (350 - len("Vollständiger Satz. ") - 1) + "„"
+    with DB.begin() as db:
+        unit = db.get(LearningUnit, uid)
+        unit.explanation = "Als anderes Beispiel berechnen wir 2/3 mal 4. Das ergibt 8/3."
+        unit.questions = [{"id": "q1", "type": "short",
+            "prompt": "Berechne 1/5 · 3. Gib den Bruch vor dem Kürzen mit Nenner 5 an.",
+            "answer": "3/5", "accepted": [], "explanation": "Hier ist die Lösung: 3/5."}]
+        snapshot = db.get(UnitVisualSnapshot, uid)
+        snapshot.steps = [{**snapshot.steps[0], "text": fragment}]
+        snapshot.question_steps = {"q1": [{**snapshot.question_steps["q1"][0], "text": fragment}]}
+    with DB() as db:
+        unit = db.get(LearningUnit, uid)
+        assert projection(db, unit)["explanation_steps"][0]["text"] == unit.explanation
+        assert question_projection(db, unit, unit.questions[0]) == []
+        assert question_projection(db, unit, unit.questions[0], closed=True)[0]["text"] == unit.questions[0]["explanation"]
+    with DB.begin() as db:
+        unit = db.get(LearningUnit, uid)
+        unit.questions = [{**unit.questions[0], "accepted": ["drei Fünftel"]}]
+    with DB() as db:
+        assert projection(db, db.get(LearningUnit, uid))["explanation_visual_status"] == "incomplete"
+    with DB.begin() as db:
+        unit = db.get(LearningUnit, uid)
+        unit.questions = [{**unit.questions[0], "accepted": []}]
+    for unsafe in ("Das ergibt 3/5.", r"Das ergibt \frac{3}{5}.", "Das ergibt 6/10.",
+                   "Das ergibt drei Fünftel.", "Das ergibt drei Fuenftel.", "Das ergibt ⅗.",
+                   "Das ergibt 0,6.", "Das sind drei von fünf Teilen.", "Das Beispiel ist nicht zu Ende"):
+        with DB.begin() as db:
+            db.get(LearningUnit, uid).explanation = unsafe
+        with DB() as db:
+            from schulpilot.learning import unit_data
+
+            unit = db.get(LearningUnit, uid)
+            shown = projection(db, unit)
+            assert shown["explanation_visual_status"] == "incomplete"
+            assert shown["explanation_visual_reason"] == "text_cut_off"
+            assert shown["explanation_steps"] == []
+            child_view = unit_data(db, unit)
+            assert child_view["explanation"] == ""
+            assert child_view["explanation_visual_status"] == "incomplete"
+            assert "_hide_cutoff_explanation" not in child_view
+            assert unit_data(db, unit, include_answers=True)["explanation"] == unsafe
+
+
+def test_cutoff_does_not_expose_unsafe_introduction_via_explicit_explanation(api, generated_visual_unit):
+    from schulpilot.db import LearningUnit
+
+    uid, _, _ = generated_visual_unit
+    fragment = "Ein vollständiger Satz. " + "a" * (350 - len("Ein vollständiger Satz. ") - 1) + "„"
+    with DB.begin() as db:
+        unit = db.get(LearningUnit, uid)
+        unit.explanation = "Das Ergebnis ist 3/5."
+        unit.questions = [{"id": "q1", "type": "short", "prompt": "Berechne 1/5 · 3. Gib den Bruch vor dem Kürzen mit Nenner 5 an.",
+            "answer": "3/5", "accepted": [], "explanation": "Die Lösung lautet 3/5."}]
+        snapshot = db.get(UnitVisualSnapshot, uid)
+        snapshot.steps = [{**snapshot.steps[0], "text": fragment}]
+    login = api.post("/api/auth/login", json={"username": "test-child", "password": "secure-child-pass-123"})
+    assert login.status_code == 200
+    api.headers["Authorization"] = "Bearer " + login.json()["token"]
+    response = api.post(f"/api/units/{uid}/explanation")
+    assert response.status_code == 409
+    assert "3/5" not in response.text

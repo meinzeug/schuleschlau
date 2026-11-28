@@ -438,6 +438,43 @@ void main() {
     expect(server.answers, 0);
     expect(server.hints, 0);
   });
+  testWidgets('an incomplete graphic does not block the next exercise', (
+    tester,
+  ) async {
+    final server = SavedRound();
+    server.value['introduction_seen'] = false;
+    server.value['explanation_visual_status'] = 'incomplete';
+    server.value['visual_prepare_unavailable'] = true;
+    server.value['can_prepare_visual'] = false;
+    server.value['explanation'] = '';
+    server.value['explanation_steps'] = <Json>[];
+    await openRound(
+      tester,
+      server,
+      handle: (request) async {
+        if (request.method == 'GET' &&
+            request.url.path.endsWith('/public-visual')) {
+          return jsonReply({'status': 'missing'});
+        }
+        if (request.method == 'GET' &&
+            request.url.path.endsWith('/public-image')) {
+          return jsonReply({'status': 'missing'});
+        }
+        return server.handle(request);
+      },
+    );
+    expect(find.text('Weiter zu den Übungen'), findsOneWidget);
+    await tapText(tester, 'Weiter zu den Übungen');
+    expect(find.text('Was bedeutet cat?'), findsOneWidget);
+    expect(server.value['introduction_seen'], true);
+    expect(server.answers, 0);
+    expect(
+      server.calls.where((call) => call.endsWith('/introduction')),
+      hasLength(1),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('the topic image remains open during the introduction', (
     tester,
   ) async {

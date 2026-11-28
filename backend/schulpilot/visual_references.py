@@ -2,6 +2,7 @@
 import hashlib
 import json
 import re
+import unicodedata
 from pathlib import Path
 
 from sqlalchemy import or_, select
@@ -614,8 +615,69 @@ def public_steps(steps, *, closed=False, hints=0):
             for step in steps or [] if step.get("disclosure") in allowed]
 
 
-def readable_single_step(steps, saved_explanation):
-    """Use the separately saved explanation for a clearly empty/caption-only step.
+def visibly_cut_off(step):
+    value = step.get("text") if isinstance(step, dict) else None
+    return isinstance(value, str) and len(value) == 350 and value[-1] in "„‚([{\\"
+
+
+def _complete_saved_text(value):
+    return isinstance(value, str) and bool(re.search(r"[.!?…][\s\"”’»)]*$", value))
+
+
+def _safe_fraction_introduction(unit):
+    """Conservative narrow check for the two server-planned numeric tasks."""
+    from .study_fraction_integer import evaluate
+
+    raw_text = unit.explanation if isinstance(unit.explanation, str) else ""
+    text = unicodedata.normalize("NFKC", raw_text)
+    if not _complete_saved_text(text) or not unit.questions:
+        return False
+    from fractions import Fraction
+
+    fractions_in_text = set()
+    for match in re.finditer(r"(?<!\d)(\d{1,3})\s*[/⁄]\s*([1-9]\d{0,2})(?!\d)"
+                             r"|\\(?:d|t)?frac\s*\{\s*(\d{1,3})\s*\}\s*\{\s*([1-9]\d{0,2})\s*\}", text):
+        numerator, denominator = (match.group(1, 2) if match.group(1) is not None else match.group(3, 4))
+        fractions_in_text.add(Fraction(int(numerator), int(denominator)))
+    for match in re.finditer(r"(?<!\d)\d{1,3}[.,]\d{1,6}(?!\d)", text):
+        fractions_in_text.add(Fraction(match.group().replace(",", ".")))
+    word = {0: "null", 1: "ein", 2: "zwei", 3: "drei", 4: "vier", 5: "fünf", 6: "sechs",
+            7: "sieben", 8: "acht", 9: "neun", 10: "zehn", 11: "elf", 12: "zwölf"}
+    fractions = {2: "halb", 3: "drittel", 4: "viertel", 5: "fünftel", 6: "sechstel",
+                 7: "siebtel", 8: "achtel", 9: "neuntel", 10: "zehntel"}
+    for question in unit.questions:
+        answer = question.get("answer") if isinstance(question, dict) else None
+        if not isinstance(question, dict) or question.get("accepted") not in (None, []) or question.get("options") not in (None, []):
+            return False
+        verdict = evaluate(question, answer) if isinstance(answer, str) else None
+        if not verdict or verdict.get("outcome") != "correct":
+            return False
+        if Fraction(answer) in fractions_in_text:
+            return False
+        if "/" in answer:
+            n, d = map(int, answer.split("/"))
+            # Only a bounded set of spelled-out values is safely checkable.
+            if n not in word or d not in fractions:
+                return False
+            pattern = (r"(?<!\d)" + str(n) + r"\s*[/⁄]\s*" + str(d) + r"(?!\d)"
+                       r"|\\(?:d|t)?frac\s*\{\s*" + str(n) + r"\s*\}\s*\{\s*" + str(d) + r"\s*\}"
+                       r"|\b" + word[n].replace("ü", "(?:ü|ue)") + r"(?:e|en|er|es)?\s+"
+                       + fractions[d].replace("ü", "(?:ü|ue)") + r"\b"
+                       r"|(?<!\w)(?:" + str(n) + "|" + word[n].replace("ü", "(?:ü|ue)")
+                       + r")(?:e|en|er|es)?\s+von\s+(?:" + str(d) + "|"
+                       + word[d].replace("ü", "(?:ü|ue)") + r")(?!\w)")
+        else:
+            number = int(answer)
+            if number not in word:
+                return False
+            pattern = r"(?<!\d)" + str(number) + r"(?!\d)|\b" + word[number].replace("ü", "(?:ü|ue)") + r"(?:e|en|er|es)?\b"
+        if re.search(pattern, text, re.I):
+            return False
+    return True
+
+
+def readable_single_step(steps, saved_explanation, *, allow_cutoff=False):
+    """Use the saved explanation for an empty, caption-only or cut-off step.
 
     This is a read projection, not a change to a model result or a new
     explanation. Restrict it to one step so earlier steps never expose later
@@ -633,7 +695,11 @@ def readable_single_step(steps, saved_explanation):
         "general.original_evidence.focused_list", "general.original_evidence.focused_sentences",
         "geography.original_evidence.focused_sentences")
         and value == "Vergleiche die vollständig belegten Originaleinträge.")
-    if (not isinstance(value, str) or (any(c.isalpha() for c in value) and not caption_only)
+    # A structured-output limit can leave an opening quote or bracket as the
+    # final character. Do not guess the missing words or modify the snapshot.
+    # A whole, separately validated explanation is already safe in this view.
+    cut_off = (allow_cutoff and visibly_cut_off(step) and _complete_saved_text(saved_explanation))
+    if (not isinstance(value, str) or (any(c.isalpha() for c in value) and not caption_only and not cut_off)
             or len(saved_explanation.strip()) < 20
             or not any(c.isalpha() for c in saved_explanation)):
         return steps
@@ -728,10 +794,16 @@ def projection(db, unit, *, show_introduction=True):
         for step in all_steps for ref in step["source_refs"]))
     valid_graphics = valid_shape and (row.status != "ready" or bool(row.steps) and visual_references_current(db, all_steps))
     valid = valid_source and valid_graphics
-    steps = public_steps(readable_single_step(row.steps, unit.explanation)) if show_introduction and valid else []
+    clipped_intro = valid and any(visibly_cut_off(step) for step in row.steps)
+    readable = readable_single_step(row.steps, unit.explanation,
+        allow_cutoff=bool(clipped_intro and _safe_fraction_introduction(unit))) if valid else []
+    complete = not any(visibly_cut_off(step) for step in readable)
+    steps = public_steps(readable) if show_introduction and valid and complete else []
     return {**preparation, "explanation_steps": steps,
-            "explanation_visual_status": row.status if valid else "incomplete",
-            "explanation_visual_reason": row.reason if valid else "source_changed" if not valid_source else "invalid_graphic"}
+            "_hide_cutoff_explanation": bool(clipped_intro and not complete),
+            "explanation_visual_status": row.status if valid and complete else "incomplete",
+            "explanation_visual_reason": (row.reason if valid and complete else "source_changed" if not valid_source
+                else "text_cut_off" if clipped_intro and not complete else "invalid_graphic")}
 
 
 def introduction_fingerprint(db, unit, *, visual=None):
@@ -802,5 +874,6 @@ def question_projection(db, unit, question, *, closed=False, hints=0):
     steps = row.question_steps.get(question["id"], [])
     # An unopened hint must never expose the separate full solution.
     if closed:
-        steps = readable_single_step(steps, question.get("explanation"))
-    return public_steps(steps, closed=closed, hints=hints)
+        steps = readable_single_step(steps, question.get("explanation"), allow_cutoff=True)
+    visible = public_steps(steps, closed=closed, hints=hints)
+    return [step for step in visible if not visibly_cut_off(step)]

@@ -592,17 +592,20 @@ def unit_data(db, unit, include_answers=False, *, include_progress=True):
 
         value["explanation_steps"] = question_projection(db, unit, q, closed=include_answers or closed, hints=value["hints_used"])
         questions.append(value)
+    visual = visual_projection(db, unit,
+        show_introduction=not hide_introduction and (include_answers or unit.round_kind not in coaching.CHECK_KINDS or unit.status == "completed"))
+    hide_cutoff_explanation = visual.pop("_hide_cutoff_explanation", False)
     return {
         "id": unit.id,
         "child_id": unit.child_id,
         "subject": unit.subject,
         "topic": unit.topic,
         "explanation": unit.explanation
-        if not hide_introduction and (include_answers or unit.round_kind not in coaching.CHECK_KINDS or unit.status == "completed")
+        if not hide_introduction and (include_answers or not hide_cutoff_explanation)
+        and (include_answers or unit.round_kind not in coaching.CHECK_KINDS or unit.status == "completed")
         else "",
         "questions": questions,
-        **visual_projection(db, unit,
-            show_introduction=not hide_introduction and (include_answers or unit.round_kind not in coaching.CHECK_KINDS or unit.status == "completed")),
+        **visual,
         "pending_feedback": pending_feedback(unit, attempts, events),
         "supports_feedback_recovery": True,
         "supports_feedback_recovery_begin": True,
@@ -1759,6 +1762,8 @@ def explanation(unit_id: str, data: s.ExplanationRequest | None = None, p=Depend
     from .visual_references import projection as visual_projection
 
     visual_state = visual_projection(db, unit)
+    if q is None and visual_state.get("_hide_cutoff_explanation"):
+        raise HTTPException(409, "Diese Erklärung ist gerade nicht verfügbar. Du kannst die Aufgabe trotzdem probieren.")
     fingerprint = introduction_fingerprint(db, unit, visual=visual_state) if q is None else None
     record(db, unit.child_id, "explanation", {"text": text, **({"question_id": q["id"]} if q else {}),
         **({"visual_intro_fingerprint": fingerprint} if fingerprint else {})}, unit.id)
