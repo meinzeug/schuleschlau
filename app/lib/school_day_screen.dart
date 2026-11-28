@@ -2062,7 +2062,11 @@ class _SchoolDayScreenState extends State<_SchoolDayContext>
               ],
               if (allowUploads && !canAdd)
                 Notice(
-                  'Alle $maxPages Plätze für heute sind belegt. Du kannst die vorgemerkten Fotos noch abgeben. Deine Seiten bleiben gespeichert.',
+                  pendingPhotos.isNotEmpty
+                      ? 'Alle $maxPages Plätze für heute sind belegt. Du kannst die vorgemerkten Fotos noch abgeben. Deine Seiten bleiben gespeichert.'
+                      : hasPhotos
+                      ? 'Alle $maxPages Plätze für heute sind belegt. Deine neuen Seiten sind gespeichert. Gib sie jetzt ab.'
+                      : 'Alle $maxPages Plätze für heute sind belegt. Deine Seiten sind gespeichert. Du kannst mit diesen Seiten weitermachen.',
                 ),
               if (pendingPhotos.isNotEmpty) ...[
                 const SizedBox(height: 12),

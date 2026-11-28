@@ -103,10 +103,60 @@ void main() {
       find.textContaining('Alle 2 Plätze für heute sind belegt.'),
       findsOneWidget,
     );
+    expect(
+      find.textContaining('Deine neuen Seiten sind gespeichert.'),
+      findsOneWidget,
+    );
     expect(find.text('Fotos abgeben'), findsOneWidget);
     expect(find.text('Noch eine Seite fotografieren'), findsNothing);
     expect(server.submissions, 0);
   });
+
+  testWidgets('Full day with a local photo still offers handoff', (
+    tester,
+  ) async {
+    final server = fixture.PreparationServer(pages: [fixture.source(1)])
+      ..realUploads = true;
+    server.todayOverride = {...server.day, 'max_pages': 2};
+    final state = server.state();
+    await state.pendingUploads.add('kid', 'child', 'day', view.bytes(2));
+    await view.showDay(tester, state);
+    expect(
+      find.textContaining('vorgemerkten Fotos noch abgeben'),
+      findsOneWidget,
+    );
+    expect(find.text('Fotos abgeben'), findsOneWidget);
+    expect(server.submissions, 0);
+  });
+
+  for (final width in [320.0, 390.0]) {
+    testWidgets(
+      'Full day with saved pages does not promise unsent photos at $width',
+      (tester) async {
+        final server = fixture.PreparationServer(
+          pages: [
+            fixture.source(1, confirmed: true),
+            fixture.source(2, confirmed: true),
+          ],
+        )..realUploads = true;
+        server.todayOverride = {...server.day, 'max_pages': 2};
+        await view.showDay(tester, server.state(), width: width, scale: 2);
+        expect(
+          find.textContaining('vorgemerkten Fotos noch abgeben'),
+          findsNothing,
+        );
+        expect(
+          find.textContaining('Deine Seiten sind gespeichert.'),
+          findsOneWidget,
+        );
+        expect(find.text('Mit diesen Seiten weiter'), findsOneWidget);
+        expect(find.text('Fotos abgeben'), findsNothing);
+        expect(server.submissions, 0);
+        expect(server.requests.every((r) => r.startsWith('GET ')), isTrue);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   testWidgets('Read-only day never claims that unused photo slots are full', (
     tester,
