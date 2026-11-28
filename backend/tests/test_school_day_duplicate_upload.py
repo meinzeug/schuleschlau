@@ -5,6 +5,7 @@ import json
 import threading
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date, timedelta
 
 from conftest import create_child
 from fastapi.testclient import TestClient
@@ -71,6 +72,22 @@ def test_only_exact_same_school_day_photo_is_reused(api, household):
                           files={"file": ("artificial.jpg", image_bytes(), "image/jpeg")})
     assert [first.status_code, second.status_code, standalone.status_code] == [201, 201, 201]
     assert len({first.json()["id"], second.json()["id"], standalone.json()["id"]}) == 3
+
+
+def test_identical_photo_on_a_new_school_day_is_a_separate_page(api, household):
+    allow_synthetic_test_transport()
+    _, child = household
+    previous_day = _day(api, child["id"])
+    first = _post(api, child["id"], previous_day, "artificial-previous-day-0001")
+    assert first.status_code == 201
+    with DB.begin() as db:
+        previous = db.get(SchoolDay, previous_day)
+        previous.school_date = (date.fromisoformat(previous.school_date) - timedelta(days=1)).isoformat()
+    today = _day(api, child["id"])
+    second = _post(api, child["id"], today, "artificial-current-day-0002")
+    assert second.status_code == 201
+    assert second.json()["id"] != first.json()["id"]
+    assert not second.json().get("already_saved", False)
 
 
 def test_old_clients_without_a_replay_key_keep_explicit_duplicate_warning(api, household):
