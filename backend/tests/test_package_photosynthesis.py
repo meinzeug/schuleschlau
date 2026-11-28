@@ -269,3 +269,152 @@ def test_followup_does_not_replace_other_unit_contracts(mutation):
     payload.update({"not_review": {"review": False}, "other_subject": {"required_subject": "Physik"},
                     "no_practice": {"practice_kind": "other"}, "homework": {"homework_practice": True}}[mutation])
     assert bind_followup({}, payload) is None
+
+
+SOURCE_ENERGY = ("Mit Lichtenergie stellt die Pflanze aus Wasser und\n"
+                 "Kohlenstoffdioxid bei der Fotosynthese Zucker her.\n\n"
+                 "Dabei entsteht Sauerstoff, der an die Luft gelangt.")
+
+
+def test_literally_taught_energy_formulation_selects_source_bound_graphic(api):
+    selected = list(bases(SOURCE_ENERGY))
+    assert len(selected) == 1
+    block = selected[0]
+    assert block["source_excerpt"] == SOURCE_ENERGY
+    assert block["labels"] == ["Wasser", "Kohlenstoffdioxid", "Zucker", "Sauerstoff"]
+    assert [phase["highlight"] for phase in block["scene"]["steps"]] == [["o0", "o1"], ["o2", "o3"]]
+    payload = payload_for(SOURCE_ENERGY, "Biologie")
+    with DB() as db:
+        payload["visual_context"]["references"] = visual_references.candidates(
+            db, "Biologie", SOURCE_ENERGY, package_prepared=True)
+    _, binding = bind(payload)
+    assert binding is not None
+    assert all(row["reference"]["id"] == REFERENCE and row["term_in_source"] for row in binding.candidates)
+
+
+@pytest.mark.parametrize("source", [
+    SOURCE_ENERGY.replace("stellt die Pflanze", "stellt die Pflanze nicht"),
+    SOURCE_ENERGY.replace("Lichtenergie", "Wärmeenergie"),
+    SOURCE_ENERGY.replace("Kohlenstoffdioxid", "Sauerstoff", 1),
+    SOURCE_ENERGY.replace("Zucker her", "keinen Zucker her"),
+    SOURCE_ENERGY.replace("entsteht Sauerstoff", "entsteht kein Sauerstoff"),
+    SOURCE_ENERGY.replace("Dabei entsteht Sauerstoff, der an die Luft gelangt.", ""),
+    "Falsch: " + SOURCE_ENERGY,
+    SOURCE_ENERGY + " Diese Aussage ist falsch.",
+])
+def test_energy_formulation_requires_every_positive_source_fact(source):
+    assert not list(bases(source))
+
+
+def test_energy_binding_accepts_plant_singular_without_inventing_another_subject(api):
+    import re
+
+    from schulpilot.package_prepared_photosynthesis import prompt_pattern
+
+    payload = payload_for(SOURCE_ENERGY, "Biologie")
+    with DB() as db:
+        payload["visual_context"]["references"] = visual_references.candidates(
+            db, "Biologie", SOURCE_ENERGY, package_prepared=True)
+    _, binding = bind(payload)
+    candidate = binding.candidates[0]
+    for text in ("Was braucht die Pflanze für die Fotosynthese?", "Was brauchen Pflanzen für die Fotosynthese?"):
+        assert binding.question_bound(candidate, {"prompt": text})
+        assert re.search(prompt_pattern(candidate), text)
+    assert not binding.question_bound(candidate, {"prompt": "Was brauchen Pflanzenteile für die Fotosynthese?"})
+    assert not binding.question_bound(candidate, {"prompt": "Was braucht das Tier für die Fotosynthese?"})
+    assert not binding.question_bound(candidate, {"prompt": "Was braucht die Pflanze?"})
+
+
+def test_understanding_stage_binds_only_supported_source_and_hides_literal_answer():
+    from schulpilot import providers
+    from schulpilot.package_prepared_photosynthesis import bind_followup
+    from schulpilot.subject_content import bind_graphic_schema
+
+    base = payload_for(SOURCE_ENERGY, "Biologie")
+    with DB() as db:
+        refs = visual_references.candidates(db, "Biologie", SOURCE_ENERGY, package_prepared=True)
+    source = {**base["visual_context"]["sources"][0], "group_id": None}
+    payload = {"required_subject": "Biologie", "required_topic": "Fotosynthese",
+               "study_block": {"mode": "understand", "question_count": 2},
+               "visual_context": {"required": True, "references": refs, "sources": [source]}}
+    schema = providers.strict_schema(UnitOutput, preserve_limits=True)
+    providers.indexed_choice_schema(schema, bounded_matches=True)
+    bind_graphic_schema(schema, ["Biologie"])
+    visual_references.bind_schema(schema, payload)
+    binding = bind_followup(schema, payload)
+    assert binding is not None
+    solution = next(row for row in binding.candidates if row["disclosure"] == "solution")
+    assert not binding.question_bound(solution, {"type": "short", "prompt": "Was bilden Pflanzen bei der Fotosynthese?",
+                                                "answer": "Zucker", "accepted": []})
+    assert not binding.question_bound(solution, {"type": "choice", "prompt": "Was brauchen Pflanzen bei der Fotosynthese?",
+                                                "answer": 0, "options": ["Wasser", "Erde"]})
+    assert binding.question_bound(solution, {"type": "choice", "prompt": "Wozu nutzen Pflanzen Fotosynthese?",
+                                            "answer": 0, "options": ["Zum Wachstum", "Zum Laufen"]})
+    assert binding.question_bound(solution, {"type": "choice", "prompt": "Wozu nutzen Pflanzen Fotosynthese?",
+                                            "answer": "Zum Wachstum", "options": ["Zum Wachstum", "Zum Laufen"]})
+    intro = next(row for row in binding.candidates if row["disclosure"] == "given")
+    questions = [{"id": f"q{number}", "type": "choice", "prompt": prompt,
+                  "answer": 0, "options": options, "accepted": [], "hints": ["Überlege genau."],
+                  "explanation": "Ein künstlicher Testtext.", "presentation": None,
+                  "field_group": None, "explanation_steps": [wire_step(solution)]}
+                 for number, (prompt, options) in enumerate([
+                     ("Was geschieht ohne Licht bei der Fotosynthese der Pflanze?", ["Sie läuft nicht ab", "Sie läuft schneller"]),
+                     ("Wofür nutzt die Pflanze Zucker aus der Fotosynthese?", ["Für Wachstum und Energie", "Zum Fliegen"])], 1)]
+    wire = {"subject": "Biologie", "topic": "Fotosynthese", "explanation": "Ein künstlicher Testtext.",
+            "explanation_steps": [wire_step(intro)], "questions": questions}
+    decoded = binding.hydrate(copy.deepcopy(wire))
+    providers.decode_choice_indices(decoded)
+    result = UnitOutput.model_validate(decoded).model_dump(mode="json")
+    with DB() as db:
+        visual_references.validate_output(db, result, payload)
+    assert [q["answer"] for q in result["questions"]] == ["Sie läuft nicht ab", "Für Wachstum und Energie"]
+    from schulpilot.visual_references import public_steps
+    assert public_steps(result["questions"][0]["explanation_steps"], hints=3, closed=False) == []
+    invalid = copy.deepcopy(wire)
+    invalid["questions"][0]["prompt"] = "PRIVATE Fotosynthese?"
+    with pytest.raises(ValueError, match="Pflanzenanker") as rejected:
+        binding.hydrate(invalid)
+    assert "PRIVATE" not in str(rejected.value)
+    assert bind_followup(schema, {**payload, "study_block": {"mode": "recall"}}) is None
+    incomplete = {**payload, "visual_context": {**payload["visual_context"],
+        "sources": [{**source, "content": SOURCE_ENERGY.replace("Dabei entsteht Sauerstoff, der an die Luft gelangt.", "")}]}}
+    assert bind_followup(schema, incomplete) is None
+
+
+def test_plant_anchor_survives_wire_projection():
+    import json
+
+    from schulpilot.package_prepared_photosynthesis import prompt_pattern
+
+    payload = payload_for(SOURCE_ENERGY, "Biologie")
+    with DB() as db:
+        payload["visual_context"]["references"] = visual_references.candidates(
+            db, "Biologie", SOURCE_ENERGY, package_prepared=True)
+    schema, binding = bind(payload)
+    expected = prompt_pattern(binding.candidates[0])
+    wire = package_output_transport.bind(package_transport.schema_projection(schema)).wire_schema
+
+    def patterns(value):
+        if isinstance(value, dict):
+            if isinstance(value.get("pattern"), str):
+                yield value["pattern"]
+            for child in value.values():
+                yield from patterns(child)
+        elif isinstance(value, list):
+            for child in value:
+                yield from patterns(child)
+
+    assert expected in set(patterns(wire)), json.dumps(sorted(set(patterns(wire))))
+
+
+def test_anchor_rejections_are_fixed_content_free_categories():
+    from schulpilot.package_prepared_photosynthesis import Binding
+
+    binding = Binding(())
+    candidate = {"term_in_source": True}
+    assert binding.question_rejection(candidate, {"prompt": "PRIVATE Wortfolge Fotosynthese"}) == \
+        "Der Pflanzenanker fehlt in der vorbereiteten Frage."
+    assert binding.question_rejection(candidate, {"prompt": "PRIVATE Pflanze"}) == \
+        "Der Fotosyntheseanker passt nicht zur vorbereiteten Quelle."
+    assert binding.question_rejection(candidate, {"prompt": "Pflanze und Fotosynthese"}) == \
+        "Vorbereitete Grafik passt nicht zu den ausdrücklichen Frageparametern."

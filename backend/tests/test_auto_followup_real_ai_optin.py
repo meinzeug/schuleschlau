@@ -67,7 +67,7 @@ def artificial_page():
     return output.getvalue()
 
 
-def test_fixed_photo_to_real_automatic_followup(api, household):
+def run_real_followup(api, household, *, photo, expected_sha, subject, assert_followup):
     from conftest import _EXPECTED_TEST_DATABASE_URL, require_test_database
 
     require_test_database(engine, settings, _EXPECTED_TEST_DATABASE_URL)
@@ -96,9 +96,9 @@ def test_fixed_photo_to_real_automatic_followup(api, household):
         family.call_limit = 6
         family.budget_micros = 25_000_000
 
-    data = artificial_page()
+    data = photo
     # Fail closed if the fixed image renderer or its contents unexpectedly change.
-    assert hashlib.sha256(data).hexdigest() == "8e1a2fd20996e8c9b3ba41f10bf7e6f1067c1659a3be8b045ad3795d74541f43"
+    assert hashlib.sha256(data).hexdigest() == expected_sha
     day = api.post(f"/api/children/{child['id']}/school-day/today")
     assert day.status_code == 201
     day_id = day.json()["id"]
@@ -147,27 +147,26 @@ def test_fixed_photo_to_real_automatic_followup(api, household):
         assert len(all_units) >= 2
         followup = db.get(LearningUnit, blocks[1]["unit_id"])
         assert followup and len(followup.questions) >= 2
-        assert "Bruch vor dem Kürzen" in followup.questions[0]["prompt"]
-        assert "Zähler, bevor du kürzt" in followup.questions[1]["prompt"]
+        assert page.subject == subject and all(unit.subject == subject for unit in all_units)
+        assert_followup(followup)
         for unit in all_units:
             assert unit.status == "not_started" and unit.active_seconds == 0
             assert db.scalar(select(UnitSource).where(UnitSource.unit_id == unit.id,
                 UnitSource.material_id == material_id, UnitSource.revision == page.revision))
         assert db.scalar(select(func.count()).select_from(Attempt)) == 0
         usage = list(db.scalars(select(Usage).where(Usage.child_id == child["id"])))
-        evidence_target = os.getenv("SCHOOLSCHLAU_ISOLATED_EVIDENCE_OUT")
-        if evidence_target:
-            # Fixed artificial input and generated content only; no keys, IDs,
-            # account names or production records are included in this trace.
-            evidence = {"source": page.content, "stages": [{"subject": unit.subject, "topic": unit.topic,
-                "explanation": unit.explanation, "questions": unit.questions} for unit in all_units],
-                "usage": [{"function": row.function, "model": row.model, "cost_micros": row.cost_micros,
-                           "cost_source": row.cost_source} for row in usage]}
-            descriptor = os.open(evidence_target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
-                json.dump(evidence, stream, ensure_ascii=False, indent=2)
         print(json.dumps({"real_provider": True, "browser_checked": False,
             "automatic_followup_jobs": len(stage_jobs), "saved_rounds": len(all_units),
             "provider_models": sorted({row.model for row in usage}),
             "known_cost_micros_usd": sum(row.cost_micros or 0 for row in usage),
             "unknown_costs": sum(row.cost_micros is None for row in usage)}))
+
+
+def test_fixed_photo_to_real_automatic_followup(api, household):
+    def check(followup):
+        assert "Bruch vor dem Kürzen" in followup.questions[0]["prompt"]
+        assert "Zähler, bevor du kürzt" in followup.questions[1]["prompt"]
+
+    run_real_followup(api, household, photo=artificial_page(),
+        expected_sha="8e1a2fd20996e8c9b3ba41f10bf7e6f1067c1659a3be8b045ad3795d74541f43",
+        subject="Mathematik", assert_followup=check)

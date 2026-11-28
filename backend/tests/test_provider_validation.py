@@ -321,6 +321,9 @@ def test_actual_original_comparison_failures_are_closed_and_preserve_billing(fau
     ("Vorbereitete Grafikmetadaten stimmen nicht mit der Auswahl überein.", "prepared_graphic_metadata"),
     ("Vorbereitete Grafik gehört nicht zur erlaubten Aufdeckstufe.", "prepared_graphic_disclosure"),
     ("Vorbereitete Grafik passt nicht zu den ausdrücklichen Frageparametern.", "prepared_graphic_question_anchor"),
+    ("Der Pflanzenanker fehlt in der vorbereiteten Frage.", "prepared_graphic_plant_anchor"),
+    ("Der Fotosyntheseanker passt nicht zur vorbereiteten Quelle.", "prepared_graphic_photosynthesis_anchor"),
+    ("Die vorbereitete Frage passt nicht zur geschützten Einführung.", "prepared_graphic_study_question_guard"),
     ("Ungültige vorbereitete Grafikzuordnung.", "prepared_graphic_binding"),
 ])
 def test_prepared_graphic_guard_metadata_is_closed_and_does_not_change_billing(message, reason):

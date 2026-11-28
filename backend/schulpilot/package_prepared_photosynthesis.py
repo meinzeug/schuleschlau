@@ -10,8 +10,8 @@ from . import package_prepared_graphics as prepared
 from .subject_content import PROFILES, Graphic, validate_question
 
 REFERENCE = "biology.photosynthesis.exchange"
-REVISION = "photosynthesis-exchange-3"
-PROMPT_PATTERN = r"([Pp]flanzen.*(?:[Ff]oto|[Pp]hoto)synthese|(?:[Ff]oto|[Pp]hoto)synthese.*[Pp]flanzen)"
+REVISION = "photosynthesis-exchange-4"
+PROMPT_PATTERN = r"([Pp]flanze(?:n)?.*(?:[Ff]oto|[Pp]hoto)synthese|(?:[Ff]oto|[Pp]hoto)synthese.*[Pp]flanze(?:n)?)"
 TERM = re.compile(r"\b(?:foto|photo)synthese\b", re.IGNORECASE)
 _SOURCE = re.compile(
     r"\b(Pflanzen)\s+nehmen\s+(Wasser)\s+und\s+(Kohlenstoffdioxid)\s+auf\s*\.\s*"
@@ -32,15 +32,35 @@ _SOURCE_SPLIT = re.compile(
     re.IGNORECASE,
 )
 
+# A literal two-sentence schoolbook formulation, including the explicit
+# product and optional release clause. No facts are inferred from a heading.
+_SOURCE_ENERGY = re.compile(
+    r"\bMit\s+(Lichtenergie)\s+stellt\s+die\s+(Pflanze)\s+aus\s+(Wasser)\s+und\s+"
+    r"(Kohlenstoffdioxid)\s+bei\s+der\s+(?:Foto|Photo)synthese\s+(Zucker)\s+her\s*\.\s*"
+    r"Dabei\s+entsteht\s+(Sauerstoff)(?:\s*,\s*der\s+an\s+die\s+Luft\s+gelangt)?\s*\.",
+    re.IGNORECASE,
+)
+
 
 def bases(content):
-    matches = [(match, False) for match in _SOURCE.finditer(content)]
-    matches.extend((match, True) for match in _SOURCE_PARTS.finditer(content))
-    matches.extend((match, False) for match in _SOURCE_SPLIT.finditer(content))
-    for match, parts in sorted(matches, key=lambda row: row[0].start()):
+    matches = [(match, "normal") for match in _SOURCE.finditer(content)]
+    matches.extend((match, "parts") for match in _SOURCE_PARTS.finditer(content))
+    matches.extend((match, "normal") for match in _SOURCE_SPLIT.finditer(content))
+    matches.extend((match, "energy") for match in _SOURCE_ENERGY.finditer(content))
+    for match, kind in sorted(matches, key=lambda row: row[0].start()):
+        if kind == "energy":
+            # Do not turn an explicitly labelled counterexample into a rule.
+            boundary = max(content.rfind(mark, 0, match.start()) for mark in ("\n", ".", "!", "?"))
+            prefix = content[boundary + 1:match.start()]
+            suffix = content[match.end():match.end() + 90]
+            if (re.search(r"\b(?:falsch\w*|gegenbeispiel|nicht|niemals|keinesfalls)\b", prefix, re.I)
+                    or re.match(r"\s*(?:dies(?:e|er|es)?|das)\s+(?:aussage\s+)?ist\s+falsch\b", suffix, re.I)):
+                continue
         quote = match.group(0)
-        if parts:
+        if kind == "parts":
             carbon, water, light, plants, sugar, oxygen = match.groups()
+        elif kind == "energy":
+            light, plants, water, carbon, sugar, oxygen = match.groups()
         else:
             plants, water, carbon, light, sugar, oxygen = match.groups()
         labels = [water, carbon, sugar, oxygen]
@@ -107,7 +127,7 @@ def compile_candidates(payload):
 class Binding(prepared.Binding):
     @property
     def rules(self):
-        return ("\nphotosynthesis-exchange-3: Wähle eine angebotene Grafik-ID derselben Quelle und Aufdeckstufe. "
+        return ("\nphotosynthesis-exchange-4: Wähle eine angebotene Grafik-ID derselben Quelle und Aufdeckstufe. "
                 "Die Grafik hebt die im Original ausdrücklich aufgenommenen beziehungsweise gebildeten "
                 "oder abgegebenen Stoffe hervor. Keine neuen Stoffe oder Pfeile erfinden. "
                 "Übernimm den mitgelieferten quellengebundenen Erklärungstext unverändert; er gilt für beide Bildzustände. "
@@ -121,12 +141,21 @@ class Binding(prepared.Binding):
     def question_bound(self, candidate, question):
         prompt = question.get("prompt", "")
         return (isinstance(prompt, str)
-                and bool(re.search(r"(?<!\w)pflanzen(?!\w)", prompt, re.IGNORECASE))
+                and bool(re.search(r"(?<!\w)pflanze(?:n)?(?!\w)", prompt, re.IGNORECASE))
                 and bool(TERM.search(prompt)) == candidate["term_in_source"])
+
+    def question_rejection(self, candidate, question):
+        """Fixed categories only; no prompt, answer or source is retained."""
+        prompt = question.get("prompt", "")
+        if not isinstance(prompt, str) or not re.search(r"(?<!\w)pflanze(?:n)?(?!\w)", prompt, re.I):
+            return "Der Pflanzenanker fehlt in der vorbereiteten Frage."
+        if bool(TERM.search(prompt)) != candidate["term_in_source"]:
+            return "Der Fotosyntheseanker passt nicht zur vorbereiteten Quelle."
+        return "Vorbereitete Grafik passt nicht zu den ausdrücklichen Frageparametern."
 
 
 def prompt_pattern(candidate):
-    return PROMPT_PATTERN if candidate["term_in_source"] else r"[Pp]flanzen"
+    return PROMPT_PATTERN if candidate["term_in_source"] else r"[Pp]flanze(?:n)?"
 
 
 def bind_schema(schema, payload):
@@ -142,21 +171,63 @@ class UnitBinding(Binding):
         return super().hydrate({"units": [data]})["units"][0]
 
 
+class StudyUnitBinding(UnitBinding):
+    @property
+    def rules(self):
+        return (super().rules + " Bei diesen Übungen darf die gesuchte Antwort nicht wörtlich "
+                "in der Einführungsgrafik oder ihrem erklärenden Quelltext stehen.")
+
+    def question_bound(self, candidate, question):
+        if not super().question_bound(candidate, question):
+            return False
+        answer = question.get("answer")
+        if question.get("type") == "choice":
+            options = question.get("options")
+            if not isinstance(options, list):
+                return False
+            if type(answer) is int and 0 <= answer < len(options):
+                answers = [options[answer]]
+            elif isinstance(answer, str) and options.count(answer) == 1:
+                answers = [answer]
+            else:
+                return False
+        elif question.get("type") == "short":
+            answers = [answer, *(question.get("accepted") or [])]
+        else:
+            return False
+        intro = " ".join([candidate["text"], *candidate["block"]["labels"]]).casefold()
+        for value in answers:
+            if not isinstance(value, str):
+                return False
+            word = " ".join(value.casefold().split()).strip(" .!?")
+            if len(word) < 3 or re.search(r"(?<!\w)" + re.escape(word) + r"(?!\w)", intro):
+                return False
+        return True
+
+    def question_rejection(self, candidate, question):
+        if super().question_bound(candidate, question):
+            return "Die vorbereitete Frage passt nicht zur geschützten Einführung."
+        return super().question_rejection(candidate, question)
+
+
 def bind_followup(schema, payload):
     """Bind the exact source in explicit Biology notebook or goal-bound rounds."""
     is_followup = payload.get("review") is True and payload.get("practice_kind") in ("repair", "check")
     is_notebook = (payload.get("function") == "unit" and bool(payload.get("notebook_practice"))
                    and not payload.get("review"))
-    if (not (is_followup or is_notebook)
+    study = payload.get("study_block")
+    is_study = (isinstance(study, dict) and study.get("mode") == "understand"
+                and not payload.get("review") and not payload.get("notebook_practice"))
+    if (not (is_followup or is_notebook or is_study)
             or payload.get("required_subject") != "Biologie" or payload.get("selected_groups")
-            or any(payload.get(key) for key in ("study_block", "homework_practice", "exam_preparation", "exam_review_practice"))):
+            or any(payload.get(key) for key in ("homework_practice", "exam_preparation", "exam_review_practice"))):
         return None
     unit_payload = {**payload, "package_partition": 0,
                     "selected_groups": [{"id": None, "subject": "Biologie"}]}
     candidates = compile_candidates(unit_payload)
     if not candidates:
         return None
-    binding = UnitBinding(tuple(candidates))
+    binding = StudyUnitBinding(tuple(candidates)) if is_study else UnitBinding(tuple(candidates))
     wrapper = {"$defs": schema["$defs"], "properties": {"units": {"items": copy.deepcopy(
         {key: value for key, value in schema.items() if key != "$defs"})}}}
 

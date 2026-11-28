@@ -286,7 +286,10 @@ class Binding:
                     if not self.fixed_text and (not isinstance(step.get("text"), str) or not step["text"].strip() or len(step["text"]) > 350):
                         raise ValueError("Ungültige Struktur der vorbereiteten Grafikzuordnung.")
                     if item is not unit and not self.question_bound(selected, item):
-                        raise ValueError("Vorbereitete Grafik passt nicht zu den ausdrücklichen Frageparametern.")
+                        rejection = getattr(self, "question_rejection", None)
+                        message = (rejection(selected, item) if callable(rejection) else
+                                   "Vorbereitete Grafik passt nicht zu den ausdrücklichen Frageparametern.")
+                        raise ValueError(message)
                     presentation["blocks"] = [copy.deepcopy(selected["block"])]
         return result
 
