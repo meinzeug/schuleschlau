@@ -16,7 +16,7 @@ import uvicorn
 from PIL import Image
 from schulpilot import main
 from schulpilot.config import settings
-from schulpilot.db import DB, Job, Material, Usage
+from schulpilot.db import DB, Job, Material, MaterialUploadAlias, Usage
 from schulpilot.main import app
 from sqlalchemy import select
 from sqlalchemy.engine import make_url
@@ -88,7 +88,11 @@ def test_photo_picker_and_crop_in_mobile_browser(household, monkeypatch, tmp_pat
             assert (high + .05) / (low + .05) >= 4.5
         with DB() as db:
             pages = list(db.scalars(select(Material).where(Material.child_id == child['id'])))
-            assert len(pages) == 2 and all(page.status == 'uploaded' for page in pages)
+            # The browser selected the same synthetic photo at both widths.
+            # Both uploads succeed, but the second key must reuse the page.
+            assert len(pages) == 1 and pages[0].status == 'uploaded'
+            aliases = list(db.scalars(select(MaterialUploadAlias).where(MaterialUploadAlias.child_id == child['id'])))
+            assert len(aliases) == 1 and aliases[0].material_id == pages[0].id
             assert not list(db.scalars(select(Job))) and not list(db.scalars(select(Usage)))
     finally:
         server.should_exit = True
