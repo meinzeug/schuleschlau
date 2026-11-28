@@ -10,7 +10,19 @@ from fastapi import HTTPException
 from sqlalchemy import and_, case, delete, or_, select, update
 from sqlalchemy.orm import load_only
 
-from .db import DB, Child, Job, LearningMemory, LearningUnit, Material, RateBucket, Session, UnitSource, User
+from .db import (
+    DB,
+    Assignment,
+    Child,
+    Job,
+    LearningMemory,
+    LearningUnit,
+    Material,
+    RateBucket,
+    Session,
+    UnitSource,
+    User,
+)
 from .material_vocabulary import preview
 from .notebook_auto_models import NotebookAutoIntent
 from .notebook_practice import selection
@@ -108,10 +120,14 @@ def annotate_plan(db, child, lists, *, blocked_unit_ids=None):
             matches = db.execute(select(UnitSource.material_id, UnitSource.revision, LearningUnit.id)
                 .join(LearningUnit, LearningUnit.id == UnitSource.unit_id)
                 .outerjoin(LearningMemory, LearningMemory.unit_id == LearningUnit.id)
+                .outerjoin(Assignment, Assignment.id == LearningUnit.assignment_id)
                 .where(UnitSource.material_id.in_(existing_materials), LearningUnit.child_id == child.id,
                        LearningUnit.status.in_(("active", "paused", "not_started")),
                        LearningUnit.round_kind != "vocabulary",
                        or_(LearningUnit.not_before.is_(None), LearningUnit.not_before <= today),
+                       or_(LearningUnit.assignment_id.is_(None),
+                           and_(Assignment.child_id == child.id,
+                                or_(Assignment.scheduled_for.is_(None), Assignment.scheduled_for <= today))),
                        LearningMemory.working["round_deferral"].as_string().is_(None))
                 .order_by(UnitSource.material_id,
                           case((LearningUnit.status == "active", 0), (LearningUnit.status == "paused", 1), else_=2),

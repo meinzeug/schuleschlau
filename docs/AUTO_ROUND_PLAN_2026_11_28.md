@@ -114,6 +114,14 @@ Fremde Kinder, andere Quellenrevisionen, zukünftige Termine, zurückgestellte
 Runden, Vokabelrunden und bekannte fehlerhafte Altinhalte bleiben ausgeschlossen. Wiederholte Scheduler- und Listenaufrufe
 erzeugen keine Aufträge, Kosten oder neuen Lernnachweise; vorhandene Antworten
 bleiben unverändert. Künstliche Tests prüfen diese Fälle auf SQLite und PostgreSQL.
+Bei einer mit einem Elternauftrag verknüpften Runde gilt für den Direktverweis
+zusätzlich dessen tatsächliches `scheduled_for` im Kalender des Kindes. Ein
+zukünftiger Termin oder ein Auftrag eines anderen Kindes wird nicht als
+startbereit angezeigt; ein Auftrag ohne Starttermin oder mit heutigem Termin
+bleibt zugänglich. Eine andere bereits fällige Runde kann weiterhin als
+Direktverweis angeboten werden.
+Der Test deckt auch wiederholte Statusabrufe und den Erhalt früherer Antworten
+ab. Die Anzeige startet keine Vorbereitung und verschiebt keinen Elternauftrag.
 Die vollständige Browser- und Echtanbieterabnahme
 steht weiterhin aus.
 1. Trigger ausschließlich an einer gespeicherten bestätigten Heft-/Lernweg-
