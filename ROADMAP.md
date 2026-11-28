@@ -1390,6 +1390,12 @@ Bei der Bestandsaufnahme vom 31.10. waren physische Android- und aktuelle sichtb
 
 - [ ] **P1 – Alle Kinderansichten sprachlich und in ihrer Bedienung entrümpeln**
 
+  - [x] **Hausaufgabenfilter ohne verdeckende Tastatur zurücksetzen.**
+    Nach Filterwechsel oder bewusstem Zurücksetzen wird der Suchfokus
+    freigegeben. Synthetische Widgettests prüfen 320 und 390 Pixel,
+    vergrößerte Schrift und den Sitzungswechsel; eine echte Android-Tastatur
+    wurde dabei nicht beobachtet.
+
   - [x] **Fotostatus und nicht verfügbare Runden klar anzeigen.** Ein voller
     Fototag nennt vorgemerkte, neue und bereits bestätigte Seiten entsprechend
     dem tatsächlichen Zustand. Eine nicht mehr zugängliche Runde führt Kinder
