@@ -1239,17 +1239,40 @@ class _MaterialReviewState extends State<MaterialReview>
         'checked',
         'checked_with_gaps',
       }.contains(automaticReview?['status']);
+  bool get visualOnlyPage {
+    final data = widget.data;
+    final observations = data['visual_observations'];
+    return data['legibility'] == 'partial' &&
+        [
+          'subject',
+          'topic',
+          'content',
+        ].every((key) => (data[key] ?? '').toString().trim().isEmpty) &&
+        observations is List &&
+        observations.isNotEmpty;
+  }
+
   Widget automaticReviewNotice() {
     final review = automaticReview!;
     final status = review['status'];
-    final title = switch (status) {
-      'checking' => 'Die KI gleicht Foto und Abschrift ab.',
-      'checked' => 'Foto und Abschrift automatisch abgeglichen.',
-      'checked_with_gaps' =>
-        'Automatisch abgeglichen · Lesestellen bleiben offen.',
-      _ => 'Der automatische Abgleich hat nicht geklappt.',
-    };
-    final message = widget.state.isChild
+    final title = visualOnlyPage
+        ? switch (status) {
+            'checking' => 'Die KI prüft dein Foto.',
+            'checked' || 'checked_with_gaps' => 'Dein Foto wurde geprüft.',
+            _ => 'Der automatische Abgleich hat nicht geklappt.',
+          }
+        : switch (status) {
+            'checking' => 'Die KI gleicht Foto und Abschrift ab.',
+            'checked' => 'Foto und Abschrift automatisch abgeglichen.',
+            'checked_with_gaps' =>
+              'Automatisch abgeglichen · Lesestellen bleiben offen.',
+            _ => 'Der automatische Abgleich hat nicht geklappt.',
+          };
+    final message = visualOnlyPage
+        ? (widget.state.isChild
+              ? null
+              : 'Es wurde kein Text erkannt. Bildhinweise sind keine Lernquelle.')
+        : widget.state.isChild
         ? (status == 'checked_with_gaps' || status == 'failed'
               ? 'Offene Stellen können deine Eltern prüfen.'
               : null)
@@ -2242,8 +2265,17 @@ class _MaterialReviewState extends State<MaterialReview>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              heading('Was steht in diesem Material?'),
-              sourceReadingTools(),
+              heading(
+                visualOnlyPage
+                    ? 'Bildhinweis'
+                    : 'Was steht in diesem Material?',
+              ),
+              if (visualOnlyPage)
+                const Text(
+                  'Es wurde kein Text erkannt. Fach und Bedeutung sind offen.',
+                )
+              else
+                sourceReadingTools(),
               MaterialVisualReview(
                 state: widget.state,
                 data: d,
@@ -2265,7 +2297,11 @@ class _MaterialReviewState extends State<MaterialReview>
                         ? null
                         : () => setState(() => editing = true),
                     icon: Icon(Icons.edit_outlined),
-                    label: Text('Erkannten Text verbessern'),
+                    label: Text(
+                      visualOnlyPage
+                          ? 'Angaben ergänzen'
+                          : 'Erkannten Text verbessern',
+                    ),
                   ),
               ],
               if (editing)
@@ -2321,7 +2357,7 @@ class _MaterialReviewState extends State<MaterialReview>
                   icon: Icon(Icons.undo_rounded),
                   label: Text('Eigene Korrektur zurücknehmen'),
                 ),
-              if (canConfirm) ...[
+              if (canConfirm && (!visualOnlyPage || dirty)) ...[
                 if (wordPreview != null) ...[
                   wordPreviewPanel(),
                   SizedBox(height: 16),
@@ -2344,7 +2380,10 @@ class _MaterialReviewState extends State<MaterialReview>
             d['confirmed'] == true &&
             wordPreview != null)
           savedWordPanel(),
-        if (d['purpose'] != 'exam' && d['confirmed'] && widget.showUnitAction)
+        if (d['purpose'] != 'exam' &&
+            d['confirmed'] &&
+            widget.showUnitAction &&
+            !visualOnlyPage)
           Panel(
             color: context.palette.mint,
             child: Column(
@@ -2384,7 +2423,8 @@ class _MaterialReviewState extends State<MaterialReview>
           ),
         if (d['purpose'] != 'exam' &&
             d['confirmed'] == true &&
-            d['synthetic'] != true)
+            d['synthetic'] != true &&
+            !visualOnlyPage)
           TextButton.icon(
             icon: Icon(Icons.chat_bubble_outline_rounded),
             label: Text('Fragen zu dieser Heftseite'),
@@ -2717,6 +2757,10 @@ class _MaterialReviewState extends State<MaterialReview>
             'Dieses Foto ist schwer zu lesen. Deine Eltern können es prüfen.',
             warning: true,
           )
+        else if (visualOnlyPage)
+          const Notice(
+            'Dein Foto ist gespeichert. Deine Eltern können sich die Zeichnung ansehen.',
+          )
         else
           Panel(
             child: Column(
@@ -2839,7 +2883,10 @@ class _MaterialReviewState extends State<MaterialReview>
             d['confirmed'] == true &&
             wordPreview != null)
           savedWordPanel(),
-        if (d['purpose'] != 'exam' && confirmed && widget.showUnitAction) ...[
+        if (d['purpose'] != 'exam' &&
+            confirmed &&
+            widget.showUnitAction &&
+            !visualOnlyPage) ...[
           SizedBox(height: 16),
           ActionButton(
             label: languageMaterial ? 'Wörter & Sprache üben' : 'Jetzt lernen',
@@ -2867,7 +2914,10 @@ class _MaterialReviewState extends State<MaterialReview>
             },
           ),
         ],
-        if (d['purpose'] != 'exam' && confirmed && d['synthetic'] != true) ...[
+        if (d['purpose'] != 'exam' &&
+            confirmed &&
+            d['synthetic'] != true &&
+            !visualOnlyPage) ...[
           SizedBox(height: 12),
           TextButton.icon(
             icon: Icon(Icons.translate_rounded),
@@ -2893,6 +2943,7 @@ class _MaterialReviewState extends State<MaterialReview>
         ],
         if (d['purpose'] != 'exam' &&
             d['synthetic'] != true &&
+            !visualOnlyPage &&
             ['review', 'confirmed'].contains(d['status']))
           LearningTips(
             widget.state,

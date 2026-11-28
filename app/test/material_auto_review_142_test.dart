@@ -66,7 +66,8 @@ class Fixture {
   final data = ValueNotifier<Json>(page());
   late GoRouter router;
   final String role;
-  Fixture({this.role = 'child'}) {
+  final bool showUnitAction;
+  Fixture({this.role = 'child', this.showUnitAction = false}) {
     if (role == 'parent') {
       state.user = {
         'id': 'synthetic-parent-user',
@@ -99,7 +100,7 @@ class Fixture {
                   state,
                   value,
                   onRefresh: () {},
-                  showUnitAction: false,
+                  showUnitAction: showUnitAction,
                   simpleChild: role == 'child',
                 ),
               ),
@@ -155,6 +156,65 @@ void main() {
     await (FontLoader(
       'Nunito',
     )..addFont(rootBundle.load('assets/fonts/Nunito.ttf'))).load();
+  });
+  for (final width in [320.0, 390.0]) {
+    testWidgets(
+      'visual-only page does not offer unavailable child actions at $width',
+      (tester) async {
+        final f = Fixture(showUnitAction: true);
+        addTearDown(f.dispose);
+        f.data.value = page(automatic: 'checked_with_gaps', empty: true)
+          ..addAll({
+            'subject': '',
+            'topic': '',
+            'legibility': 'partial',
+            'visual_observations': [
+              {'description': 'Vier Balken', 'uncertainty': 'Bedeutung offen'},
+            ],
+            'uncertainties': ['Keine Beschriftung.'],
+          });
+        await f.open(tester, width: width);
+        expect(
+          find.textContaining('Dein Foto ist gespeichert.'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('Dein Foto wurde geprüft.'), findsOneWidget);
+        expect(find.text(' · '), findsNothing);
+        expect(find.text('Jetzt lernen'), findsNothing);
+        expect(find.text('Wörter aus dieser Seite'), findsNothing);
+        expect(find.text('Frag nach'), findsNothing);
+        expect(find.textContaining('Foto und Abschrift'), findsNothing);
+        expect(f.calls, isEmpty);
+        expect(tester.takeException(), isNull);
+        await f.close(tester);
+      },
+    );
+  }
+  testWidgets('parent can inspect and supplement a visual-only page', (
+    tester,
+  ) async {
+    final f = Fixture(role: 'parent', showUnitAction: true);
+    addTearDown(f.dispose);
+    f.data.value = page(automatic: 'checked_with_gaps', empty: true)
+      ..addAll({
+        'subject': '',
+        'topic': '',
+        'legibility': 'partial',
+        'visual_observations': [
+          {'description': 'Vier Balken', 'uncertainty': 'Bedeutung offen'},
+        ],
+        'uncertainties': ['Keine Beschriftung.'],
+      });
+    await f.open(tester);
+    expect(find.text('Bildhinweis'), findsOneWidget);
+    expect(find.textContaining('Es wurde kein Text erkannt.'), findsWidgets);
+    expect(find.text('Bestätigung speichern'), findsNothing);
+    expect(find.text('Fragen zu dieser Heftseite'), findsNothing);
+    await tap(tester, find.text('Angaben ergänzen'));
+    expect(textField('Erkannter Unterrichtsstoff'), findsOneWidget);
+    expect(f.calls, isEmpty);
+    expect(tester.takeException(), isNull);
+    await f.close(tester);
   });
   for (final role in ['child', 'parent']) {
     for (final status in [
