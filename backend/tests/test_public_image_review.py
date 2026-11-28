@@ -27,6 +27,136 @@ def generated(api, image_case):
     return case, creator
 
 
+@pytest.mark.parametrize('phase', ['reserve', 'publish'])
+def test_review_serializes_account_disable_with_authority(api, image_case, monkeypatch, phase):
+    """Account changes must not commit while a review mutation is authorized."""
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    from fastapi.testclient import TestClient
+    from schulpilot import public_image_review
+    from schulpilot.db import User, engine
+    from schulpilot.main import app
+    from sqlalchemy import text, update
+    from sqlalchemy.exc import OperationalError
+
+    if engine.dialect.name != 'postgresql':
+        pytest.skip('Requires independent PostgreSQL row locks')
+    case, creator = generated(api, image_case)
+    entered, release = threading.Event(), threading.Event()
+    if phase == 'reserve':
+        original = public_image_review.public_review_input
+
+        def pause(db, selector, image):
+            entered.set()
+            assert release.wait(timeout=15), 'test did not release the reservation'
+            return original(db, selector, image)
+
+        monkeypatch.setattr(public_image_review, 'public_review_input', pause)
+        headers = dict(api.headers)
+
+        def action():
+            with TestClient(app, headers=headers) as client:
+                return client.post('/api/units/' + case['unit'] + '/public-image/review',
+                                   headers={'Idempotency-Key': 'artificial-review-disable-key'})
+    else:
+        enqueue_after_image(creator)
+        with DB.begin() as db:
+            job = db.scalar(select(Job).where(Job.kind == 'public_image_review'))
+            job.status = 'running'
+            jid = job.id
+        monkeypatch.setattr(public_image_review, 'request_review', lambda *a, **kw: Result(
+            {'verdict': 'consistent', 'observations': ['Synthetic'], 'limitations': []},
+            1, 2, 1000, cost_source='reported'))
+        original = public_image_review.authority
+        calls = 0
+
+        def pause(db, job):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                entered.set()
+                assert release.wait(timeout=15), 'test did not release publication'
+            return original(db, job)
+
+        monkeypatch.setattr(public_image_review, 'authority', pause)
+
+        def action():
+            return review_image(jid)
+
+    blocked = False
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        result = pool.submit(action)
+        try:
+            assert entered.wait(timeout=15), 'review did not reach authorization guard'
+            try:
+                with DB.begin() as editor:
+                    editor.execute(text("SET LOCAL lock_timeout = '500ms'"))
+                    editor.execute(update(User).where(User.id == case['parent']).values(disabled=True))
+            except OperationalError as error:
+                assert getattr(error.orig, 'sqlstate', None) == '55P03'
+                blocked = True
+        finally:
+            release.set()
+        response = result.result(timeout=30)
+    assert blocked, f'account change committed during review {phase}'
+    if phase == 'reserve':
+        assert response.status_code == 202, response.text
+    else:
+        with DB() as db:
+            assert db.get(Job, jid).status == 'completed'
+
+
+@pytest.mark.parametrize('phase', ['reserve', 'publish'])
+def test_review_account_lock_conflict_never_waits_or_loses_cost(api, image_case, monkeypatch, phase):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from fastapi.testclient import TestClient
+    from schulpilot import public_image_review
+    from schulpilot.db import User, engine
+    from schulpilot.main import app
+    from sqlalchemy import update
+
+    if engine.dialect.name != 'postgresql':
+        pytest.skip('Requires independent PostgreSQL row locks')
+    case, creator = generated(api, image_case)
+    if phase == 'reserve':
+        headers = dict(api.headers)
+
+        def action():
+            with TestClient(app, headers=headers) as client:
+                return client.post('/api/units/' + case['unit'] + '/public-image/review',
+                                   headers={'Idempotency-Key': 'artificial-review-lock-key'})
+    else:
+        enqueue_after_image(creator)
+        with DB.begin() as db:
+            job = db.scalar(select(Job).where(Job.kind == 'public_image_review'))
+            job.status = 'running'
+            jid = job.id
+        monkeypatch.setattr(public_image_review, 'request_review', lambda *a, **kw: Result(
+            {'verdict': 'consistent', 'observations': ['Synthetic'], 'limitations': []},
+            1, 2, 1000, cost_source='reported'))
+
+        def action():
+            return review_image(jid)
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with DB.begin() as blocker:
+            blocker.execute(update(User).where(User.id == case['parent']).values(disabled=User.disabled))
+            response = pool.submit(action).result(timeout=15)
+            if phase == 'reserve':
+                assert response.status_code == 409, response.text
+    with DB() as db:
+        if phase == 'reserve':
+            assert db.query(Job).filter(Job.kind == 'public_image_review').count() == 0
+        else:
+            job = db.get(Job, jid)
+            usage = db.scalar(select(Usage).where(Usage.job_id == jid))
+            review = db.scalar(select(PublicImageReview))
+            assert job.status == 'failed' and review.status == 'unavailable'
+            assert usage.status == 'failed_billed' and usage.cost_micros == 1000
+
+
 def test_auto_review_is_one_separately_reserved_public_job(api, image_case, monkeypatch):
     case, creator = generated(api, image_case)
     enqueue_after_image(creator)

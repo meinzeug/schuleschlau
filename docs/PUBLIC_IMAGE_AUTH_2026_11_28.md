@@ -23,6 +23,20 @@ HTTP 409 statt wartend behandelt; dadurch entsteht keine neue User-/Session-
 Sperrreihenfolge. Diese Probe simuliert die Statusänderung direkt in der
 Testdatenbank, keinen vollständigen Admin-Oberflächenablauf.
 
+Die unabhängig reservierte KI-Bildprüfung hatte denselben Kontowettlauf
+sowohl beim Anlegen des Prüfauftrags als auch nach der Anbieterantwort vor
+dem Speichern des Urteils. Beide Pfade verwenden nun ebenfalls den bestehenden
+Benutzer-/Sitzungs-Guard. Bei einer bereits gehaltenen Benutzersperre wird
+nicht gewartet; im Ergebnisfall bleibt eine bereits gemeldete Anbietergebühr
+erhalten und das Urteil unveröffentlicht. Vier künstliche PostgreSQL-Rennen
+prüfen Reservierung, Ergebnisablage, Sperrkonflikt und Kostenverhalten.
+
+Die GET-Auslieferung prüft die Berechtigung beim Abruf und bindet das Bild an
+die aktuelle öffentliche Katalogfassung und den gespeicherten Bildhash.
+Eine bereits laufende HTTP-Antwort lässt sich durch einen späteren Widerruf
+nicht zurückholen; diese Feststellung ist keine Zusicherung einer atomaren
+Sperre aller Leseantworten gegen jede parallele Kontoänderung.
+
 Isolierte PostgreSQL-Tests ändern Sitzung oder Familienberechtigung während
 des Wartens, jeweils mit und ohne bereits vorhandenes öffentliches Bild. Sie
 prüfen, dass weder ein neuer Auftrag noch eine Reservierung entsteht. Ein

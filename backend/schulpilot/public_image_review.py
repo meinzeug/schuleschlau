@@ -80,9 +80,9 @@ def queue(db, unit, child, user, session, image, selector, spec, *, explicit=Fal
     authority_snapshot = SimpleNamespace(child_id=child.id, payload={
         'unit_id': unit.id, 'family_id': child.family_id, 'user_id': user.id,
         'session_id': session.id, 'selector': selector, 'lookup_key': lookup_key(spec)})
-    from .security import lock_session_after_child
+    from .schulbuddy import lock_sender_after_child
 
-    lock_session_after_child(db, authority_snapshot.payload['user_id'], authority_snapshot.payload['session_id'])
+    lock_sender_after_child(db, authority_snapshot.payload['user_id'], authority_snapshot.payload['session_id'])
 
     def recheck():
         db.expire_all()
@@ -287,9 +287,9 @@ def process(job_id):
                 return
             db.execute(update(LearningUnit).where(LearningUnit.id == job.payload['review_unit_id']).values(status=LearningUnit.status))
             db.execute(update(Child).where(Child.id == job.child_id).values(grade=Child.grade))
-            from .security import lock_session_after_child
+            from .schulbuddy import lock_sender_after_child
 
-            lock_session_after_child(db, job.payload['user_id'], job.payload['session_id'])
+            lock_sender_after_child(db, job.payload['user_id'], job.payload['session_id'])
             db.expire_all()
             _, _, _, current_spec, current_image, public_input = authority(db, job)
             row = db.scalar(select(PublicImageReview).where(PublicImageReview.image_key == current_image.cache_key).with_for_update())
