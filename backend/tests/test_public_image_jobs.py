@@ -398,6 +398,84 @@ def test_changed_authority_cannot_reserve_image_after_waiting_for_unit(api, imag
     assert after == before
 
 
+def test_account_disable_cannot_commit_during_image_reservation(api, image_case, monkeypatch):
+    """A database account update must serialize with the short reservation."""
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    from fastapi.testclient import TestClient
+    from schulpilot import public_image_jobs
+    from schulpilot.db import User, engine
+    from schulpilot.main import app
+    from sqlalchemy import text, update
+    from sqlalchemy.exc import OperationalError
+
+    if engine.dialect.name != 'postgresql':
+        pytest.skip('Requires independent PostgreSQL row locks')
+    case, _, _ = image_case
+    entered, release = threading.Event(), threading.Event()
+    original_spec = public_image_jobs.unit_spec
+
+    def pause_after_guard(db, unit):
+        entered.set()
+        assert release.wait(timeout=15), 'test did not release the image request'
+        return original_spec(db, unit)
+
+    monkeypatch.setattr(public_image_jobs, 'unit_spec', pause_after_guard)
+    headers = dict(api.headers)
+
+    def request():
+        with TestClient(app, headers=headers) as client:
+            return start(client, case, 'synthetic-disabled-image-key')
+
+    blocked = False
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        result = pool.submit(request)
+        try:
+            assert entered.wait(timeout=15), 'request did not reach its authorization guard'
+            try:
+                with DB.begin() as editor:
+                    editor.execute(text("SET LOCAL lock_timeout = '500ms'"))
+                    editor.execute(update(User).where(User.id == case['parent']).values(disabled=True))
+            except OperationalError as error:
+                assert getattr(error.orig, 'sqlstate', None) == '55P03'
+                blocked = True
+        finally:
+            release.set()
+        response = result.result(timeout=30)
+    assert blocked, 'account update committed while the image reservation was in flight'
+    assert response.status_code == 202, response.text
+
+
+def test_image_reservation_does_not_wait_on_locked_account(api, image_case):
+    """Avoid a Child → User wait against account changes taking User first."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from fastapi.testclient import TestClient
+    from schulpilot.db import User, engine
+    from schulpilot.main import app
+    from sqlalchemy import update
+
+    if engine.dialect.name != 'postgresql':
+        pytest.skip('Requires independent PostgreSQL row locks')
+    case, _, calls = image_case
+    headers = dict(api.headers)
+
+    def request():
+        with TestClient(app, headers=headers) as client:
+            return start(client, case, 'synthetic-locked-account-key')
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with DB.begin() as blocker:
+            blocker.execute(update(User).where(User.id == case['parent']).values(disabled=User.disabled))
+            response = pool.submit(request).result(timeout=15)
+            assert response.status_code == 409, response.text
+    with DB() as db:
+        assert db.query(Job).filter(Job.kind == 'public_image').count() == 0
+        assert db.query(Usage).filter(Usage.function == 'public_image').count() == 0
+    assert calls == []
+
+
 def test_different_family_reuses_same_public_picture_after_authorization(api, image_case, mailbox):
     from conftest import HEADERS, create_child, register
     from fastapi.testclient import TestClient
