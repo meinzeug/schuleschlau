@@ -62,7 +62,8 @@ def seed_previous_clarification(book):
         return previous.id
 
 
-def run_clarification(book, previous_id, *, real_provider, expect_success=True):
+def run_clarification(book, previous_id, *, real_provider, expect_success=True, verify_route=False,
+                      expect_reservation_denied=False):
     from conftest import _EXPECTED_TEST_DATABASE_URL, require_test_database
 
     require_test_database(engine, settings, _EXPECTED_TEST_DATABASE_URL)
@@ -75,6 +76,12 @@ def run_clarification(book, previous_id, *, real_provider, expect_success=True):
         "material_id": book["material_id"], "question": "Ich meine die erste Aufgabe.",
         "homework": {"action": "clarify", "analysis_id": previous_id, "draft": ""},
     }, headers={"Idempotency-Key": "isolated-clarify-fixed-artificial-001"})
+    if expect_reservation_denied:
+        assert response.status_code == 429
+        with DB() as db:
+            assert db.scalar(select(func.count()).select_from(Usage)) == 0
+            assert db.scalar(select(func.count()).select_from(Job).where(Job.child_id == book["child"]["id"])) == 0
+        return {"reservation_denied": True}
     assert response.status_code == 202
     turn_id = response.json()["id"]
     with DB() as db:
@@ -82,6 +89,10 @@ def run_clarification(book, previous_id, *, real_provider, expect_success=True):
         job_id = turn.job_id
         usage = list(db.scalars(select(Usage).where(Usage.job_id == job_id)))
         assert len(usage) == 1 and usage[0].status == "reserved"
+        if verify_route:
+            assert usage[0].reserved_micros <= 5_000_000
+            assert usage[0].model == os.environ["SCHOOLSCHLAU_ISOLATED_EXPECTED_MODEL"]
+            assert usage[0].route_snapshot["route"]["upstreams"] == [os.environ["SCHOOLSCHLAU_ISOLATED_EXPECTED_UPSTREAM"]]
         assert db.scalar(select(func.count()).select_from(Job).where(Job.child_id == book["child"]["id"])) == 1
         assert db.scalar(select(func.count()).select_from(Attempt)) == 0
         assert not db.get(Job, job_id).payload.get("local_check")
@@ -152,15 +163,14 @@ def test_failed_mock_clarification_is_not_retried(artificial_book, monkeypatch):
     assert summary["cost_micros_usd"] is None and summary["reserved_micros_usd"] > 0
 
 
-def run_with_isolated_route(artificial_book, *, real_provider):
+def run_with_isolated_route(artificial_book, *, real_provider, verify_route=False, expect_reservation_denied=False):
     from conftest import _EXPECTED_TEST_DATABASE_URL, require_test_database
 
     require_test_database(engine, settings, _EXPECTED_TEST_DATABASE_URL)
     assert engine.dialect.name == "sqlite"
     route_path = Path(os.environ["SCHOOLSCHLAU_ISOLATED_ROUTE"])
-    key_path = Path(os.environ["SCHOOLSCHLAU_ISOLATED_KEY"])
     repo_root = Path(__file__).resolve().parents[2]
-    for path in (route_path, key_path):
+    for path in (route_path,):
         assert path.is_file() and not path.is_symlink() and stat.S_IMODE(path.stat().st_mode) == 0o600
         assert not path.resolve().is_relative_to(repo_root)
     route = json.loads(route_path.read_text())
@@ -169,12 +179,19 @@ def run_with_isolated_route(artificial_book, *, real_provider):
     assert route.get("provider") == "openrouter" and route.get("privacy_approved") is True
     assert route.get("emergency_stop") is False and not route.get("production_block_reason")
     assert route.get("routing_policy", {}).get("enabled") is True
-    key = key_path.read_text().strip()
-    assert key
+    inherited_key = os.getenv("SCHOOLSCHLAU_ISOLATED_USE_INHERITED_KEY") == "1"
+    if inherited_key:
+        assert not os.getenv("SCHOOLSCHLAU_ISOLATED_KEY") and settings.openrouter_api_key
+    else:
+        key_path = Path(os.environ["SCHOOLSCHLAU_ISOLATED_KEY"])
+        assert key_path.is_file() and not key_path.is_symlink() and stat.S_IMODE(key_path.stat().st_mode) == 0o600
+        assert not key_path.resolve().is_relative_to(repo_root)
+        key = key_path.read_text().strip()
+        assert key
+        object.__setattr__(settings, "openrouter_api_key", key)
     previous_id = seed_previous_clarification(artificial_book)
     # Isolated test configuration and limits, never a copy of the production
     # ledger. Unknown costs retain the normal reservation in this test DB.
-    object.__setattr__(settings, "openrouter_api_key", key)
     object.__setattr__(settings, "real_data_approved", True)
     object.__setattr__(settings, "privacy_evidence", "Explicit fixed artificial clarification test")
     with DB.begin() as db:
@@ -184,24 +201,31 @@ def run_with_isolated_route(artificial_book, *, real_provider):
         config.encrypted_key = None
         family = db.get(Family, artificial_book["family_id"])
         family.call_limit = 1
-        family.budget_micros = 2_000_000
-    return run_clarification(artificial_book, previous_id, real_provider=real_provider)
+        family.budget_micros = 5_000_000
+    return run_clarification(artificial_book, previous_id, real_provider=real_provider, verify_route=verify_route,
+                             expect_reservation_denied=expect_reservation_denied)
 
 
-def test_isolated_route_configuration_with_mock(artificial_book, monkeypatch, tmp_path):
+@pytest.mark.parametrize("inherited", [False, True])
+def test_isolated_route_configuration_with_mock(artificial_book, monkeypatch, tmp_path, inherited):
     from test_model_routing import policy
 
     route = {"provider": "openrouter", "model": "openai/gpt-6.1-sol", "emergency_stop": False,
              "privacy_approved": True, "production_block_reason": "", "openrouter_free_only": False,
              "routing_policy": policy()}
     route_file = tmp_path / "route.json"
-    key_file = tmp_path / "artificial-key"
     route_file.write_text(json.dumps(route))
-    key_file.write_text("SYNTHETIC-NOT-A-REAL-KEY")
     route_file.chmod(0o600)
-    key_file.chmod(0o600)
     monkeypatch.setenv("SCHOOLSCHLAU_ISOLATED_ROUTE", str(route_file))
-    monkeypatch.setenv("SCHOOLSCHLAU_ISOLATED_KEY", str(key_file))
+    if inherited:
+        monkeypatch.setenv("SCHOOLSCHLAU_ISOLATED_USE_INHERITED_KEY", "1")
+        monkeypatch.delenv("SCHOOLSCHLAU_ISOLATED_KEY", raising=False)
+        object.__setattr__(settings, "openrouter_api_key", "SYNTHETIC-NOT-A-REAL-KEY")
+    else:
+        key_file = tmp_path / "artificial-key"
+        key_file.write_text("SYNTHETIC-NOT-A-REAL-KEY")
+        key_file.chmod(0o600)
+        monkeypatch.setenv("SCHOOLSCHLAU_ISOLATED_KEY", str(key_file))
     calls = []
 
     def request(_config, function, payload):
@@ -210,11 +234,46 @@ def test_isolated_route_configuration_with_mock(artificial_book, monkeypatch, tm
         return Result(output(analyze=True), 50, 80, 12)
 
     monkeypatch.setattr(tutor, "request_provider", request)
-    summary = run_with_isolated_route(artificial_book, real_provider=False)
+    monkeypatch.setenv("SCHOOLSCHLAU_ISOLATED_EXPECTED_MODEL", "openai/gpt-6.1-sol")
+    monkeypatch.setenv("SCHOOLSCHLAU_ISOLATED_EXPECTED_UPSTREAM", "azure")
+    summary = run_with_isolated_route(artificial_book, real_provider=False, verify_route=True)
     assert calls == ["tutor"] and summary["response_phase"] == "analyzed"
+
+
+@pytest.mark.parametrize("reserved,denied", [(5_000_000, False), (5_000_001, True)])
+def test_isolated_budget_boundary_with_mock(artificial_book, monkeypatch, tmp_path, reserved, denied):
+    from test_model_routing import policy
+
+    synthetic_policy = policy()
+    for route in synthetic_policy["routes"].values():
+        route["reserve_micros"] = reserved
+    route = {"provider": "openrouter", "model": "openai/gpt-6.1-sol", "emergency_stop": False,
+             "privacy_approved": True, "production_block_reason": "", "openrouter_free_only": False,
+             "reserve_micros": reserved, "global_limit_micros": 6_000_000, "routing_policy": synthetic_policy}
+    route_file = tmp_path / "route.json"
+    key_file = tmp_path / "artificial-key"
+    route_file.write_text(json.dumps(route))
+    key_file.write_text("SYNTHETIC-NOT-A-REAL-KEY")
+    route_file.chmod(0o600)
+    key_file.chmod(0o600)
+    monkeypatch.setenv("SCHOOLSCHLAU_ISOLATED_ROUTE", str(route_file))
+    monkeypatch.setenv("SCHOOLSCHLAU_ISOLATED_KEY", str(key_file))
+    monkeypatch.setenv("SCHOOLSCHLAU_ISOLATED_EXPECTED_MODEL", "openai/gpt-6.1-sol")
+    monkeypatch.setenv("SCHOOLSCHLAU_ISOLATED_EXPECTED_UPSTREAM", "azure")
+    calls = []
+
+    def request(_config, function, _payload):
+        calls.append(function)
+        return Result(output(analyze=True), 50, 80, 12)
+
+    monkeypatch.setattr(tutor, "request_provider", request)
+    summary = run_with_isolated_route(artificial_book, real_provider=False, verify_route=True,
+                                      expect_reservation_denied=denied)
+    assert calls == ([] if denied else ["tutor"])
+    assert summary == {"reservation_denied": True} if denied else summary["reserved_micros_usd"] == reserved
 
 
 @pytest.mark.skipif(os.getenv("SCHOOLSCHLAU_ISOLATED_CLARIFY_REAL_AI") != "1",
                     reason="Explicit opt-in required for a single isolated real-provider call")
 def test_fixed_clarification_with_real_provider(artificial_book):
-    run_with_isolated_route(artificial_book, real_provider=True)
+    run_with_isolated_route(artificial_book, real_provider=True, verify_route=True)

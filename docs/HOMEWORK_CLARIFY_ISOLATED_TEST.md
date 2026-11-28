@@ -12,16 +12,23 @@ quellengebundene Übersicht sowie, dass keine Lernversuche entstehen.
 
 Für einen ausdrücklich freigegebenen echten Aufruf muss
 `SCHOOLSCHLAU_ISOLATED_CLARIFY_REAL_AI=1` gesetzt sein. Die Variablen
-`SCHOOLSCHLAU_ISOLATED_ROUTE` und `SCHOOLSCHLAU_ISOLATED_KEY` verweisen auf
-getrennte, außerhalb des Repositories liegende reguläre Dateien mit Modus
+`SCHOOLSCHLAU_ISOLATED_ROUTE` und optional `SCHOOLSCHLAU_ISOLATED_KEY` verweisen
+auf getrennte, außerhalb des Repositories liegende reguläre Dateien mit Modus
 `0600`. Die erste enthält eine ausdrücklich für den künstlichen Test geprüfte
 OpenRouter-Konfiguration ohne Schlüssel, die zweite ausschließlich den
-Zugangsschlüssel. Keine Werte in Befehle, Git oder Ausgaben schreiben. Die
+Zugangsschlüssel. Alternativ darf der serverlokale Prozess den vorhandenen
+Schlüssel direkt aus seiner Umgebung verwenden: Dafür
+`SCHOOLSCHLAU_ISOLATED_USE_INHERITED_KEY=1` setzen und keinen Schlüsselpfad
+angeben. Modell und einzelner Upstream müssen zusätzlich über
+`SCHOOLSCHLAU_ISOLATED_EXPECTED_MODEL` und
+`SCHOOLSCHLAU_ISOLATED_EXPECTED_UPSTREAM` mit der reservierten Route
+übereinstimmen, bevor der Worker aufgerufen wird. Keine Schlüsselwerte in
+Befehle, Git oder Ausgaben schreiben. Die
 normalen Modell-, Anbieter-, Preis- und Datenschutzprüfungen bleiben aktiv.
 
 `pytest -q -s backend/tests/test_homework_clarify_real_ai_optin.py::test_fixed_clarification_with_real_provider`
 erstellt die isolierte SQLite-Testdatenbank über die bestehende Testfixture.
-Sie erhält für diesen einen Test ein Limit von einem Aufruf und höchstens zwei
+Sie erhält für diesen einen Test ein Limit von einem Aufruf und höchstens fünf
 USD Gesamtreservierung. Die Ausgabe nennt Status, Modell, Kostenquelle und
 gemeldete beziehungsweise unbekannte Kosten; sie enthält keine Modelltexte.
 Nach der Prüfung sind die temporären Dateien und die Testdatenbank zu löschen.
