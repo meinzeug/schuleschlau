@@ -11,6 +11,7 @@ import hashlib
 
 from fastapi import HTTPException
 from sqlalchemy import select, update
+from sqlalchemy.exc import OperationalError
 
 from .config import runtime_settings
 from .db import (
@@ -19,6 +20,7 @@ from .db import (
     Family,
     Installation,
     Job,
+    LearningUnit,
     Material,
     ProviderConfig,
     SchoolDay,
@@ -735,6 +737,49 @@ def _refresh_day(db, job):
     _write(day, state, sources=_sources(db, day), day_revision=day.revision)
 
 
+def _lock_source_units(db, job):
+    """Take only this child's currently linked Unit locks in stable order."""
+    from .materials import lock_material_units
+
+    material_id = job.payload.get("material_id") if isinstance(job.payload, dict) else None
+    if not isinstance(material_id, str) or not material_id:
+        raise ProviderError("Die Heftseite ist nicht mehr verfügbar.")
+    return lock_material_units(db, job.child_id, material_id)
+
+
+def _source_units_unchanged(db, job, locked):
+    from .materials import material_unit_query
+
+    return set(db.scalars(material_unit_query(job.child_id, job.payload["material_id"]))).issubset(locked)
+
+
+def _try_lock_review_sender(db, job):
+    """NOWAIT actor locks under a savepoint; failure must still settle cost.
+
+    Unlike the public API helper, a lock conflict cannot roll back the whole
+    outer transaction: this worker must still record an already-paid failure.
+    Actual origin, session and family permissions are checked again by guard.
+    """
+    value = job.payload.get(KEY) if isinstance(job.payload, dict) else None
+    actor = value.get("origin") if isinstance(value, dict) else None
+    if not isinstance(actor, dict) or not all(isinstance(actor.get(key), str) and actor[key]
+                                              for key in ("user_id", "session_id")):
+        return False
+    if db.bind.dialect.name == "sqlite":
+        return True  # Child update already holds SQLite's writer lock.
+    if db.bind.dialect.name != "postgresql":
+        raise RuntimeError("Review sender serialization needs PostgreSQL or SQLite")
+    try:
+        with db.begin_nested():
+            user = db.scalar(select(User.id).where(User.id == actor["user_id"]).with_for_update(read=True, nowait=True))
+            session = db.scalar(select(Session.id).where(Session.id == actor["session_id"]).with_for_update(nowait=True))
+            return bool(user and session)
+    except OperationalError as error:
+        if getattr(error.orig, "sqlstate", None) != "55P03":
+            raise
+        return False
+
+
 def process(job_id):
     """One request, normal settlement, and a source-bound CAS publication."""
     result = None
@@ -770,11 +815,21 @@ def process(job_id):
             job = db.get(Job, job_id)
             if not job or job.status != "running":
                 return
+            locked_units = _lock_source_units(db, job)
             db.execute(update(Child).where(Child.id == job.child_id).values(grade=Child.grade))
             db.refresh(job)
             if job.status != "running":
                 return
+            actor = job.payload.get(KEY, {}).get("origin", {})
+            if not isinstance(actor, dict) or not all(isinstance(actor.get(key), str) and actor[key]
+                                                     for key in ("user_id", "session_id")):
+                raise ProviderError("Die Anmeldung für diese Seitenprüfung ist nicht mehr verfügbar.")
+            from .schulbuddy import lock_sender_after_child
+
+            lock_sender_after_child(db, actor["user_id"], actor["session_id"])
             material, snapshot, _, _ = guard(db, job)
+            if not _source_units_unchanged(db, job, locked_units):
+                raise ProviderError("Zu dieser Heftseite ist eine neue Runde hinzugekommen. Bitte die Seite erneut prüfen.")
             current_image = read(material.path)
             if (
                 not image or current_image is None
@@ -815,11 +870,23 @@ def process(job_id):
             material.quality_warnings = quality
             material.extraction_provider = values["provider"]
             material.extraction_model = values["model"]
+            previous_revision = material.revision
             material.revision += 1
             material.confirmed = True
             material.confirmation_digest = None  # never impersonate a human reading consent
             material.status = "confirmed"
             saved = save_snapshot(db, material, "auto_check", pass_receipt, allow_empty=True)
+            if locked_units:
+                from .learning_controller import observe
+                from .source_lineage import invalidate_dependents
+
+                invalidate_dependents(db, material, previous_revision)
+                db.flush()
+                for unit_id in sorted(locked_units):
+                    unit = db.get(LearningUnit, unit_id)
+                    if unit:
+                        observe(db, unit, "material_revised", "source:" + material.id + ":" + str(material.revision),
+                                ["material:" + material.id + ":" + str(material.revision)])
             from .notebook_auto import arm
 
             actor = job.payload[KEY]["origin"]
@@ -835,10 +902,20 @@ def process(job_id):
             job = db.get(Job, job_id)
             if not job or job.status != "running":
                 return
+            try:
+                locked_units = _lock_source_units(db, job)
+            except ProviderError:
+                locked_units = None
             db.execute(update(Child).where(Child.id == job.child_id).values(grade=Child.grade))
+            db.refresh(job)
+            if job.status != "running":
+                return
             # Revalidate sources/access before attaching any operational result.
             # A revoked session/policy/source is not permission to auto-accept.
             try:
+                if (locked_units is None or not _try_lock_review_sender(db, job)
+                        or not _source_units_unchanged(db, job, locked_units)):
+                    raise ProviderError("Die Rechte oder verknüpfte Runden wurden geändert.")
                 material, snapshot, _, _ = guard(db, job)
             except (ProviderError, HTTPException, ValueError, TypeError):
                 material = None
@@ -872,7 +949,7 @@ def process(job_id):
                     else Result({}, 0, 0, None if sent else 0, cost_source="unknown" if sent else "cancelled"),
                     failed=True,
                 )
-            value = job.payload.get(KEY)
+            value = job.payload.get(KEY) if isinstance(job.payload, dict) else None
             value = value if isinstance(value, dict) else {}
             actor = value.get("origin")
             actor = actor.get("user_id", "system") if isinstance(actor, dict) else "system"

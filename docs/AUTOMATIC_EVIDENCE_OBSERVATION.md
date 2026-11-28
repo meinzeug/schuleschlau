@@ -198,3 +198,30 @@ Parallelstarts geprüfte Lernwegverknüpfung, erneute Quellen-/Familien-/Tarif-
 und Anbieterprüfung sowie getrennte Kostenreservierung. Das Öffnen der Runde
 oder der Hinweis dürfen keine KI starten. Erst nach diesen Prüfungen und
 Mehrgeräte-/Fehler-/Erhaltstests darf eine solche Aktion angeboten werden.
+
+## Automatische Gegenprüfung einer bereits verknüpften Quelle
+
+Die zweite Fotoerkennung läuft weiterhin als einzelner regulär reservierter
+Anbieterauftrag; während des externen Aufrufs werden keine Einheiten- oder
+Kindersperren gehalten. Für die anschließende Veröffentlichung sperrt der
+Worker vorhandene verknüpfte Einheiten in stabiler ID-Reihenfolge vor dem Kind.
+Danach prüft er Sitzung, Familie, Quelle und Anbieter erneut und kontrolliert,
+ob zwischenzeitlich eine weitere Einheit verknüpft wurde. Bei einer neuen
+Verknüpfung wird die Gegenprüfung nicht veröffentlicht. Eine erfolgreiche
+Quellrevision markiert bestehende abhängige Einheiten als quellenveraltet;
+ihre Aufgaben und Antworten bleiben erhalten.
+
+Benutzer- und Sitzungssperren werden nur kurz und ohne Warten angefordert.
+Beim Fehlerpfad begrenzt ein Savepoint diese Sperrprüfung: Ein gesperrter oder
+nicht mehr berechtigter Absender verhindert den Quellprüfbeleg, aber nicht die
+normale Verbuchung eines bereits berechneten Anbieterfehlers. Es gibt keinen
+automatischen Folgeaufruf. Eine während des externen Aufrufs entzogene
+Berechtigung wird vor der Veröffentlichung erneut geprüft; die Prüfung macht
+den externen Aufruf selbst nicht rückwirkend ungeschehen.
+
+Sechs isolierte PostgreSQL-Parallelitätstests mit künstlichem Material und
+simulierten Anbieterantworten prüfen Einheitensperre, neu verknüpfte Einheit,
+Sitzungswiderruf vor und nach der abschließenden Prüfung sowie Abrechnung bei
+gesperrtem Benutzer und gesperrter Sitzung. Sie belegen diese konkreten
+Interleavings, keinen echten Anbieteraufruf und keine globale Freiheit von
+Deadlocks oder vollständige Atomarität aller Evidenz- und Veröffentlichungspfade.
