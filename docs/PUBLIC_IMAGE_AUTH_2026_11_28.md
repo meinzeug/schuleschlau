@@ -126,3 +126,27 @@ Bilder bleiben erhalten. Die bestehende 90-Tage-Frist für Usage und die
 Kinderlöschung entfernen auch quarantänisierte Belege: Die Warnung ist daher
 nicht unbegrenzt verfügbar. Diese Änderung verlängert keine Speicherfrist und
 ersetzt keine rechtzeitige administrative Klärung oder unabhängige Finanzbelege.
+
+Ein eigener PostgreSQL-Gegenlauf hält eine künstliche Bildanbieterantwort bzw.
+Bildprüfungsantwort fest, löscht das Kind und lässt die Antwort danach zurück.
+Kein spätes Bild oder Urteil wird veröffentlicht. Der an das Kind gebundene
+Usage-Beleg und Auftrag sind allerdings bereits kaskadiert gelöscht; der späte
+gemeldete Preis wird nicht gebucht und die alten Bucket-Werte bleiben bestehen.
+Das gilt auch für korrekte, nicht manipulierte Reservierungen. Die Tests zeigen
+kein Verhalten echter Anbieter und keine vollständige Prüfung anderer Jobarten.
+
+Ein möglicher Folgeentwurf braucht einen vor dem Netzaufruf dauerhaft und genau
+einmal angelegten, knapp befristeten betriebsbezogenen Abrechnungsbeleg mit
+unabhängigem zufälligem Auftragsschlüssel, tatsächlichem globalem Haltebetrag,
+Preisstatus und getrenntem Löschpfad. Beim Löschen müsste die Personenbindung
+atomar getrennt werden; ein späteres Ergebnis oder die Wiederaufnahme nach
+Absturz dürfte den globalen Saldo einmalig aktualisieren, aber keine Familien-,
+Kinder-, Material-, Sitzungs- oder Provider-Generierungskennung übernehmen.
+Unbekannte Preise und nicht rekonstruierbare Haltebeträge bleiben ausdrücklich
+ungeklärt. Der Entwurf erfordert eine eigene Speicherdauer, rechtliche Prüfung,
+Migrations- und Löschjournal-/Restore-Regeln sowie PostgreSQL-Rennen gegen
+Löschung, Reaper, Doppelantwort und Absturz. Ein zufälliger Schlüssel allein
+beweist keine Anonymität; Korrelationen mit Protokollen oder Anbieterbelegen
+müssen gesondert ausgeschlossen werden. Bis dahin wird weder ein fehlender Preis
+als null ausgewiesen noch ein individueller Beleg über Löschungen hinaus still
+weiter gespeichert.
