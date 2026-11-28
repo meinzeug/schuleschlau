@@ -1995,6 +1995,13 @@ Bei der Bestandsaufnahme vom 31.10. waren physische Android- und aktuelle sichtb
 
 - [ ] **P1 – Barrierearme mobile Führung nachweisen**
 
+  - [x] **Fachsuche und Rückmeldungsaktionen für Hilfstechniken benennen.**
+    Das Entfernen der Fachsuche ist beschriftet und an die aktuelle Sitzung
+    gebunden. Aktionen mehrerer Rückmeldungen nennen ihre Position, ohne
+    private Antworten im Label zu duplizieren. Synthetische Flutter- und
+    Chrome-Webrunnerprüfungen decken kleine Ansichten, große Schrift und den
+    Semantikbaum ab. Echte Screenreader- und Geräteabnahme bleibt offen.
+
   - [x] **Lernweg und Heftseiten als aufklappbar kennzeichnen.** Die
     Lernschritte, ihre Suche sowie die Heft- und Fotoansicht melden geöffneten
     und geschlossenen Zustand am bedienbaren Semantikknoten. Das Auf- und
