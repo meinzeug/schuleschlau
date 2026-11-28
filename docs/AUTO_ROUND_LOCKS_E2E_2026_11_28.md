@@ -30,17 +30,69 @@ zwei Aufrufe der Provider-Revisionssperre und fünf der Installationssperre. Die
 belegt nur das Erreichen dieser Funktionen in einem SQLite-Einzelprozess, nicht
 deren Korrektheit bei konkurrierenden PostgreSQL-Transaktionen.
 
-Die temporäre Datenbank ist nicht mehr vorhanden und die Modellausgabe wurde
-nicht gespeichert. Daher sind weder die konkrete Grafikzahl noch die tatsächlich
-aktivierte Aufgabenbindung nachträglich feststellbar. Die statische Codeprüfung
-zeigt: Der optionale Bruchproduktplan bindet, sofern seine Quellenregel zutrifft,
-die Aufgaben an `math_tasks`; ein entsprechender vorbereiteter Grafikvertrag
-für diese Produkte existiert nicht. Der vorhandene Erweiterungsvertrag gilt nur
+Die vorübergehend außerhalb der Sandbox wiedergefundene Testdatenbank erlaubte
+eine nachträgliche Rekonstruktion mit der gespeicherten künstlichen Quelle und
+dem ursprünglichen Code `b47a76ec`: Die Quellenregel traf zu und der spezielle
+Bruchproduktplan plante zwei Aufgaben. Ein entsprechender vorbereiteter
+Produktgrafikvertrag existierte damals nicht. Die ursprüngliche Modellausgabe
+wurde nicht gespeichert; die konkret beanstandete Zahl bleibt unbekannt. Der
+vorhandene Erweiterungsvertrag gilt nur
 für andere Etappen. Der allgemeine Bruchrenderer unterstützt Zähler höchstens
 so groß wie der Nenner und kann damit nicht alle unechten Produkte darstellen.
 Die Zahlenevidenzprüfung bleibt unverändert: Modellwerte müssen grundsätzlich
 in Beleg oder Aufgabenstellung stehen. Eine Fehlermeldung dieser Klasse belegt
 allein nicht, ob ein berechneter Ergebniswert oder eine erfundene Zahl vorlag.
 
-Testgeheimnisse und die befristete Routendatei wurden entfernt. Es gab keinen
-Produktivdatenzugriff und keinen Deployment-Schritt.
+## Wiederholung mit gebundener Produktgrafik
+
+Mit Stand `8bbee0ca` wurde der gesamte Ablauf einmal in einer neuen isolierten
+SQLite-Datenbank mit demselben fest definierten künstlichen Foto wiederholt.
+Die ausschließlich für diesen Test erstellte Route verwendete aktuelle
+öffentliche OpenRouter-Endpunktdaten, den festen Azure-Endpunkt, reguläre
+Reservierungen von jeweils 0,50 USD und den separat eingelesenen Schlüssel im
+Prozessspeicher. Die Bildkostenannahme war eine Testschätzung, keine Zusage
+eines Rechnungsmaximums. Keine Anbieterkonfiguration oder Daten aus der
+Produktionsinstallation wurden kopiert. Die tatsächlichen gemeldeten Kosten:
+
+| Auftrag | Modell | Ergebnis | Kosten USD |
+| --- | --- | --- | ---: |
+| Fotoerkennung | Luna | abgeschlossen | 0,001054 |
+| Gegenprüfung | Sol | abgeschlossen | 0,016480 |
+| Lernpaket | Sol | abgeschlossen | 0,045682 |
+| Automatische Folgeetappe | Sol | abgeschlossen | 0,030832 |
+| **Gesamt** | | | **0,094048** |
+
+Die bestätigte Quelle führte zu einer gespeicherten Einstiegsrunde und genau
+einer automatisch gestarteten Folgeetappe mit jeweils zwei Aufgaben. Der
+Produktplan traf zu und legte zwei Aufgaben fest; der Produktgrafikvertrag
+band zwei Lösungsgrafiken und zwei mögliche Einführungsdarstellungen. Alle
+vier Aufgaben, Musterlösungen und Hinweise wurden anhand des künstlichen
+Quellstoffs fachlich geprüft. Der Produktweg erzeugte die korrekten Ergebnisse
+`30/9` und `3/7`; eine Frage verlangte dabei nur den Zähler `3`. Die zugehörigen
+Grafiken zeigten für `30/9` drei volle Ganze und `3/9` sowie für `3/7` drei
+markierte Siebtel. Hinweise nannten die Endlösungen nicht ausdrücklich.
+
+Die serverseitige Projektion verbarg die Lösungsgrafiken vor der Antwort und
+stellte sie nach Abschluss zur Verfügung. Zusätzlich wurde der neu gebaute
+Webstand in lokalem **Chromium im Headless-Modus mit 390 × 844 CSS-Pixeln**
+bedient. Die KI war für diese Browserprüfung ausgeschaltet. Die Erklärung
+und der Hinweis wurden geöffnet; die erste künstliche Aufgabe wurde mit `30/9`
+beantwortet. Die Oberfläche meldete „Mit Tipp gelöst“; der gespeicherte
+künstliche Versuch war `correct` und `assisted=true`. Danach wurde die
+Lösungsgrafik geöffnet und bis zum korrekten Restanteil gescrollt. Die zweite
+Aufgabe und der Ergebnisabschluss wurden im Browser nicht beantwortet.
+Screenshots des künstlichen Durchlaufs:
+
+- [Hinweis](evidence/auto-round-product-2026-11-28/schuleschlau-e2e8bbee-390-help.png)
+- [Rückmeldung mit Hilfe](evidence/auto-round-product-2026-11-28/schuleschlau-e2e8bbee-390-feedback.png)
+- [Lösungsgrafik: Ganze](evidence/auto-round-product-2026-11-28/schuleschlau-e2e8bbee-390-product-graphics.png)
+- [Lösungsgrafik: Rest](evidence/auto-round-product-2026-11-28/schuleschlau-e2e8bbee-390-product-graphics-remainder.png)
+
+Die vier großen Grafik-Cards stehen im mobilen Dialog untereinander. Für die
+Gesamtdarstellung ist längeres Scrollen nötig; eine kompaktere, trotzdem
+zugängliche Darstellung bleibt ein offener Verbesserungspunkt. Der Lauf ist
+kein Nachweis für beliebige Modellformulierungen oder ein natives Android-Gerät.
+
+Die temporären Testdatenbanken, Browserdaten, Routendatei und Testprozesse
+wurden nach der Prüfung entfernt. Es gab keinen Produktivdatenzugriff und
+keinen Deployment-Schritt.
