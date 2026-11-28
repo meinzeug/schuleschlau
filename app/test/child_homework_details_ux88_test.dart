@@ -50,6 +50,47 @@ Future<AppState> open(
 }
 
 void main() {
+  for (final (width, scale) in [
+    (320.0, 1.0),
+    (390.0, 1.0),
+    (320.0, 2.0),
+    (390.0, 2.0),
+  ]) {
+    for (final clearIcon in [true, false]) {
+      testWidgets(
+        'Aufgabensuche schließen blendet Tastatur aus: $width/$scale/$clearIcon',
+        (tester) async {
+          final requests = <http.Request>[];
+          final state = h.account(
+            MockClient((r) async {
+              requests.add(r);
+              return h.reply(data(count: 8));
+            }),
+          );
+          await h.open(tester, state, width: width, scale: scale);
+          await h.tap(tester, 'Alle 8 Aufgaben ansehen');
+          final input = f.input('Auf diesem Aufgabenfoto suchen');
+          await tester.enterText(input, 'kein Treffer');
+          await tester.pumpAndSettle();
+          final focus = tester
+              .widget<EditableText>(
+                find.descendant(of: input, matching: find.byType(EditableText)),
+              )
+              .focusNode;
+          expect(focus.hasFocus, isTrue);
+          if (clearIcon) {
+            await f.tap(tester, find.byTooltip('Aufgabensuche löschen'));
+          } else {
+            await h.tap(tester, 'Aufgabenfilter zurücksetzen');
+          }
+          expect(focus.hasFocus, isFalse);
+          expect(find.byType(ChoiceChip), findsNWidgets(8));
+          expect(requests.every((r) => r.method == 'GET'), isTrue);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  }
   for (final size in [(320.0, 2.0), (390.0, 1.0)]) {
     testWidgets(
       'Schreibwerkzeuge bleiben bei ${size.$1}px und Schrift ${size.$2} zugänglich',

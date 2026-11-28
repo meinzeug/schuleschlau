@@ -2543,7 +2543,11 @@ class _HomeworkDetailScreenState extends State<_HomeworkDetailBody>
                     ? null
                     : IconButton(
                         tooltip: 'Aufgabensuche löschen',
-                        onPressed: () => setState(taskSearch.clear),
+                        onPressed: () {
+                          if (!own || !foreground || !routeVisible) return;
+                          FocusManager.instance.primaryFocus?.unfocus();
+                          setState(taskSearch.clear);
+                        },
                         icon: Icon(Icons.close_rounded),
                       ),
               ),
@@ -2563,16 +2567,23 @@ class _HomeworkDetailScreenState extends State<_HomeworkDetailBody>
                 ])
                   DropdownMenuItem(value: option.$1, child: Text(option.$2)),
               ],
-              onChanged: (value) => setState(() => taskFilter = value ?? 'all'),
+              onChanged: (value) {
+                FocusManager.instance.primaryFocus?.unfocus();
+                setState(() => taskFilter = value ?? 'all');
+              },
             ),
             SizedBox(height: 12),
             taskChoices(),
             if (visibleTasks.isEmpty)
               TextButton(
-                onPressed: () => setState(() {
-                  taskSearch.clear();
-                  taskFilter = 'all';
-                }),
+                onPressed: () {
+                  if (!own || !foreground || !routeVisible) return;
+                  FocusManager.instance.primaryFocus?.unfocus();
+                  setState(() {
+                    taskSearch.clear();
+                    taskFilter = 'all';
+                  });
+                },
                 child: Text('Aufgabenfilter zurücksetzen'),
               ),
             SizedBox(height: 12),
