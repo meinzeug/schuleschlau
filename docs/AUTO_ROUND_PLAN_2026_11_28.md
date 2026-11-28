@@ -65,6 +65,14 @@ realer Vorfall ist damit nicht belegt.
 Auch Produkte mit Dezimalzahlen im Nenner, in Bruchschreibweise oder LaTeX,
 werden dabei nicht als ganzzahlige Nenner abgeschnitten oder übersehen; Punkt
 und Komma ohne anschließende Ziffer bleiben normale Satzzeichen.
+Ein künstlicher Altaufgaben-Test deckt außerdem einen widersprüchlichen Tipp
+bei einer unabhängig überprüften Bruchprodukt-Auswahlaufgabe ab: Eine längere
+Anweisung, Zähler und Nenner zu multiplizieren, wird nicht mehr zusammen mit
+dem korrekten Zwischenprodukt angezeigt. Das Kind erhält stattdessen einen
+kurzen Verweis auf die Erklärung. Bereits gespeicherte Hinweise und Antworten
+bleiben erhalten; die angezeigte Hilfe zählt weiterhin als Unterstützung.
+Dasselbe gilt für eindeutig falsche Faktoren in längeren Hinweisen mit
+anschließendem Kürzungsschritt; korrekte solche Hinweise bleiben unverändert.
 Eine vollständige fach- und geräteübergreifende Browserprüfung steht weiter aus.
 Die bei automatischen
 Etappen beobachtete Lernstandsänderung ist noch nicht atomar vollständig

@@ -16,8 +16,7 @@ def clarify_fraction_product_hint(question, text):
     """
     if (not isinstance(text, str) or question.get("language")
             or question.get("type") != "choice"
-            or not re.search(r"multiplizier", text, re.I)
-            or re.search(r"kürz", text, re.I)):
+            or not re.search(r"multiplizier", text, re.I)):
         return text
     prompt = question.get("prompt", "")
     if not isinstance(prompt, str) or not re.search(r"vollständig\s+gekürzt\w*", prompt, re.I):
@@ -53,6 +52,17 @@ def clarify_fraction_product_hint(question, text):
     parsed = [fraction_parts(option) for option in options if isinstance(option, str)]
     if sum(parts is not None and Fraction(*parts) == result for parts in parsed) != 1 or key_parts not in parsed:
         return text
+    # Multiplying both parts does not multiply the value. A longer instruction
+    # with that specific error must not be followed by the correct product:
+    # that would leave the child with two contradictory steps.
+    both_parts = (r"multipliziere\s+(?:den\s+)?zähler\s+und\s+(?:den\s+)?nenner\s+"
+                  r"(?:(?:jeweils|beide)\s+)?mit\s+(?:der\s+zahl\s+)?"
+                  r"[+−-]?\d{1,9}(?:[.,]\d{1,6})?")
+    if re.search(r"\b" + both_parts + r"(?!\d|[.,]\d)", text, re.I):
+        if re.fullmatch(r"\s*" + both_parts + r"\s*[.!]?\s*", text, re.I):
+            text = f"Multipliziere den Zähler mit {factor} und behalte den Nenner bei."
+        else:
+            return "Schau dir die Erklärung zur Multiplikation von Brüchen an und prüfe den nächsten Schritt."
     # Reject an explicit wrong multiplier rather than appending a correct but
     # contradictory result. The narrow whole-sentence form can be repaired
     # from the independently verified task. Longer mixed instructions stay
@@ -89,19 +99,10 @@ def clarify_fraction_product_hint(question, text):
             text = f"Multipliziere den Zähler mit {factor} und behalte den Nenner bei."
         else:
             return "Schau dir die Erklärung zur Multiplikation von Brüchen an und prüfe den nächsten Schritt."
+    if re.search(r"kürz", text, re.I):
+        return text
     if not re.search(r"nenner", text, re.I):
         return text
-    # This exact model error is not a valid first step for multiplying a
-    # fraction by a whole number: changing both parts preserves the fraction.
-    # Only replace a complete, unambiguous instruction; do not guess at longer
-    # explanations or alter the saved event. Genuine expansion questions do
-    # not pass the verified product/result guard above.
-    if re.fullmatch(
-        r"\s*multipliziere\s+(?:den\s+)?zähler\s+und\s+(?:den\s+)?nenner\s+"
-        r"(?:(?:jeweils|beide)\s+)?mit\s+(?:der\s+zahl\s+)?[+−-]?\d{1,9}(?:[.,]\d{1,6})?\s*[.!]?\s*",
-        text, re.I,
-    ):
-        text = f"Multipliziere den Zähler mit {factor} und behalte den Nenner bei."
     return (f"{text.rstrip()} Das ergibt zuerst {product}/{denominator}. "
             "Kürze nun Zähler und Nenner durch dieselbe Zahl. "
             "Wähle den vollständig gekürzten Bruch.")

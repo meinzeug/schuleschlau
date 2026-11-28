@@ -53,6 +53,24 @@ def test_multiply_both_is_corrected_for_a_verified_product(text):
                      "Wähle den vollständig gekürzten Bruch.")
 
 
+@pytest.mark.parametrize("text", [
+    "Multipliziere Zähler und Nenner mit 12 und wähle dann ein Ergebnis.",
+    "Multipliziere den Zähler und den Nenner jeweils mit der Zahl 12, bevor du kürzt.",
+    "Multipliziere Zähler und Nenner mit 12; prüfe dann deine Antwort.",
+    "Multipliziere den Zähler mit 99 und kürze anschließend den Bruch.",
+    "Multipliziere 3 mit 99 und kürze danach.",
+])
+def test_extended_multiply_both_instruction_never_contradicts_verified_product(text):
+    shown = clarify_fraction_product_hint(product_question(), text)
+    assert shown == "Schau dir die Erklärung zur Multiplikation von Brüchen an und prüfe den nächsten Schritt."
+    assert "36/8" not in shown
+
+
+def test_correct_multiply_then_reduce_hint_remains_unchanged():
+    text = "Multipliziere den Zähler mit 12 und kürze anschließend den Bruch."
+    assert clarify_fraction_product_hint(product_question(), text) == text
+
+
 def test_expansion_really_does_multiply_both_and_is_never_rewritten():
     question = product_question() | {"prompt": "Erweitere 3/8 mit dem Faktor 12.", "answer": "36/96"}
     hint = "Multipliziere Zähler und Nenner mit 12."
@@ -80,6 +98,7 @@ def test_ambiguous_or_unverified_tasks_keep_the_original_hint(changes):
     "Multipliziere Zähler und Nenner mit 12.",
     "Multipliziere den Zähler mit 99 und behalte den Nenner bei.",
     "Multipliziere 3 mit 99 und behalte den Nenner bei.",
+    "Multipliziere Zähler und Nenner mit 12 und wähle dann ein Ergebnis.",
 ])
 def test_saved_hint_projection_replay_and_assisted_answer(api, household, old_hint):
     _, child = household
@@ -103,8 +122,12 @@ def test_saved_hint_projection_replay_and_assisted_answer(api, household, old_hi
         overview = kid.get(f"/api/units/{uid}")
         assert overview.status_code == 200, overview.text
         shown = overview.json()["questions"][0]["shown_hints"]
-        assert len(shown) == 1 and "zuerst 36/8" in shown[0]["text"]
-        if "Zähler und Nenner" in old_hint or "99" in old_hint:
+        assert len(shown) == 1
+        if "wähle dann" in old_hint:
+            assert shown[0]["text"] == "Schau dir die Erklärung zur Multiplikation von Brüchen an und prüfe den nächsten Schritt."
+        else:
+            assert "zuerst 36/8" in shown[0]["text"]
+        if ("Zähler und Nenner" in old_hint or "99" in old_hint) and "wähle dann" not in old_hint:
             assert "Zähler mit 12" in shown[0]["text"] and old_hint not in shown[0]["text"]
         replay = kid.post(f"/api/units/{uid}/questions/fraction/hint", headers={"Idempotency-Key": request_key})
         assert replay.status_code == 200 and replay.json()["hint"] == shown[0]["text"]
