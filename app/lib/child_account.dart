@@ -587,7 +587,7 @@ class _ChildAccountState extends State<ChildAccount> {
                                 ],
                               ),
                             ),
-                          for (final session in sessions)
+                          for (final (index, session) in sessions.indexed)
                             Padding(
                               padding: const EdgeInsets.only(bottom: 12),
                               child: Panel(
@@ -716,6 +716,14 @@ class _ChildAccountState extends State<ChildAccount> {
                                               : session['current'] == true
                                               ? 'Hier abmelden'
                                               : 'Gerät abmelden',
+                                          semanticsLabel:
+                                              deletingSession &&
+                                                  pendingSession ==
+                                                      session['id']
+                                              ? 'Gerät ${index + 1} wird abgemeldet'
+                                              : session['current'] == true
+                                              ? 'Auf diesem Gerät abmelden'
+                                              : 'Gerät ${index + 1}: ${session['device'] ?? 'Weiteres Gerät'} abmelden',
                                         ),
                                       ),
                                     ),
