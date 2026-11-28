@@ -105,6 +105,15 @@ Laufens unter Child-Sperre vor der Reservierung abgewiesen; Elternaufträge
 und ausdrückliche Heftauswahlen bleiben separat. Bisherige Antworten und
 Runden bleiben erhalten. Fertige Job-Quellen werden je höchstens 500 Seiten
 gebündelt geprüft; ein Test mit 35 Einträgen benötigt zwei SELECT-Abfragen.
+Ist dieselbe aktuelle Seite bereits als Nebenquelle einer gespeicherten
+aktiven, pausierten oder noch nicht begonnenen Runde enthalten, führt der
+Status direkt zu dieser Runde statt eine weitere Vorbereitung anzubieten;
+eine bereits aktive oder pausierte Runde hat dabei Vorrang vor einer neueren,
+unbegonnenen Runde.
+Fremde Kinder, andere Quellenrevisionen, zukünftige Termine, zurückgestellte
+Runden, Vokabelrunden und bekannte fehlerhafte Altinhalte bleiben ausgeschlossen. Wiederholte Scheduler- und Listenaufrufe
+erzeugen keine Aufträge, Kosten oder neuen Lernnachweise; vorhandene Antworten
+bleiben unverändert. Künstliche Tests prüfen diese Fälle auf SQLite und PostgreSQL.
 Die vollständige Browser- und Echtanbieterabnahme
 steht weiterhin aus.
 1. Trigger ausschließlich an einer gespeicherten bestätigten Heft-/Lernweg-

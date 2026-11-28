@@ -7,7 +7,7 @@ import re
 import time
 
 from fastapi import HTTPException
-from sqlalchemy import and_, delete, or_, select, update
+from sqlalchemy import and_, case, delete, or_, select, update
 from sqlalchemy.orm import load_only
 
 from .db import DB, Child, Job, LearningMemory, LearningUnit, Material, RateBucket, Session, UnitSource, User
@@ -57,7 +57,7 @@ def _includes_source(payload, material):
     )
 
 
-def annotate_plan(db, child, lists):
+def annotate_plan(db, child, lists, *, blocked_unit_ids=None):
     """Project existing auto preparation, never create work while reading.
 
     The only disclosed job identifier must match the same child's exact
@@ -100,18 +100,26 @@ def annotate_plan(db, child, lists):
         existing_units = {}
         if existing_materials:
             from .learning import local_day
+            from .legacy_learning_content import blocked_open_ids
 
             today = local_day(child).isoformat()
+            if blocked_unit_ids is None:
+                blocked_unit_ids = blocked_open_ids(db, child.id)
             matches = db.execute(select(UnitSource.material_id, UnitSource.revision, LearningUnit.id)
                 .join(LearningUnit, LearningUnit.id == UnitSource.unit_id)
                 .outerjoin(LearningMemory, LearningMemory.unit_id == LearningUnit.id)
                 .where(UnitSource.material_id.in_(existing_materials), LearningUnit.child_id == child.id,
-                       LearningUnit.status.in_(("active", "paused")),
+                       LearningUnit.status.in_(("active", "paused", "not_started")),
+                       LearningUnit.round_kind != "vocabulary",
                        or_(LearningUnit.not_before.is_(None), LearningUnit.not_before <= today),
                        LearningMemory.working["round_deferral"].as_string().is_(None))
-                .order_by(UnitSource.material_id, LearningUnit.created.desc(), LearningUnit.id.desc()))
+                .order_by(UnitSource.material_id,
+                          case((LearningUnit.status == "active", 0), (LearningUnit.status == "paused", 1), else_=2),
+                          LearningUnit.created.desc(), LearningUnit.id.desc())
+                .execution_options(yield_per=100))
             for material_id, revision, unit_id in matches:
-                existing_units.setdefault((material_id, revision), unit_id)
+                if unit_id not in blocked_unit_ids:
+                    existing_units.setdefault((material_id, revision), unit_id)
         for intent, material, job in rows:
             valid_job = (job is not None and job.child_id == child.id and job.kind == "unit"
                          and _includes_source(job.payload, material))

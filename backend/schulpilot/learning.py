@@ -1146,7 +1146,7 @@ def plan(db, child, *, learning_paths=None, include_language=True):
     from .notebook_auto import annotate_plan
 
     annotate_plan(db, child, [proposal["today"], proposal["later"], optional,
-                              *(day["items"] for day in proposal["week"])])
+                              *(day["items"] for day in proposal["week"])], blocked_unit_ids=invalid_units)
     return {
         **proposal,
         "deferred_rounds": deferred_rounds,

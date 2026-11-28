@@ -301,23 +301,30 @@ def test_many_completed_intents_use_batched_source_validation(notebook):
         assert all(row["automatic_preparation"]["status"] == "ready" for row in rows)
 
 
-def test_existing_open_round_for_secondary_page_is_directly_reachable(notebook):
+@pytest.mark.parametrize("unit_status", ["active", "paused", "not_started"])
+def test_existing_open_round_for_secondary_page_is_directly_reachable(notebook, unit_status):
     intent_id, _ = prepare(notebook)
     with DB.begin() as db:
         unit = db.get(LearningUnit, notebook.old_id)
-        unit.status, unit.completed, unit.material_id = "paused", None, None
+        unit.status, unit.completed, unit.material_id = unit_status, None, None
         page = db.get(Material, notebook.refs[0]["id"])
         db.add(UnitSource(unit_id=unit.id, material_id=page.id, revision=page.revision))
+        original_answer = db.scalar(select(Attempt.answer).where(Attempt.unit_id == unit.id))
     before = counts(notebook.child["id"])
     notebook_auto.advance_one()
     with DB() as db:
         intent = db.get(NotebookAutoIntent, intent_id)
         assert intent.status == "completed" and intent.job_id is None
-    assert item(notebook)["automatic_preparation"] == {"status": "ready", "unit_id": notebook.old_id}
+    for _ in range(3):
+        notebook_auto.advance_one()
+        assert item(notebook)["automatic_preparation"] == {"status": "ready", "unit_id": notebook.old_id}
     assert counts(notebook.child["id"]) == before
+    with DB() as db:
+        assert db.scalar(select(Attempt.answer).where(Attempt.unit_id == notebook.old_id)) == original_answer
 
 
-def test_reused_round_projection_excludes_foreign_stale_future_and_deferred(api, notebook):
+@pytest.mark.parametrize("unit_status", ["active", "paused", "not_started"])
+def test_reused_round_projection_excludes_foreign_stale_future_and_deferred(api, notebook, unit_status):
     from schulpilot.db import Child, LearningMemory
 
     intent_id, _ = prepare(notebook)
@@ -328,7 +335,7 @@ def test_reused_round_projection_excludes_foreign_stale_future_and_deferred(api,
         child = db.get(Child, notebook.child["id"])
         page = db.get(Material, notebook.refs[0]["id"])
         unit = db.get(LearningUnit, notebook.old_id)
-        unit.status, unit.completed, unit.material_id = "paused", None, None
+        unit.status, unit.completed, unit.material_id = unit_status, None, None
         ref = UnitSource(unit_id=unit.id, material_id=page.id, revision=page.revision)
         db.add(ref)
         db.flush()
@@ -350,9 +357,84 @@ def test_reused_round_projection_excludes_foreign_stale_future_and_deferred(api,
         unit.child_id = child.id
         unit.status = "completed"
         assert view() is None
-        unit.status = "paused"
+        unit.status = unit_status
+        original_kind = unit.round_kind
+        unit.round_kind = "vocabulary"
+        assert view() is None
+        unit.round_kind = original_kind
+        original_explanation = unit.explanation
+        unit.explanation = "oops bad character need fix"
+        assert view() is None
+        unit.explanation = original_explanation
+        blocked_rows = [{"id": page.id, "kind": "material"}]
+        notebook_auto.annotate_plan(db, child, [blocked_rows], blocked_unit_ids={unit.id})
+        assert "automatic_preparation" not in blocked_rows[0]
         memory = LearningMemory(unit_id=unit.id, child_id=child.id, source_signature="a" * 64,
                                 working={"round_deferral": {"reason": "already_done"}})
         db.add(memory)
         db.flush()
         assert view() is None
+
+
+def test_many_reused_ready_rounds_keep_batched_status_queries(notebook):
+    from schulpilot.db import Child, engine
+    from sqlalchemy import event
+
+    page_ids = []
+    with DB.begin() as db:
+        child = db.get(Child, notebook.child["id"])
+        for index in range(35):
+            page = Material(child_id=child.id, subject="Mathematik", topic=f"Künstlich {index}",
+                            title="Künstliche Seite", content="Künstlicher Inhalt", confirmed=True,
+                            status="confirmed", purpose="notebook")
+            db.add(page)
+            db.flush()
+            unit = LearningUnit(child_id=child.id, subject="Mathematik", topic=f"Künstlich {index}",
+                                explanation="Künstlich", questions=[], status="not_started", provider="fixture")
+            db.add(unit)
+            db.flush()
+            db.add(UnitSource(unit_id=unit.id, material_id=page.id, revision=page.revision))
+            db.add(NotebookAutoIntent(child_id=child.id, material_id=page.id, revision=page.revision,
+                                     family_id=child.family_id, selection={}, status="completed", job_id=None))
+            page_ids.append(page.id)
+    with DB() as db:
+        child = db.get(Child, notebook.child["id"])
+        rows = [{"id": page_id, "kind": "material"} for page_id in page_ids]
+        statements = []
+        def count_sql(_conn, _cursor, statement, _parameters, _context, _executemany):
+            if statement.lstrip().upper().startswith("SELECT"):
+                statements.append(statement)
+        event.listen(engine, "before_cursor_execute", count_sql)
+        try:
+            notebook_auto.annotate_plan(db, child, [rows], blocked_unit_ids=set())
+        finally:
+            event.remove(engine, "before_cursor_execute", count_sql)
+        assert len(statements) <= 2
+        assert all(row["automatic_preparation"]["status"] == "ready" for row in rows)
+
+
+@pytest.mark.parametrize("unit_status,newer_status", [
+    ("active", "paused"), ("active", "not_started"), ("paused", "not_started"),
+])
+def test_reused_active_round_takes_precedence_over_newer_unstarted_round(notebook, unit_status, newer_status):
+    from schulpilot.db import Child
+
+    intent_id, _ = prepare(notebook)
+    with DB.begin() as db:
+        intent = db.get(NotebookAutoIntent, intent_id)
+        intent.status, intent.job_id = "completed", None
+        child = db.get(Child, notebook.child["id"])
+        page = db.get(Material, notebook.refs[0]["id"])
+        active = db.get(LearningUnit, notebook.old_id)
+        active.status, active.completed, active.material_id, active.created = unit_status, None, None, 100
+        newer = LearningUnit(child_id=child.id, subject=page.subject, topic="Künstliche neue Runde",
+                             explanation="Künstlich", questions=[], status=newer_status, provider="fixture",
+                             created=200)
+        db.add(newer)
+        db.flush()
+        db.add_all([UnitSource(unit_id=unit.id, material_id=page.id, revision=page.revision)
+                    for unit in (active, newer)])
+        db.flush()
+        rows = [{"id": page.id, "kind": "material"}]
+        notebook_auto.annotate_plan(db, child, [rows], blocked_unit_ids=set())
+        assert rows[0]["automatic_preparation"] == {"status": "ready", "unit_id": active.id}
