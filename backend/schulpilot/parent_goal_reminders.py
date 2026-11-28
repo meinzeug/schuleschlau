@@ -59,8 +59,13 @@ def access(db, p, child_id, *, lock=False):
         raise HTTPException(403, "Diese persönlichen Hinweise sind für Eltern verfügbar.")
     child = child_access(db, p, child_id)
     if lock:
+        from .schulbuddy import lock_sender_after_child
+
         actor_id, session_id = p.user.id, p.session.id
         db.execute(update(Child).where(Child.id == child_id).values(grade=Child.grade))
+        # Keep the user's permission and session valid until the setting and
+        # idempotency receipt commit; do not wait on competing account actions.
+        lock_sender_after_child(db, actor_id, session_id)
         db.expire_all()
         actor, login = db.get(User, actor_id), db.get(Session, session_id)
         if (not actor or actor.role != "parent" or actor.disabled or not actor.verified or not login or
