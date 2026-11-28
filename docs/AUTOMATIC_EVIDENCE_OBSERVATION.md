@@ -225,3 +225,21 @@ Sitzungswiderruf vor und nach der abschließenden Prüfung sowie Abrechnung bei
 gesperrtem Benutzer und gesperrter Sitzung. Sie belegen diese konkreten
 Interleavings, keinen echten Anbieteraufruf und keine globale Freiheit von
 Deadlocks oder vollständige Atomarität aller Evidenz- und Veröffentlichungspfade.
+
+### Erste Fotoerkennung
+
+Auch die erste Erkennung sperrt vorhandene verknüpfte Einheiten vor dem Kind
+und prüft nach der Kindersperre auf neu hinzugekommene Verknüpfungen. Sind
+Lernrunden betroffen, wird die Abschrift nicht überschrieben; Antworten und
+normaler Kostenbeleg bleiben erhalten. Bei Aufträgen mit gebundener Sitzung
+werden Benutzer und Sitzung vor der abschließenden Rechteprüfung kurz ohne
+Warten gesperrt. Das gilt auch für Tagesvorbereitung und erneutes Einlesen;
+ältere Einzelaufträge ohne gespeicherte Sitzungsbindung erhalten keinen
+nachträglich erfundenen Absender. Das gespeicherte Bild wird nach dem Aufruf
+nochmals mit den tatsächlich versendeten Bytes verglichen.
+
+PostgreSQL-Tests verwenden künstliche Bilder und simulierte Anbieterantworten.
+Der Bytevergleich schützt nicht vor einer nach dem Vergleich unabhängig von
+der Datenbank erfolgenden Änderung der Datei. Ein atomarer Abgleich aller
+Provider- und Einstellungenänderungen sowie historischer Aufträge ohne
+Sitzungsbindung ist durch diese Änderung nicht nachgewiesen.

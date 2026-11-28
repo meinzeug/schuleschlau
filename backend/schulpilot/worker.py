@@ -86,6 +86,32 @@ def validate_submission_authority(db, job):
         validate(db, child, job.payload["completion_origin"])
 
 
+def lock_extraction_authority(db, job):
+    """Serialize the explicitly bound OCR sender with revocation after Child."""
+    if job.kind != "extract":
+        return
+    origins = [job.payload[key] for key in ("auto_review_origin", "reprocess_guard")
+               if key in job.payload and job.payload[key] is not None]
+    if job.payload.get("preparation_id"):
+        from .school_preparation import _state
+
+        day = db.get(SchoolDay, job.payload.get("school_day_id"))
+        if not day or day.child_id != job.child_id:
+            raise ProviderError("Dieser Schultag ist nicht mehr vorhanden.")
+        origins.append(_state(day))
+    if not origins:
+        return  # Historical standalone extractions have no bound session.
+    if any(not isinstance(origin, dict) or not all(isinstance(origin.get(k), str) and origin[k]
+                                                   for k in ("user_id", "session_id")) for origin in origins):
+        raise ProviderError("Die Anmeldung für diese Fotoerkennung ist nicht mehr verfügbar.")
+    actors = {(origin["user_id"], origin["session_id"]) for origin in origins}
+    if len(actors) != 1:
+        raise ProviderError("Die Anmeldung für diese Fotoerkennung hat sich geändert.")
+    from .schulbuddy import lock_sender_after_child
+
+    lock_sender_after_child(db, *next(iter(actors)))
+
+
 def claim(db):
     query = select(Job).where(Job.status == "queued").order_by(Job.created).limit(1)
     if db.bind.dialect.name == "postgresql":
@@ -618,8 +644,17 @@ def _process(job_id):
             if not job or job.status != "running":
                 return
             job_config(db, job)
+            locked_extract_units = None
+            if job.kind == "extract" and isinstance(job.payload.get("material_id"), str):
+                from .materials import lock_material_units
+
+                locked_extract_units = lock_material_units(db, job.child_id, job.payload["material_id"])
             if not db.execute(update(Child).where(Child.id == job.child_id).values(grade=Child.grade)).rowcount:
                 return
+            db.refresh(job)
+            if job.status != "running":
+                return
+            lock_extraction_authority(db, job)
             validate_job(db, job)
             if job.kind == "unit":
                 from .notebook_auto import lock_publication_session
@@ -742,6 +777,15 @@ def _process(job_id):
             elif job.kind == "extract":
                 if not material or material.confirmed:
                     raise ProviderError("Material wurde zwischenzeitlich entfernt oder bereits bestätigt.")
+                from .materials import material_unit_query
+                from .private_images import read
+
+                if (material.child_id != job.child_id or locked_extract_units is None
+                        or locked_extract_units
+                        or db.scalar(material_unit_query(job.child_id, material.id).limit(1)) is not None):
+                    raise ProviderError("Die Heftseite ist bereits mit einer Lernrunde verknüpft und wird nicht überschrieben.")
+                if not image_bytes or read(material.path) != image_bytes:
+                    raise ProviderError("Das gespeicherte Foto wurde während der Erkennung geändert.")
                 from .extraction import IncompleteTranscription, validate_material
 
                 try:
