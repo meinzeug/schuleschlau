@@ -133,6 +133,13 @@ gelieferte Kennungen begrenzen. Sie verwirft nichtöffentliche, unverarbeitete,
 laufende, altersbeschränkte, regional gesperrte und fehlerhafte Einträge;
 Statistiken und Freitextbeschreibungen werden nicht übernommen. Sie erzeugt
 ausschließlich kanonische Links und markiert alle Ergebnisse als ungeprüft.
+Die Google-Dokumentation führt neben YouTubes eigener Altersbeschränkung auch
+regionale Einstufungen wie `fskRating` auf. Solange deren Alterszuordnungen
+nicht separat fachlich geprüft sind, schließt der Adapter vorsorglich jedes
+nichtleere `contentRating` aus, auch eine möglicherweise geeignete FSK-0-
+Einstufung. Fehlende oder leere Angaben belegen selbst keine Altersfreigabe;
+die spätere menschliche Inhaltsprüfung und eigene Altersfreigabe bleiben
+verbindlich. Diese Änderung ist allein mit künstlichen Antworten getestet.
 Der mögliche Suchtext stammt nur aus einem öffentlichen, digestgeprüften
 Lehrplanthema und dessen öffentlichem Stammfach; private Kindertexte sind
 keine Eingabe. Die Implementierung führt **keinen** API-Aufruf aus und belegt

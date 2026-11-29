@@ -42,6 +42,12 @@ def test_results_are_unreviewed_sanitized_metadata_with_a_canonical_link(respons
     assert "description" not in str(result) and "viewCount" not in str(result)
 
 
+def test_explicit_empty_rating_remains_unreviewed_candidate(response):
+    response["items"][0]["contentDetails"]["contentRating"] = {}
+    result = video_metadata(response, [VIDEO_ID], region="DE")
+    assert len(result) == 1 and result[0]["review_status"] == "unreviewed"
+
+
 @pytest.mark.parametrize("group,key,value", [
     ("status", "privacyStatus", "private"), ("status", "uploadStatus", "uploaded"),
     ("snippet", "liveBroadcastContent", "live"), ("snippet", "liveBroadcastContent", None),
@@ -51,6 +57,11 @@ def test_results_are_unreviewed_sanitized_metadata_with_a_canonical_link(respons
     ("contentDetails", "duration", "PT1M60S"),
     ("contentDetails", "contentRating", {"ytRating": "ytAgeRestricted"}),
     ("contentDetails", "contentRating", {"ytRating": "unexpected"}),
+    ("contentDetails", "contentRating", {"fskRating": "fsk16"}),
+    ("contentDetails", "contentRating", {"fskRating": "fsk0"}),
+    ("contentDetails", "contentRating", {"bbfcRating": "bbfc18"}),
+    ("contentDetails", "contentRating", {"unrecognizedRating": "unknown"}),
+    ("contentDetails", "contentRating", None),
     ("contentDetails", "regionRestriction", {"blocked": ["DE"]}),
     ("contentDetails", "regionRestriction", {"allowed": ["AT"]}),
     ("contentDetails", "regionRestriction", {"blocked": ["de"]}),

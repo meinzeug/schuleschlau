@@ -113,7 +113,11 @@ def video_metadata(response, requested_ids, *, region):
         rating = details.get("contentRating", {})
         if (status.get("privacyStatus") != "public" or status.get("uploadStatus") != "processed"
                 or snippet.get("liveBroadcastContent") != "none"
-                or not isinstance(rating, dict) or "ytRating" in rating
+                # Country-specific classification systems (for example
+                # Germany's fskRating) can also indicate age restrictions.
+                # Until each scheme has an explicitly reviewed age mapping,
+                # no nonempty rating is evidence suitable for the catalog.
+                or not isinstance(rating, dict) or bool(rating)
                 or ("regionRestriction" in details and not _region_available(details["regionRestriction"], region))):
             continue
         try:
