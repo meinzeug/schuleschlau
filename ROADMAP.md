@@ -1451,6 +1451,14 @@ Bei der Bestandsaufnahme vom 31.10. waren physische Android- und aktuelle sichtb
 
 - [ ] **P1 – Alle Kinderansichten sprachlich und in ihrer Bedienung entrümpeln**
 
+  - [x] **Fotozugang bei einer Hausaufgaben-Rückfrage vereinfachen.** Ist ein
+    bestätigtes Foto vorhanden, erscheint die Fotoaktion nur einmal direkt
+    neben der Rückfrage. Öffnen und Schließen erhalten den eingegebenen Text;
+    ohne verfügbares Foto wird keine Fotoaktion angeboten. Künstliche Widget-
+    und Chrome-Webrunnerfälle prüfen kleine Ansichten, vergrößerte Schrift,
+    Button-Semantik und weitere Zustände. Eine vollständige Geräte- und
+    Kinderabnahme ist damit nicht belegt.
+
   - [x] **Leere Hausaufgabensuche erklären.** Bei einem Such- oder Filterzustand
     ohne Treffer erscheint ein kurzer Hinweis und der vorhandene Rücksetzknopf.
     Der aktive Aufgabenstand wird dadurch nicht verändert. Künstliche Widget-

@@ -3018,7 +3018,13 @@ class _HomeworkDetailScreenState extends State<_HomeworkDetailBody>
               ),
               const SizedBox(height: 12),
             ],
-            if (photo!['has_image'] == true && !taskFocusMode)
+            // The clarification card has its own photo action beside the
+            // question; avoid showing a second copy above the same card.
+            if (photo!['has_image'] == true &&
+                !taskFocusMode &&
+                !(photo!['confirmed'] == true &&
+                    analysis != null &&
+                    tasks.isEmpty))
               Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(

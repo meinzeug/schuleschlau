@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:schulpilot/learning_content.dart';
 
@@ -13,6 +14,7 @@ void main() {
     testWidgets('Homework clarification remains understandable at $width px', (
       tester,
     ) async {
+      final semantics = tester.ensureSemantics();
       final analysis = fixtures.analysisTurn();
       analysis['reply'] = {
         'phase': 'clarify',
@@ -26,6 +28,15 @@ void main() {
       Map<String, dynamic>? sent;
       final state = fixtures.account(
         MockClient((request) async {
+          if (request.url.path.endsWith('/materials/photo/image')) {
+            return http.Response.bytes(
+              base64Decode(
+                'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aXcAAAAASUVORK5CYII=',
+              ),
+              200,
+              headers: {'content-type': 'image/png'},
+            );
+          }
           if (request.method == 'POST') {
             posts++;
             sent = jsonDecode(request.body) as Map<String, dynamic>;
@@ -54,6 +65,24 @@ void main() {
         find.widgetWithText(OutlinedButton, 'Foto ansehen'),
         findsOneWidget,
       );
+      expect(find.text('Foto ansehen'), findsOneWidget);
+      final photoAction = find.widgetWithText(OutlinedButton, 'Foto ansehen');
+      await tester.ensureVisible(photoAction);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .getSemantics(photoAction)
+            .getSemanticsData()
+            .flagsCollection
+            .isButton,
+        isTrue,
+      );
+      semantics.dispose();
+      await fixtures.tap(tester, 'Foto ansehen');
+      expect(find.text('Heftfoto'), findsOneWidget);
+      await tester.tap(find.byTooltip('Schließen'));
+      await tester.pumpAndSettle();
+      expect(find.text('Ich brauche noch eine Angabe'), findsOneWidget);
       expect(find.text('0 von 0 selbst abgehakt'), findsNothing);
       expect(posts, 0);
       final answerField = find.byWidgetPredicate(
@@ -64,6 +93,13 @@ void main() {
       await tester.ensureVisible(answerField);
       await tester.enterText(answerField, 'Die erste Zeile');
       await tester.pump();
+      await fixtures.tap(tester, 'Foto ansehen');
+      await tester.tap(find.byTooltip('Schließen'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(answerField).controller?.text,
+        'Die erste Zeile',
+      );
       await fixtures.tap(tester, 'Antwort senden');
       expect(posts, 1);
       expect(sent?['question'], 'Die erste Zeile');
@@ -74,6 +110,61 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+  for (final hasAnalysis in [false, true]) {
+    for (final hasImage in [false, true]) {
+      testWidgets(
+        'Photo action reflects availability with analysis=$hasAnalysis image=$hasImage',
+        (tester) async {
+          final data = fixtures.fixture(
+            turns: hasAnalysis ? [fixtures.analysisTurn()] : [],
+          );
+          (data['material'] as Map<String, dynamic>)['has_image'] = hasImage;
+          final state = fixtures.account(
+            MockClient((_) async => fixtures.reply(data)),
+          );
+          await fixtures.open(tester, state, width: 320, scale: 1.3);
+          expect(
+            find.text('Foto ansehen'),
+            hasImage ? findsOneWidget : findsNothing,
+          );
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  }
+  testWidgets('An unavailable homework photo has no photo action', (
+    tester,
+  ) async {
+    final state = fixtures.account(
+      MockClient(
+        (_) async => fixtures.reply({'detail': 'Nicht gefunden'}, 404),
+      ),
+    );
+    await fixtures.open(tester, state, width: 320, scale: 1.3);
+    expect(find.text('Foto ansehen'), findsNothing);
+    expect(find.text('Gespeicherten Stand laden'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('Parents also get one action beside a clarification', (
+    tester,
+  ) async {
+    final analysis = fixtures.analysisTurn();
+    analysis['reply'] = {
+      'phase': 'clarify',
+      'tasks': [],
+      'next_question': 'Welche Zeile?',
+    };
+    final data = fixtures.fixture(turns: [analysis]);
+    (data['material'] as Map<String, dynamic>)['has_image'] = true;
+    final state = fixtures.account(
+      MockClient((_) async => fixtures.reply(data)),
+      role: 'parent',
+    );
+    await fixtures.open(tester, state, width: 320, scale: 1.3);
+    expect(find.text('Foto ansehen'), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, 'Foto ansehen'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('A lost clarification response is resumed with the same key', (
     tester,
   ) async {
