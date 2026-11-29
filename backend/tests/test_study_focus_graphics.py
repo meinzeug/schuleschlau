@@ -167,3 +167,44 @@ def test_real_coach_transport_keeps_prepared_ids_and_goal_pairs(monkeypatch):
     assert [(q['id'], q['learning_goal_id']) for q in result.data['questions']] == [('q1', 'g1'), ('q2', 'g2')]
     assert all(q['options'] == q['explanation_steps'][0]['presentation']['blocks'][0]['labels']
                for q in result.data['questions'])
+
+
+@pytest.mark.parametrize('count', [3, 4, 5])
+def test_versioned_history_followup_transports_all_goal_bound_tasks(monkeypatch, count):
+    from test_model_routing import policy
+    from test_presentation_capability_paths import _config
+
+    payload, _, _, data = fixture()
+    payload.pop('study_block')
+    goals = [{'id': 'g1', 'label': 'Zusammenleben', 'source_excerpt': 'Im Dorf lebten mehrere Familien.'},
+             {'id': 'g2', 'label': 'Herstellung', 'source_excerpt': 'Die Menschen stellten Schalen aus Ton her.'}]
+    payload.update(review=True, practice_kind='repair', learning_goals=goals, focus_goal_ids=['g1', 'g2'],
+                   practice_v2={'version': 1, 'count': count})
+    questions = []
+    for index in range(count):
+        question = copy.deepcopy(data['questions'][index % 2])
+        question.update(id=f'q{index + 1}', learning_goal_id=goals[index % 2]['id'], answer=index,
+                        prompt=f"{question['prompt']} Beispiel {index + 1}?")
+        questions.append(question)
+    data['questions'] = questions
+    calls = []
+    real_client = httpx.Client
+
+    def handler(request):
+        calls.append(json.loads(request.content))
+        return httpx.Response(200, json={'choices': [{'finish_reason': 'stop',
+            'message': {'content': json.dumps(data, ensure_ascii=False)}}],
+            'usage': {'prompt_tokens': 100, 'completion_tokens': 100, 'cost': 0.01}})
+
+    monkeypatch.setattr(providers.httpx, 'Client', lambda **kwargs: real_client(transport=httpx.MockTransport(handler)))
+    monkeypatch.setattr(providers, 'external_allowed', lambda *args, **kwargs: None)
+    monkeypatch.setattr(providers, 'decrypt', lambda _: 'synthetic-offline-key')
+    config = _config('openrouter')
+    config.max_output_tokens, config.reserve_micros = 8000, 250000
+    approved = policy()
+    config._selected_route = {'reason': 'material_or_new_teaching', 'tier': 'sol', 'region': 'standard',
+        'route': {**approved['routes']['sol'], 'upstreams': ['fixture-upstream']}, 'budget': approved['budget']}
+    result = providers.request_provider(config, 'unit', payload)
+    assert len(calls) == 1
+    assert [(q['id'], q['learning_goal_id']) for q in result.data['questions']] == [
+        (f'q{i + 1}', goals[i % 2]['id']) for i in range(count)]

@@ -1066,13 +1066,14 @@ def validate_new_round(db, previous_unit, data, *, desired_ids=None):
 
 
 def save_report(
-    db, unit, item, data, sources, *, synthetic=False, defer_practice=False, practice_identity=None, record_review=True
+    db, unit, item, data, sources, *, synthetic=False, defer_practice=False, practice_identity=None, record_review=True,
+    practice_tasks_plan=None,
 ):
     from .learning import record
 
     # A saved review can contain server-cleared prerequisite mappings when it
     # is loaded again for an explicitly requested follow-up exercise.
-    data = s.StoredCoachingOutput.model_validate(data).model_dump()
+    data = (s.StoredCoachingOutputV2 if practice_tasks_plan is not None else s.StoredCoachingOutput).model_validate(data).model_dump()
     goals = data["learning_goals"]
     old_goals = goals_for(db, unit)
     prescribed_goals = context(db, unit)[1]["learning_goals"]
@@ -1154,8 +1155,13 @@ def save_report(
             or next_unit["topic"].casefold() != unit.topic.casefold()
         ):
             raise ProviderError("Die Anschlussübung weicht vom bestätigten Lernziel ab.")
-        if len(next_unit["questions"]) != 2:
-            raise ProviderError("Die Anschlussrunde benötigt genau zwei kurze Aufgaben.")
+        if practice_tasks_plan is None:
+            if len(next_unit["questions"]) != 2:
+                raise ProviderError("Die Anschlussrunde benötigt genau zwei kurze Aufgaben.")
+        elif (len(next_unit["questions"]) != len(practice_tasks_plan)
+              or {(q["id"], q["learning_goal_id"]) for q in next_unit["questions"]}
+              != {(task["id"], task["learning_goal_id"]) for task in practice_tasks_plan}):
+            raise ProviderError("Die Anschlussaufgaben passen nicht zu den vorher festgelegten Lernzielen.")
         root, _ = root_and_units(db, unit)
         desired = focus_ids(db, unit, item.decision) if old_goals else None
         validate_new_round(db, unit, next_unit, desired_ids=desired)
@@ -1582,7 +1588,7 @@ def request_practice(
         payload["practice_number"] = previous.payload.get("practice_number", 1)
         # Replay retains its original authority, including an absent legacy
         # binding. A fresh session may observe this job, never reauthorize it.
-        for key in ("session_id", "family_id", "sources"):
+        for key in ("session_id", "family_id", "sources", "practice_v2"):
             if key in previous.payload:
                 payload[key] = previous.payload[key]
         return enqueue(db, p, db.get(Child, unit.child_id), "coach_practice", payload, idempotency)
@@ -1594,6 +1600,20 @@ def request_practice(
     if attempts >= MAX_PRACTICE_REQUESTS:
         raise HTTPException(409, PRACTICE_LIMIT_MESSAGE)
     payload["practice_number"] = attempts + 1
+    counts = (child.preferences or {}).get("subject_question_counts", {})
+    if not isinstance(counts, dict):
+        raise HTTPException(409, "Die Lernvorgaben konnten nicht sicher gelesen werden.")
+    desired_count = counts.get(unit.subject_id) if unit.subject_id else None
+    if desired_count is not None:
+        if type(desired_count) is not int or not 2 <= desired_count <= 5:
+            raise HTTPException(409, "Die Lernvorgaben konnten nicht sicher gelesen werden.")
+        # V2 is initially enabled only for the general history path. Other
+        # subjects keep their existing two-pair specialist contracts until
+        # their own source-bound planners support the larger count.
+        from .subject_registry import identity
+
+        if desired_count > 2 and unit.subject_id == identity("geschichte"):
+            payload["practice_v2"] = {"version": 1, "count": desired_count}
     payload["sources"] = [{"id": source["id"], "revision": source["revision"]} for source in sources]
     payload.update(session_id=p.session.id, family_id=child.family_id)
     return enqueue(db, p, db.get(Child, unit.child_id), "coach_practice", payload, idempotency)
@@ -1654,6 +1674,8 @@ def process_practice(job_id):
                     "content": "\n\n".join(m["content"] for m in payload["materials"]),
                 },
             )
+            if "practice_v2" in job.payload:
+                payload["practice_v2"] = copy.deepcopy(job.payload["practice_v2"])
             from .db import LearningMemory
 
             memory = db.get(LearningMemory, unit.id)
@@ -1737,6 +1759,8 @@ def process_practice(job_id):
                 if error.args not in ((PRACTICE_HISTORY_CHANGED,), (EXPANSION_HISTORY_CHANGED,)):
                     raise
                 raise ProviderError(error.args[0]) from None
+            from .providers import practice_tasks
+
             save_report(
                 db,
                 unit,
@@ -1745,6 +1769,7 @@ def process_practice(job_id):
                 sources,
                 practice_identity=(values["provider"], values["model"]),
                 record_review=False,
+                practice_tasks_plan=practice_tasks(payload) if payload.get("practice_v2") is not None else None,
             )
             if item.next_unit_id:
                 from .visual_references import remember as remember_visuals

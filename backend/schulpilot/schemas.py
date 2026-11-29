@@ -344,6 +344,11 @@ class PracticeUnitOutput(UnitOutput):
     questions: list[PracticeQuestion] = Field(min_length=2, max_length=2)
 
 
+class PracticeUnitOutputV2(UnitOutput):
+    """Versioned explicit-size practice; the actual size is fixed per request."""
+    questions: list[PracticeQuestion] = Field(min_length=2, max_length=5)
+
+
 class QuestionFeedback(Strict):
     question_id: str = Field(min_length=1, max_length=60)
     outcome: Literal["correct", "incorrect", "uncertain"]
@@ -378,6 +383,10 @@ class StoredQuestionReview(QuestionFeedback):
 
 class StoredCoachingOutput(CoachingOutput):
     question_reviews: list[StoredQuestionReview] = Field(min_length=1, max_length=8)
+
+
+class StoredCoachingOutputV2(StoredCoachingOutput):
+    next_unit: PracticeUnitOutputV2 | None
 
 
 class NotebookPracticeSource(Strict):

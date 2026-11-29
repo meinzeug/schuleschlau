@@ -547,11 +547,17 @@ def indexed_choice_schema(schema, *, bounded_matches=False):
 
 
 def practice_tasks(payload):
-    """Give each of the two exercises one explicit, existing goal."""
+    """Bind each requested exercise to an explicit, existing goal."""
     goals = {goal["id"]: goal for goal in payload.get("learning_goals", [])}
     focus = payload.get("focus_goal_ids") or []
     if not 1 <= len(focus) <= 2 or len(set(focus)) != len(focus) or any(goal not in goals for goal in focus):
         raise ProviderError("Für die neue Runde fehlen eindeutige bestätigte Lernziele.")
+    request = payload.get("practice_v2")
+    if request is not None and (not isinstance(request, dict) or set(request) != {"version", "count"}
+            or type(request.get("version")) is not int or request["version"] != 1
+            or type(request.get("count")) is not int or not 3 <= request["count"] <= 5):
+        raise ProviderError("Der Umfang der Anschlussrunde ist nicht gültig.")
+    count = request["count"] if request is not None else 2
     return [
         {
             "id": f"q{index + 1}",
@@ -559,7 +565,7 @@ def practice_tasks(payload):
             "label": goals[focus[index % len(focus)]]["label"],
             "source_excerpt": goals[focus[index % len(focus)]]["source_excerpt"],
         }
-        for index in range(2)
+        for index in range(count)
     ]
 
 
@@ -1232,10 +1238,27 @@ def request_provider(config, function, payload, image_bytes=None, *, synthetic_f
 
         model_type = TranscriptionOutput
     if function == "unit" and payload.get("review") and payload.get("learning_goals"):
-        model_type = s.PracticeUnitOutput
-    tasks = practice_tasks(payload) if model_type is s.PracticeUnitOutput and payload.get("focus_goal_ids") else None
+        model_type = s.PracticeUnitOutputV2 if payload.get("practice_v2") is not None else s.PracticeUnitOutput
+    tasks = practice_tasks(payload) if model_type in (s.PracticeUnitOutput, s.PracticeUnitOutputV2) and payload.get("focus_goal_ids") else None
+    if payload.get("practice_v2") is not None and not tasks:
+        raise ProviderError("Für die Anschlussrunde fehlen bestätigte Lernziele.")
     if tasks:
         payload = {**payload, "practice_tasks": tasks}
+    if tasks and len(tasks) > 2:
+        # These narrowly eligible reviewed planners contain exactly two
+        # independently source-bound question/graphic pairs. Do not silently
+        # substitute generic graphics or send an impossible schema.
+        from .coach_fraction_expansions import eligible as expansion_review
+        from .review_divisibility_plan import supported as divisibility_review
+        from .review_fraction_plan import supported as fraction_review
+        from .unit_fraction_compositions import _focused_practice as mixed_review
+
+        if any(check(payload) for check in (expansion_review, divisibility_review, fraction_review, mixed_review)):
+            raise ProviderError(
+                "Für dieses Lernziel sind mehr als zwei gebundene Anschlussaufgaben noch nicht verfügbar.",
+                code="invalid_output", billing_result=Result({}, 0, 0, 0,
+                    telemetry={"pre_dispatch": True}, cost_source="cancelled"),
+            )
     from .notebook_fraction_comparison import ERROR as NOTEBOOK_COMPARISON_ERROR
     from .notebook_fraction_comparison import EXHAUSTED as NOTEBOOK_COMPARISON_EXHAUSTED
     from .notebook_fraction_comparison import prepare as prepare_notebook_comparison
@@ -1426,6 +1449,8 @@ def request_provider(config, function, payload, image_bytes=None, *, synthetic_f
 
         response_type = augmented_model(response_type)
     schema = strict_schema(response_type, preserve_limits=config.provider in ("openrouter", "codex"))
+    if tasks and payload.get("practice_v2") is not None:
+        schema["properties"]["questions"].update(minItems=len(tasks), maxItems=len(tasks))
     exam_analysis = function == "tutor" and payload.get("exam_context", {}).get("action") == "analyze"
     if exam_analysis:
         from .exam_review_transport import bind_schema as bind_exam_schema
@@ -1845,10 +1870,10 @@ def request_provider(config, function, payload, image_bytes=None, *, synthetic_f
     if tasks:
         bind_practice_tasks(schema, tasks)
         instructions += (
-            "\npractice_tasks enthält GENAU die zwei zu erstellenden Aufgaben. "
+            f"\npractice_tasks enthält GENAU die {len(tasks)} zu erstellenden Aufgaben. "
             "Jede id genau einmal verwenden, mit der dort festgelegten learning_goal_id. "
             "Jede Frage prüft das zugehörige label anhand des wörtlichen source_excerpt; "
-            "keine zweite Frage zum ersten Ziel statt einer Frage zum zweiten Ziel. "
+            "Falls mehrere Ziele vorgegeben sind, beachte die genaue Aufgabenverteilung. "
             "Die neue Situation oder Rechnung darf keine bereits gestellte Aufgabe wiederholen. "
             "Übernimm Zuordnungen exakt und erzeuge weiterhin eine fachlich richtige Aufgabe je Eintrag."
         )
@@ -2671,9 +2696,9 @@ def request_provider(config, function, payload, image_bytes=None, *, synthetic_f
         ):
             raise ProviderError("Die Übung passt nicht zum bestätigten Elternthema. Der Auftrag bleibt gespeichert.")
         validation_phase = "practice"
-        if tasks and {(q["id"], q["learning_goal_id"]) for q in data["questions"]} != {
+        if tasks and (len(data["questions"]) != len(tasks) or {(q["id"], q["learning_goal_id"]) for q in data["questions"]} != {
             (task["id"], task["learning_goal_id"]) for task in tasks
-        }:
+        }):
             raise ProviderError("Die neue Runde ordnet Aufgaben nicht den vorgegebenen Lernzielen zu.")
         if math_examples:
             by_id = {example["id"]: example for example in math_examples}
