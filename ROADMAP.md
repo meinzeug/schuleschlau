@@ -29,9 +29,17 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     dasselbe Kind und dieselbe bestätigte Seitenrevision. Widersprüche und
     unbekannte Zustände bleiben ohne automatische Wiederholung blockiert;
     regulär fehlgeschlagene Aufträge behalten ihren ausdrücklichen Weg.
-    91 bestehende und 17 neue künstliche PostgreSQL-Fälle bestanden. Die
-    Herkunftsprüfung wird beim nächsten Schedulerlauf wirksam; der reine
-    Leseweg prüft noch nicht alle Herkunftsfelder unmittelbar.
+    91 bestehende und 17 neue künstliche PostgreSQL-Fälle bestanden.
+
+  - [x] **Widersprüchliche Aufträge unmittelbar in der Lernübersicht erkennen.**
+    Die bestehende Listenabfrage prüft die Auftragsherkunft und doppelte
+    Verknüpfungen gebündelt; inkonsistente Aufträge erscheinen ohne falschen
+    Rundenlink als blockiert. Gültige Fehler- und Altaufträge bleiben
+    erreichbar. 31 künstliche PostgreSQL-Fälle bestanden, darunter die
+    Abfragegrenze für 35 Einträge. Die nachfolgende Quellabfrage ist bei
+    parallelen Änderungen kein serialisierter Snapshot; Öffnen und
+    Verarbeitung prüfen serverseitig erneut. Der zusätzliche SQLite-Lauf
+    wurde nach vier bestandenen Fällen abgebrochen.
 
   - [x] **Eng belegten Biologie-Einstieg samt Folgeetappe prüfen.** Für vier
     vorab festgelegte Fotosynthesefragen einer vollständig bestätigten Quelle
