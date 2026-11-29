@@ -36,3 +36,9 @@ Gleiche Dateinamen oder Zeilen zählen nicht als Beweis, dass jede ursprünglich
 ## Empfohlenes weiteres Vorgehen
 
 Zuerst die sechs nicht abgeschlossenen Statusprüfungen und unversionierte Dateien in den drei nur eingeschränkt geprüften Verzeichnissen erfassen. Danach die noch nicht vorhandenen oder abweichenden Tests gezielt gegen das aktuelle `main` ausführen und nur bei zusätzlichem Nutzen sowie nach Prüfung übernehmen. Dokumentation und einzelne Funktionsunterschiede thematisch prüfen; Änderungen niemals pauschal aus Altständen übernehmen. Erst danach Arbeitsverzeichnisse und nicht mehr benötigte Git-Registrierungen bereinigen. Persönliche Daten, Schlüssel, Testdatenbanken und lokale Zugangsdaten dürfen nicht in Git oder Diagnoseberichte gelangen.
+
+## Bereinigung am 29.11.2026
+
+Die 157 Git-Verwaltungseinträge für nachweislich nicht mehr vorhandene Worktrees wurden mit `git worktree prune` entfernt. In der alten Hauptarbeitskopie wurden ausschließlich die beiden oben dokumentierten Versionsrücksetzungen verworfen; die Arbeitskopie selbst bleibt unverändert auf ihrem alten Commit. Alle vorhandenen historischen Arbeitsverzeichnisse und ihre Änderungen bleiben erhalten.
+
+Der isolierte SQLite-Probelauf des alten Kindersitzungs-Tests zeigte beim ersten Fall einen Fehler beziehungsweise ein Wartezeitproblem; der Lauf wurde abgebrochen. Das belegt weder eine Sicherheitslücke noch die Korrektheit des Tests. Die Datei bleibt für eine gezielte Untersuchung mit PostgreSQL und der aktuellen Sperrreihenfolge erhalten. Der Terra-Test und die nicht abschließend geprüften Worktrees bleiben ebenfalls unangetastet. Es wurde kein historischer Funktionsstand pauschal integriert oder gelöscht.
