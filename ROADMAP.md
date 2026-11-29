@@ -1435,8 +1435,8 @@ Bei der Bestandsaufnahme vom 31.10. waren physische Android- und aktuelle sichtb
     Statt „0 von 0“ sieht das Kind Erklärung, nächsten Schritt und Rückfrage;
     ein vorhandenes Foto lässt sich ausdrücklich öffnen. Künstliche Flutter-
     und Chrome-Webrunnerfälle prüfen 320 und 390 Pixel mit größerer Schrift.
-    Eine Antwort auf die Rückfrage kann ohne erkannte Aufgabe im bestehenden
-    Ablauf noch nicht eingegeben werden und bleibt als Folgearbeit offen.
+    Die inzwischen ergänzte Antwortmöglichkeit und ihre noch ausstehenden
+    Ende-zu-Ende-Nachweise sind im folgenden Punkt beschrieben.
 
   - [ ] **Hausaufgaben-Rückfrage ohne erkannte Aufgabe beantwortbar machen.**
     Ein ausdrücklicher Folgeauftrag verarbeitet die Kinderantwort nur als

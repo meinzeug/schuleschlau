@@ -12,8 +12,11 @@ Ein Play-Store-Upload wurde nicht durchgeführt.
 Eine frische verschlüsselte Serversicherung und ihr Offsite-Abgleich waren
 erfolgreich; das verschlüsselte Löschjournal wurde dabei kopiert, sein Inhalt
 nicht geprüft. Die auf den neuen Quellstand umgestellte Restore-Runtime bestand
-vor Aktivierung eine isolierte Wiederherstellungsprüfung auf dem Server. Eine
-unabhängige Offsite-Wiederherstellung ist damit nicht nachgewiesen.
+vor Aktivierung eine isolierte Wiederherstellungsprüfung auf dem Server. Auch
+eine neue Sicherung und isolierte Restore-Prüfung nach der Migration auf 0072
+bestanden. Der erste anschließende Offsite-Abgleich wurde beim Abgleich
+abgewiesen; ein erneuter regulärer Lauf endete um 06:40 Uhr erfolgreich.
+Eine unabhängige Offsite-Wiederherstellung ist damit nicht nachgewiesen.
 24 gezielte PostgreSQL-Fälle, der zuvor fehlgeschlagene mobile Chrome-Lernweg
 und der Flutter-/Browser-Teil der Release-CI bestanden. Die vollständige
 Backend-CI für den Releasecommit war bei dieser Dokumentation noch unterwegs.
