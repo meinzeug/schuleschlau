@@ -1,6 +1,18 @@
 # Produktions- und Prüfstand
 
-**Aktualisierung 29.11.2026:** Auf `schuleschlau.dorfspy.de` ist Release
+**Aktualisierung 29.11.2026:** Aktiv ist Release
+`20261129T061642Z-69e87471`, Version `1.38.175+330`, Quellcommit
+`69e8747199b659ef38e6c24f0a5ca58f14201235`. API, Worker, Repair-Dienste und
+Restore-Timer sind aktiv. Die öffentlich vollständig heruntergeladene APK
+stimmt mit dem signierten Serverbuild überein; SHA-256:
+`30844536e13b3af757014e64cbf7b36caf7d3bb110af50af40180390df2f5188`.
+Web und Play-AAB wurden gebaut; kein Play-Store-Upload. Eine frische
+verschlüsselte Sicherung und Offsite-Abgleich waren vor und nach der Aktivierung
+erfolgreich. Die umgestellte Restore-Runtime bestand vor und nach Aktivierung
+eine isolierte Serverwiederherstellung. Der unabhängige Offsite-Restore und
+die vollständige Prüfung des Löschjournals bleiben offen.
+
+**Vorheriger Stand 29.11.2026:** Auf `schuleschlau.dorfspy.de` war Release
 `20261129T053525Z-3a8f67b2`, Version `1.38.174+329`, Quellcommit
 `3a8f67b2a93962945acddbd07080f7a124a907b9` aktiv. Öffentlicher Healthcheck,
 API, Worker, Repair-Dienste sowie Backup- und Restore-Timer meldeten Erfolg.
