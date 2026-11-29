@@ -248,8 +248,8 @@ def question_binding(node, candidate):
     return node
 
 
-def bind_schema(schema, payload):
-    candidates = compile_candidates(payload)
+def bind_schema(schema, payload, *, question_count=2):
+    candidates = compile_candidates(payload, count=question_count)
     if not candidates:
         return None
 

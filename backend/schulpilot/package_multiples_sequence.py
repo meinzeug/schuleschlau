@@ -202,10 +202,10 @@ class Binding(prepared.Binding):
         return value
 
 
-def bind_schema(schema, payload):
+def bind_schema(schema, payload, *, question_count=2):
     from .package_decimal_addition import question_binding
 
-    candidates = compile_candidates(payload)
+    candidates = compile_candidates(payload, count=question_count)
     if not candidates:
         return None
     def bind_question(node, candidate):

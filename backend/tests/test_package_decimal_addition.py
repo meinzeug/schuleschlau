@@ -398,3 +398,17 @@ def test_old_outputs_with_null_explanations_do_not_trigger_decimal_history_queri
         def execute(self, *args):
             raise AssertionError('Legacy/nondecimal output must not read decimal history')
     decimal.validate_history(NoDatabase(), 'synthetic-child', {'units': [{'questions': [{'explanation_steps': None}]}]})
+
+@pytest.mark.parametrize('count', [3, 4, 5])
+def test_sized_package_binds_all_decimal_tasks(count):
+    from schulpilot import package_part_output, providers
+    from schulpilot.subject_content import bind_graphic_schema
+    value = payload()
+    value['selected_groups'][0]['round_question_count'] = count
+    schema = providers.strict_schema(PackageOutput, preserve_limits=True)
+    providers.prepare_package_schema(schema, value, partition=True)
+    bind_graphic_schema(schema, ['Mathematik'])
+    visual_references.bind_schema(schema, value)
+    binding = package_part_output.bind_schema(schema, value, question_count=count)
+    assert isinstance(binding, decimal.Binding)
+    assert len([row for row in binding.candidates if row.get('question_core')]) == count

@@ -85,13 +85,13 @@ def bind_schema(schema, payload=None, *, question_count=2):
             return bind_fraction(schema, payload)
         from .package_multiples_sequence import bind_schema as bind_multiples_sequence
 
-        binding = bind_multiples_sequence(schema, payload)
+        binding = bind_multiples_sequence(schema, payload, question_count=question_count)
         if binding is not None:
             return binding
         _bind_references(schema, payload)
         from .package_decimal_addition import bind_schema as bind_decimal_addition
 
-        binding = bind_decimal_addition(schema, payload)
+        binding = bind_decimal_addition(schema, payload, question_count=question_count)
         if binding is not None:
             return binding
         from .package_prepared_graphics import bind_schema as bind_prepared_graphics

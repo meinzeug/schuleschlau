@@ -236,3 +236,17 @@ def test_actual_provider_adapter_sends_one_schema_bound_request(monkeypatch):
     result = providers.request_provider(value, 'package', context)
     assert len(calls) == 1 and result.cost_micros == 32100
     assert [q['prompt'] for q in result.data['units'][0]['questions']] == [q['prompt'] for q in data['units'][0]['questions']]
+
+@pytest.mark.parametrize('count', [3, 4, 5])
+def test_sized_package_binds_all_multiples_tasks(count):
+    from schulpilot import package_part_output, providers
+    from schulpilot.subject_content import bind_graphic_schema
+    value = payload()
+    value['selected_groups'][0]['round_question_count'] = count
+    schema = providers.strict_schema(PackageOutput, preserve_limits=True)
+    providers.prepare_package_schema(schema, value, partition=True)
+    bind_graphic_schema(schema, ['Mathematik'])
+    visual_references.bind_schema(schema, value)
+    binding = package_part_output.bind_schema(schema, value, question_count=count)
+    assert isinstance(binding, sequence.Binding)
+    assert len([row for row in binding.candidates if row.get('question_core')]) == count
