@@ -69,6 +69,14 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
   und tatsächlicher Prüfumfang sind verbindlich; keine erfundenen Quellen.
   [Abhängigkeiten und elf offene Arbeitsschritte](docs/MEDIAEXPLORER_PLAN_2026_11_28.md).
 
+  - [x] **Ungeprüfte Alterskennzeichnungen bei YouTube-Metadaten zurückhalten.**
+    Der vorbereitete Metadatenadapter verwirft Einträge mit beliebigen
+    nichtleeren Altersklassifikationen, bis deren Bedeutung geprüft abgebildet
+    ist; das betrifft vorsorglich auch FSK 0. Fehlende Kennzeichnungen sind
+    keine Freigabe. Synthetische PostgreSQL-Fälle prüfen unter anderem FSK 16
+    und unbekannte Kennzeichnungen. Der Adapter ist noch nicht an einen
+    regulären Import angeschlossen; echte Medienrecherche bleibt offen.
+
   - [x] **Offensichtlich unpassende Medien vor der Auswahlgrenze filtern.**
     Veraltete Prüfungen und Datensätze außerhalb der bekannten Region oder
     Klassenstufe verdrängen keine passenden Treffer in der begrenzten Auswahl.
