@@ -27,7 +27,7 @@ def isolated_fraction_calculation(prompt):
         return None
     match = re.fullmatch(
         r"\s*(?:(?:übung|aufgabe|neue aufgabe|neues übungsbeispiel|selbst erstellte übung)\s*:\s*)?"
-        r"(?:(?:berechne|rechne|addiere|subtrahiere|wie viel ist|was ist|was ergibt|ergänze die summe)\s+)?"
+        r"(?:(?:berechne|rechne(?:\s+aus)?|addiere|subtrahiere|wie viel ist|was ist|was ergibt|ergänze die summe)\s*:?\s+)?"
         r"(?P<open>\()?\s*(?P<a>\d{1,4})\s*/\s*(?P<b>[1-9]\d{0,3})\s*(?P<op>[+−-])\s*"
         r"(?P<c>\d{1,4})\s*/\s*(?P<d>[1-9]\d{0,3})\s*(?P<close>\))?"
         r"(?:\s*=\s*(?:_{2,}|□|\?+))?\s*[.!?]?"

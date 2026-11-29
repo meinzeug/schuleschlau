@@ -114,6 +114,13 @@ def test_parenthesized_simple_fraction_sum_remains_supported():
     assert evaluate(q, "3/4")["outcome"] == "correct"
 
 
+def test_generated_fraction_sum_with_rechne_aus_is_evaluated():
+    q = {"id": "sum", "type": "short", "prompt": "Rechne aus: 2/12 + 2/12 = ?",
+         "answer": "4/12", "accepted": [], "options": [], "hints": [], "explanation": ""}
+    assert evaluate(q, "4/12")["outcome"] == "correct"
+    assert evaluate(q, "4/24")["outcome"] == "incorrect"
+
+
 def test_composite_fraction_question_keeps_real_interaction_uncertain(api):
     demo, unit_id = prepared(api)
     with DB.begin() as db:
