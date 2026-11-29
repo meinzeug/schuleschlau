@@ -36,6 +36,7 @@ class _NotebookPracticeDialogState extends State<NotebookPracticeDialog>
   List<Json> candidates = [];
   int pageNumber = 1, total = 0, readEpoch = 0;
   bool loading = false, sending = false, expanded = false;
+  int? parentQuestionCount;
   String? error, listError;
   Json? sentBody;
   String? requestKey;
@@ -78,6 +79,11 @@ class _NotebookPracticeDialogState extends State<NotebookPracticeDialog>
     WidgetsBinding.instance.addObserver(this);
     widget.state.addListener(accountChanged);
     widget.state.authenticationChanges.addListener(accountChanged);
+    final configured = widget.page['round_question_count'];
+    if (configured is int && configured >= 2 && configured <= 5) {
+      parentQuestionCount = configured;
+      count.text = '$configured';
+    }
     if (!current) {
       WidgetsBinding.instance.addPostFrameCallback((_) => accountChanged());
     } else {
@@ -272,6 +278,54 @@ class _NotebookPracticeDialogState extends State<NotebookPracticeDialog>
       Navigator.of(context).pop(jobId);
       return;
     }
+    // A parent can change the preference while this dialog is open. Refresh
+    // the current source before a new request, but never rewrite an already
+    // persisted idempotent request whose delivery may be uncertain.
+    if (sentBody == null && widget.page.containsKey('round_question_count')) {
+      setState(() {
+        sending = true;
+        error = null;
+      });
+      try {
+        final fresh = await widget.state.api.get(
+          '/materials/${widget.page['id']}',
+        );
+        if (!active) return;
+        final value = fresh['round_question_count'];
+        if (fresh['id'] != widget.page['id'] ||
+            fresh['revision'] != widget.page['revision'] ||
+            fresh['subject_id'] != widget.subjectId ||
+            !fresh.containsKey('round_question_count') ||
+            (value != null && (value is! int || value < 2 || value > 5))) {
+          setState(
+            () => error = 'Die Seite oder Lernvorgabe hat sich geändert. Bitte öffne sie erneut.',
+          );
+          return;
+        }
+        if (value != parentQuestionCount) {
+          setState(() {
+            parentQuestionCount = value as int?;
+            if (parentQuestionCount != null) {
+              count.text = '$parentQuestionCount';
+            }
+            error = parentQuestionCount == null
+                ? 'Die Vorgabe wurde geändert. Wähle die Anzahl und starte erneut.'
+                : 'Deine Eltern haben die Anzahl geändert. Starte die Runde erneut.';
+          });
+          return;
+        }
+      } catch (_) {
+        if (current) {
+          setState(
+            () => error = 'Die Lernvorgabe konnte nicht geladen werden. Bitte versuche es erneut.',
+          );
+        }
+        return;
+      } finally {
+        if (current) setState(() => sending = false);
+      }
+      if (!active) return;
+    }
     var reconciliation = sentBody != null;
     FocusManager.instance.primaryFocus?.unfocus();
     sentBody ??= {
@@ -281,6 +335,8 @@ class _NotebookPracticeDialogState extends State<NotebookPracticeDialog>
           {'id': row['id'], 'revision': row['revision']},
       ],
       'question_count': int.parse(count.text),
+      if (widget.page.containsKey('round_question_count'))
+        'expected_round_question_count': parentQuestionCount,
     };
     requestKey ??=
         'notebook-${List.generate(16, (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0')).join()}';
@@ -399,12 +455,17 @@ class _NotebookPracticeDialogState extends State<NotebookPracticeDialog>
               if (!onlyUnusableSource)
                 TextFormField(
                   controller: count,
-                  enabled: !locked,
+                  enabled: !locked && parentQuestionCount == null,
                   keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'Anzahl der Aufgaben',
-                    helperText: '2 bis 5 Aufgaben pro Runde',
+                    helperText: sentBody != null
+                        ? 'Diese Anzahl gehört zum gespeicherten Auftrag.'
+                        : parentQuestionCount == null
+                        ? '2 bis 5 Aufgaben pro Runde'
+                        : 'Deine Eltern haben diese Anzahl für das Fach festgelegt.',
+                    helperMaxLines: 2,
                     isDense: true,
                   ),
                   validator: (value) {

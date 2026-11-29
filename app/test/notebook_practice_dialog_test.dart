@@ -100,6 +100,157 @@ Future<void> tapText(WidgetTester tester, String text) async {
 
 void main() {
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+  testWidgets('Fachvorgabe wird angezeigt und beim Start aktuell geprüft', (
+    tester,
+  ) async {
+    final primary = {...page('base'), 'round_question_count': 5};
+    final (_, requests) = await openDialog(
+      tester,
+      primaryPage: primary,
+      respond: (r) async {
+        if (r.method == 'GET') return reply(primary);
+        return reply({'id': 'job', 'status': 'queued'}, 202);
+      },
+    );
+    final field = tester.widget<TextFormField>(find.byType(TextFormField));
+    expect(field.controller!.text, '5');
+    expect(field.enabled, isFalse);
+    expect(find.textContaining('Eltern haben diese Anzahl'), findsOneWidget);
+    await tapText(tester, 'Runde vorbereiten');
+    expect(
+      requests.where((r) => r.method == 'GET').single.url.path,
+      endsWith('/materials/base'),
+    );
+    expect(
+      jsonDecode(
+        requests.where((r) => r.method == 'POST').single.body,
+      )['question_count'],
+      5,
+    );
+    expect(
+      jsonDecode(
+        requests.where((r) => r.method == 'POST').single.body,
+      )['expected_round_question_count'],
+      5,
+    );
+  });
+
+  testWidgets('Geänderte Fachvorgabe wird vor einem neuen Auftrag angezeigt', (
+    tester,
+  ) async {
+    final primary = {...page('base'), 'round_question_count': 5};
+    final fresh = {...primary, 'round_question_count': 2};
+    final (_, requests) = await openDialog(
+      tester,
+      primaryPage: primary,
+      respond: (r) async {
+        if (r.method == 'GET') return reply(fresh);
+        return reply({'id': 'job', 'status': 'queued'}, 202);
+      },
+    );
+    await tapText(tester, 'Runde vorbereiten');
+    expect(requests.where((r) => r.method == 'POST'), isEmpty);
+    expect(
+      find.textContaining('Eltern haben die Anzahl geändert'),
+      findsOneWidget,
+    );
+    expect(
+      tester.widget<TextFormField>(find.byType(TextFormField)).controller!.text,
+      '2',
+    );
+    await tapText(tester, 'Runde vorbereiten');
+    expect(
+      jsonDecode(
+        requests.where((r) => r.method == 'POST').single.body,
+      )['question_count'],
+      2,
+    );
+  });
+
+  testWidgets('Nicht abrufbare Fachvorgabe startet keine Runde', (
+    tester,
+  ) async {
+    final primary = {...page('base'), 'round_question_count': 5};
+    final (_, requests) = await openDialog(
+      tester,
+      primaryPage: primary,
+      respond: (r) async => reply({'detail': 'nicht erreichbar'}, 503),
+    );
+    await tapText(tester, 'Runde vorbereiten');
+    expect(requests.where((r) => r.method == 'POST'), isEmpty);
+    expect(
+      find.textContaining('Lernvorgabe konnte nicht geladen'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets(
+    'Automatik sendet eine explizite leere Vorgabe zur Konfliktprüfung',
+    (tester) async {
+      final primary = {...page('base'), 'round_question_count': null};
+      final (_, requests) = await openDialog(
+        tester,
+        primaryPage: primary,
+        respond: (r) async {
+          if (r.method == 'GET') return reply(primary);
+          return reply({'id': 'job', 'status': 'queued'}, 202);
+        },
+      );
+      await tester.enterText(find.byType(TextFormField), '4');
+      await tapText(tester, 'Runde vorbereiten');
+      final body = jsonDecode(
+        requests.where((r) => r.method == 'POST').single.body,
+      );
+      expect(body['question_count'], 4);
+      expect(body, contains('expected_round_question_count'));
+      expect(body['expected_round_question_count'], isNull);
+    },
+  );
+
+  testWidgets(
+    'Konflikt während des Starts erzeugt keinen automatischen Folgeauftrag',
+    (tester) async {
+      final primary = {...page('base'), 'round_question_count': 5};
+      var gets = 0, posts = 0;
+      final (_, requests) = await openDialog(
+        tester,
+        primaryPage: primary,
+        respond: (r) async {
+          if (r.method == 'GET') {
+            gets++;
+            return reply({
+              ...primary,
+              'round_question_count': gets == 1 ? 5 : 2,
+            });
+          }
+          posts++;
+          return posts == 1
+              ? reply({'detail': 'Die Lernvorgabe wurde geändert.'}, 409)
+              : reply({'id': 'job', 'status': 'queued'}, 202);
+        },
+      );
+      await tapText(tester, 'Runde vorbereiten');
+      expect(posts, 1);
+      expect(find.textContaining('Lernvorgabe wurde geändert'), findsOneWidget);
+      await tapText(tester, 'Runde vorbereiten');
+      expect(posts, 1);
+      expect(
+        tester
+            .widget<TextFormField>(find.byType(TextFormField))
+            .controller!
+            .text,
+        '2',
+      );
+      await tapText(tester, 'Runde vorbereiten');
+      expect(posts, 2);
+      final writes = requests.where((r) => r.method == 'POST').toList();
+      expect(jsonDecode(writes.last.body)['expected_round_question_count'], 2);
+      expect(
+        writes.first.headers['Idempotency-Key'],
+        isNot(writes.last.headers['Idempotency-Key']),
+      );
+    },
+  );
   testWidgets(
     'An unusable primary source explains why without posting or offering an ineffective extra selection',
     (tester) async {

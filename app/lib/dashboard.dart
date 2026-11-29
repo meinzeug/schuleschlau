@@ -4135,6 +4135,16 @@ Future<void> preferencesDialog(
     for (final entry in (p['subject_days'] as Map? ?? {}).entries)
       entry.key: List<int>.from(entry.value),
   };
+  final hasSubjectQuestionCounts = p['subject_question_counts'] is Map;
+  final subjectQuestionCounts = <String, dynamic>{
+    if (hasSubjectQuestionCounts)
+      for (final entry in (p['subject_question_counts'] as Map).entries)
+        if (entry.key is String) entry.key as String: entry.value,
+  };
+  List<Json>? availableSubjects;
+  final addedSubjects = <String>{};
+  bool loadingSubjects = false;
+  String? subjectLoadError;
   List<String> entries(TextEditingController c) => c.text
       .split(',')
       .map((v) => v.trim())
@@ -4266,6 +4276,244 @@ Future<void> preferencesDialog(
                                   ),
                                 ],
                               ),
+                            ),
+                            _PreferenceSection(
+                              title: 'Aufgaben pro Lernrunde',
+                              description: 'Für Heft- und Fachrunden kannst du je Fach 2 bis 5 Aufgaben festlegen. Ohne Vorgabe plant die App automatisch. Gezielte Übungen, Vokabeln und Klassenarbeiten haben eigene Vorgaben.',
+                              child: !hasSubjectQuestionCounts
+                                  ? const Notice(
+                                      'Diese Einstellung ist erst nach einer Aktualisierung verfügbar.',
+                                    )
+                                  : ExpansionTile(
+                                      title: const Text('Anzahl je Fach'),
+                                      subtitle: Text(
+                                        subjectQuestionCounts.isEmpty
+                                            ? 'Alle Fächer: automatisch'
+                                            : '${subjectQuestionCounts.length} Fächer festgelegt',
+                                      ),
+                                      onExpansionChanged: (expanded) async {
+                                        if (!expanded ||
+                                            availableSubjects != null ||
+                                            loadingSubjects ||
+                                            !currentAccount()) {
+                                          return;
+                                        }
+                                        set(() {
+                                          loadingSubjects = true;
+                                          subjectLoadError = null;
+                                        });
+                                        try {
+                                          final result = await state.api.get(
+                                            '/children/${child['id']}/subjects',
+                                          );
+                                          if (!ctx.mounted ||
+                                              !currentAccount() ||
+                                              draftRoute?.isCurrent != true) {
+                                            return;
+                                          }
+                                          if (result['can_manage'] != true ||
+                                              result['items'] is! List) {
+                                            throw ApiError(
+                                              'Die Fächer konnten nicht geladen werden.',
+                                            );
+                                          }
+                                          final rows = (result['items'] as List)
+                                              .whereType<Map>()
+                                              .map((row) => Json.from(row))
+                                              .where(
+                                                (row) =>
+                                                    row['id'] is String &&
+                                                    row['title'] is String,
+                                              )
+                                              .toList();
+                                          set(() => availableSubjects = rows);
+                                        } catch (_) {
+                                          if (ctx.mounted && currentAccount()) {
+                                            set(
+                                              () => subjectLoadError = 'Die Fächer konnten nicht geladen werden. Bitte schließe und öffne den Bereich erneut.',
+                                            );
+                                          }
+                                        } finally {
+                                          if (ctx.mounted && currentAccount()) {
+                                            set(() => loadingSubjects = false);
+                                          }
+                                        }
+                                      },
+                                      children: [
+                                        if (loadingSubjects)
+                                          const Padding(
+                                            padding: EdgeInsets.all(12),
+                                            child: CircularProgressIndicator(),
+                                          ),
+                                        if (subjectLoadError != null)
+                                          Notice(
+                                            subjectLoadError!,
+                                            warning: true,
+                                          ),
+                                        if (availableSubjects != null) ...[
+                                          for (final subject
+                                              in availableSubjects!.where(
+                                                (row) =>
+                                                    (row['active'] == true &&
+                                                        row['selected'] ==
+                                                            true) ||
+                                                    subjectQuestionCounts
+                                                        .containsKey(
+                                                          row['id'],
+                                                        ) ||
+                                                    addedSubjects.contains(
+                                                      row['id'],
+                                                    ),
+                                              ))
+                                            Padding(
+                                              padding: const EdgeInsets.only(
+                                                bottom: 12,
+                                              ),
+                                              child: DropdownButtonFormField<int>(
+                                                key: ValueKey(
+                                                  'subject-questions-${subject['id']}',
+                                                ),
+                                                initialValue:
+                                                    subjectQuestionCounts[subject['id']]
+                                                            is int &&
+                                                        (subjectQuestionCounts[subject['id']]
+                                                                as int) >=
+                                                            2 &&
+                                                        (subjectQuestionCounts[subject['id']]
+                                                                as int) <=
+                                                            5
+                                                    ? subjectQuestionCounts[subject['id']]
+                                                          as int
+                                                    : 0,
+                                                isExpanded: true,
+                                                decoration: InputDecoration(
+                                                  labelText: subject['title'],
+                                                ),
+                                                items: [
+                                                  const DropdownMenuItem(
+                                                    value: 0,
+                                                    child: Text('Automatisch'),
+                                                  ),
+                                                  for (
+                                                    var count = 2;
+                                                    count <= 5;
+                                                    count++
+                                                  )
+                                                    DropdownMenuItem(
+                                                      value: count,
+                                                      child: Text(
+                                                        '$count Aufgaben',
+                                                      ),
+                                                    ),
+                                                ],
+                                                onChanged: saving
+                                                    ? null
+                                                    : (value) => set(() {
+                                                        if (value == null ||
+                                                            value == 0) {
+                                                          subjectQuestionCounts
+                                                              .remove(
+                                                                subject['id'],
+                                                              );
+                                                        } else {
+                                                          subjectQuestionCounts[subject['id']] =
+                                                              value;
+                                                        }
+                                                      }),
+                                              ),
+                                            ),
+                                          if (availableSubjects!.any(
+                                            (row) =>
+                                                row['active'] == true &&
+                                                row['selected'] != true &&
+                                                !subjectQuestionCounts
+                                                    .containsKey(row['id']) &&
+                                                !addedSubjects.contains(
+                                                  row['id'],
+                                                ),
+                                          ))
+                                            DropdownButtonFormField<String>(
+                                              key: ValueKey(
+                                                'add-subject-${addedSubjects.length}-${subjectQuestionCounts.length}',
+                                              ),
+                                              isExpanded: true,
+                                              decoration: const InputDecoration(
+                                                labelText:
+                                                    'Weiteres Fach hinzufügen',
+                                              ),
+                                              items: [
+                                                for (final subject
+                                                    in availableSubjects!.where(
+                                                      (row) =>
+                                                          row['active'] ==
+                                                              true &&
+                                                          row['selected'] !=
+                                                              true &&
+                                                          !subjectQuestionCounts
+                                                              .containsKey(
+                                                                row['id'],
+                                                              ) &&
+                                                          !addedSubjects
+                                                              .contains(
+                                                                row['id'],
+                                                              ),
+                                                    ))
+                                                  DropdownMenuItem<String>(
+                                                    value: subject['id'],
+                                                    child: Text(
+                                                      subject['title'],
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                    ),
+                                                  ),
+                                              ],
+                                              onChanged: saving
+                                                  ? null
+                                                  : (value) {
+                                                      if (value != null) {
+                                                        set(
+                                                          () => addedSubjects
+                                                              .add(value),
+                                                        );
+                                                      }
+                                                    },
+                                            ),
+                                          for (final missing
+                                              in subjectQuestionCounts.keys
+                                                  .where(
+                                                    (id) =>
+                                                        !availableSubjects!.any(
+                                                          (row) =>
+                                                              row['id'] == id,
+                                                        ),
+                                                  )
+                                                  .toList())
+                                            ListTile(
+                                              title: const Text(
+                                                'Nicht mehr verfügbares Fach',
+                                              ),
+                                              subtitle: const Text(
+                                                'Diese Vorgabe kann entfernt werden.',
+                                              ),
+                                              trailing: IconButton(
+                                                tooltip: 'Vorgabe für nicht verfügbares Fach entfernen',
+                                                onPressed: saving
+                                                    ? null
+                                                    : () => set(
+                                                        () =>
+                                                            subjectQuestionCounts
+                                                                .remove(
+                                                                  missing,
+                                                                ),
+                                                      ),
+                                                icon: const Icon(
+                                                  Icons.delete_outline,
+                                                ),
+                                              ),
+                                            ),
+                                        ],
+                                      ],
+                                    ),
                             ),
                             _PreferenceSection(
                               title: 'Lerntage',
@@ -4680,6 +4928,10 @@ Future<void> preferencesDialog(
                         for (final e in subjectDays.entries)
                           e.key: List<int>.from(e.value),
                       },
+                      if (hasSubjectQuestionCounts)
+                        'subject_question_counts': Map<String, dynamic>.from(
+                          subjectQuestionCounts,
+                        ),
                       'daily_minutes': int.parse(daily.text.trim()),
                       'weekly_minutes': int.parse(weekly.text.trim()),
                       'session_minutes': int.parse(session.text.trim()),

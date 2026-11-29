@@ -129,6 +129,181 @@ void _setupLevels(_Fixture f) {
 }
 
 void main() {
+  for (final width in [320.0, 390.0]) {
+    testWidgets('Fachbezogene Aufgabenzahl speichern bei $width Pixeln', (
+      tester,
+    ) async {
+      final f = _Fixture();
+      f.data['child']['preferences']['subject_question_counts'] =
+          <String, dynamic>{};
+      f.respond = (r) async => fixture.jsonResponse(
+        r.method == 'GET'
+            ? {
+                'can_manage': true,
+                'items': [
+                  {
+                    'id': 'math',
+                    'title': 'Mathematik',
+                    'selected': true,
+                    'active': true,
+                  },
+                  {
+                    'id': 'bio',
+                    'title': 'Biologie',
+                    'selected': true,
+                    'active': true,
+                  },
+                ],
+              }
+            : {},
+      );
+      await f.mount(tester, width: width, scale: 1.2);
+      await tap(tester, 'Anzahl je Fach');
+      expect(find.textContaining('2 bis 5 Aufgaben'), findsOneWidget);
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('subject-questions-math')),
+      );
+      await tester.tap(find.byKey(const ValueKey('subject-questions-math')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('5 Aufgaben').last);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('subject-questions-bio')),
+      );
+      await tester.tap(find.byKey(const ValueKey('subject-questions-bio')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('2 Aufgaben').last);
+      await tester.pumpAndSettle();
+      await tap(tester, 'Speichern');
+      final writes = f.requests.where((r) => r.method == 'PUT').toList();
+      expect(writes, hasLength(1));
+      expect(jsonDecode(writes.single.body)['subject_question_counts'], {
+        'math': 5,
+        'bio': 2,
+      });
+      expect(writes.single.headers['If-Match'], '1');
+      expect(f.requests.where((r) => r.method == 'POST'), isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  testWidgets('Weiteres Fach wählen und zurück auf Automatik setzen', (
+    tester,
+  ) async {
+    final f = _Fixture();
+    f.data['child']['preferences']['subject_question_counts'] = {'math': 5};
+    f.respond = (r) async => fixture.jsonResponse(
+      r.method == 'GET'
+          ? {
+              'can_manage': true,
+              'items': [
+                {
+                  'id': 'math',
+                  'title': 'Mathematik',
+                  'selected': true,
+                  'active': true,
+                },
+                {
+                  'id': 'bio',
+                  'title': 'Biologie',
+                  'selected': false,
+                  'active': true,
+                },
+              ],
+            }
+          : {},
+    );
+    await f.mount(tester);
+    await tap(tester, 'Anzahl je Fach');
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('subject-questions-math')),
+    );
+    await tester.tap(find.byKey(const ValueKey('subject-questions-math')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Automatisch').last);
+    await tester.pumpAndSettle();
+    await tap(tester, 'Weiteres Fach hinzufügen');
+    await tester.tap(find.text('Biologie').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('subject-questions-bio')),
+    );
+    await tester.tap(find.byKey(const ValueKey('subject-questions-bio')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('2 Aufgaben').last);
+    await tester.pumpAndSettle();
+    await tap(tester, 'Speichern');
+    final saved = jsonDecode(
+      f.requests.singleWhere((r) => r.method == 'PUT').body,
+    );
+    expect(saved['subject_question_counts'], {'bio': 2});
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Ladefehler erhält bestehende Fachvorgabe beim Speichern', (
+    tester,
+  ) async {
+    final f = _Fixture();
+    f.data['child']['preferences']['subject_question_counts'] = {'math': 5};
+    f.respond = (r) async => r.method == 'GET'
+        ? fixture.jsonResponse({'detail': 'nicht erreichbar'}, 503)
+        : fixture.jsonResponse({});
+    await f.mount(tester);
+    await tap(tester, 'Anzahl je Fach');
+    expect(
+      find.textContaining('Fächer konnten nicht geladen werden'),
+      findsOneWidget,
+    );
+    await tap(tester, 'Speichern');
+    final saved = jsonDecode(
+      f.requests.singleWhere((r) => r.method == 'PUT').body,
+    );
+    expect(saved['subject_question_counts'], {'math': 5});
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Alte Server erhalten keine neue unbekannte Vorgabe', (
+    tester,
+  ) async {
+    final f = _Fixture();
+    await f.mount(tester);
+    expect(
+      find.textContaining('erst nach einer Aktualisierung verfügbar'),
+      findsOneWidget,
+    );
+    await tap(tester, 'Speichern');
+    expect(
+      jsonDecode(f.requests.single.body),
+      isNot(contains('subject_question_counts')),
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Nicht mehr verfügbares Fach kann entfernt werden', (
+    tester,
+  ) async {
+    final f = _Fixture();
+    f.data['child']['preferences']['subject_question_counts'] = {'deleted': 5};
+    f.respond = (r) async => fixture.jsonResponse(
+      r.method == 'GET' ? {'can_manage': true, 'items': <Object>[]} : {},
+    );
+    await f.mount(tester);
+    await tap(tester, 'Anzahl je Fach');
+    expect(find.text('Nicht mehr verfügbares Fach'), findsOneWidget);
+    final remove = find.byTooltip(
+      'Vorgabe für nicht verfügbares Fach entfernen',
+    );
+    await tester.ensureVisible(remove);
+    await tester.tap(remove);
+    await tester.pumpAndSettle();
+    await tap(tester, 'Speichern');
+    final saved = jsonDecode(
+      f.requests.singleWhere((r) => r.method == 'PUT').body,
+    );
+    expect(saved['subject_question_counts'], isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets(
     'P76 unmatched subject days show a conflict without changing the saved choice',
     (tester) async {
