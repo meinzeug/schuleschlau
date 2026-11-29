@@ -14,6 +14,29 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
 
 ## Neue Betreiberaufträge vom 28.11.2026
 
+- [ ] **Fachbezogene Aufgabenzahl für alle Lernrunden durchgängig einhalten.**
+  Eltern können für jedes Fach zwei bis fünf Aufgaben oder automatische Planung
+  einstellen. Neue Heftauswahlen, automatische Einzelhefte, Paket-Teilrunden
+  und unbegonnene Lernwegblöcke berücksichtigen den Wert; alte Runden und
+  Antworten bleiben erhalten. Die Anzeige prüft Änderungen vor dem Start.
+  254 und 110 künstliche PostgreSQL-Regressionen, mobile Flutter- und
+  Chrome-Fälle sowie Prüfungen der Mathematikplaner bestanden. Eine echte
+  Anbieterprobe mit künstlichem Material steht noch aus. Gezielte
+  Anschlussübungen nutzen weiterhin zwei gebundene Aufgaben; Klassenarbeiten
+  und Vokabeln besitzen eigene Pläne. Diese Ausnahmen sind in den Lernvorgaben
+  benannt; der Hauptpunkt bleibt bis zur weiteren Fachabdeckung offen.
+  [Umfang](docs/SUBJECT_ROUND_COUNTS.md).
+
+- [x] **Fuxnoten-Druckansicht für wiederholten Notenimport lesen.** Das aktuelle
+  zweigruppige Halbjahresformat wird lokal und mit Elternvorschau gelesen;
+  Durchschnittswerte bleiben ausgeschlossen. Bekannte Tabellenpositionen,
+  neue und geänderte Werte werden getrennt ausgewiesen. Die private Beispieldatei
+  wurde nur lokal gelesen, nicht importiert; Parser und unabhängige geometrische
+  Zählung fanden jeweils 22 Positionen. 18 gezielte künstliche PostgreSQL-Fälle
+  und fünf Flutter-Fälle bestanden. Verschobene Positionen ohne eindeutige
+  PDF-Kennung erfordern weiterhin sorgfältige Elternprüfung.
+  [Einzelheiten](docs/GRADE_PDF_IMPORT.md).
+
 - [ ] **P0 – Heftthemen automatisch mit vorbereiteten Lernrunden versehen.**
   Nach der gespeicherten Heftverarbeitung sollen passende Themenrunden bereits
   im Hintergrund entstehen, damit das Kind sie unmittelbar öffnen kann.
