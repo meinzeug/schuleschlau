@@ -121,14 +121,19 @@ zusätzlich, ob das Ergebnis tatsächlich eine gespeicherte Runde desselben
 Kindes mit genau der bestätigten Quellrevision enthält. Fehlende, fremde oder
 widersprüchliche Ergebnisse, eine falsche Auftragsart, unbekannte Zustände
 oder widersprüchliche Absender-/Auftragskennungen bleiben blockiert. Ein
-als inkonsistent erkannter laufender oder abgeschlossener Auftrag wird nach
-dem Schedulerlauf nicht als nutzbarer Link angezeigt; ein fehlgeschlagener
-Auftrag behält seinen regulären Weg zur
+als inkonsistent erkannter laufender oder abgeschlossener Auftrag wird auch
+vor dem Schedulerlauf nicht als nutzbarer Link angezeigt; ein fehlgeschlagener
+Auftrag mit passender Herkunft behält seinen regulären Weg zur
 bewussten Wiederaufnahme. Der Scheduler erzeugt keinen erneuten
 Anbieterauftrag. Bestehende Runden, Antworten und Kostenbelege bleiben erhalten.
 Dies ist eine Prüfung
 der Ergebnisbindung mit künstlichen Daten, kein Nachweis der allgemeinen
 Fehlerfreiheit der Hintergrundvorbereitung.
+Die Listenabfrage prüft Herkunft und mehrfach verknüpfte Intents gebündelt,
+ohne für jede Seite eine weitere Datenbankabfrage auszuführen. Bei gleichzeitig
+ändernden Aufträgen oder Quellen sind Listenabfrage und die anschließende
+Quellabfrage keine serialisierte Momentaufnahme; bestehende Prüfungen vor
+Ausführung und Veröffentlichung gelten unverändert weiter.
 Weitere synthetische PostgreSQL-Renntests prüfen beide Reihenfolgen zwischen
 Worker-Veröffentlichung und Wiederherstellung eines unterbrochenen Auftrags:
 Ein verspätetes Ergebnis wird zurückgerollt; bei zuerst abgeschlossener

@@ -7,8 +7,8 @@ import re
 import time
 
 from fastapi import HTTPException
-from sqlalchemy import and_, case, delete, or_, select, update
-from sqlalchemy.orm import load_only
+from sqlalchemy import and_, case, delete, func, or_, select, update
+from sqlalchemy.orm import aliased, load_only
 
 from .db import (
     DB,
@@ -84,19 +84,25 @@ def annotate_plan(db, child, lists, *, blocked_unit_ids=None):
     statuses = {}
     for start in range(0, len(identifiers), 500):
         batch = identifiers[start:start + 500]
-        rows = list(db.execute(select(NotebookAutoIntent, Material, Job).select_from(NotebookAutoIntent).join(
+        linked_intent = aliased(NotebookAutoIntent)
+        link_count = (select(func.count()).select_from(linked_intent)
+                      .where(linked_intent.job_id == Job.id).correlate(Job).scalar_subquery())
+        rows = list(db.execute(select(NotebookAutoIntent, Material, Job, link_count).select_from(NotebookAutoIntent).join(
             Material, Material.id == NotebookAutoIntent.material_id).outerjoin(
             Job, and_(Job.id == NotebookAutoIntent.job_id, Job.child_id == child.id, Job.kind == "unit")).where(
             NotebookAutoIntent.child_id == child.id, NotebookAutoIntent.family_id == child.family_id,
             Material.id.in_(batch), Material.child_id == child.id,
             Material.confirmed.is_(True), Material.revision == NotebookAutoIntent.revision,
-        ).options(load_only(NotebookAutoIntent.id, NotebookAutoIntent.status, NotebookAutoIntent.job_id),
+        ).options(load_only(NotebookAutoIntent.id, NotebookAutoIntent.status, NotebookAutoIntent.job_id,
+                            NotebookAutoIntent.user_id, NotebookAutoIntent.session_id,
+                            NotebookAutoIntent.family_id, NotebookAutoIntent.child_id,
+                            NotebookAutoIntent.material_id, NotebookAutoIntent.revision),
                   load_only(Material.id, Material.revision),
-                  load_only(Job.id, Job.child_id, Job.kind, Job.status, Job.payload, Job.result))))
+                  load_only(Job.id, Job.child_id, Job.kind, Job.status, Job.payload, Job.result, Job.idempotency))))
         # A completed job is ready only when its claimed result still exists
         # for this child and binds the precise page revision. Query the entire
         # page of job results at once; never fetch one unit per result card.
-        completed_ids = {job.result.get("unit_id") for _, _, job in rows
+        completed_ids = {job.result.get("unit_id") for _, _, job, _ in rows
                          if job is not None and job.status == "completed" and isinstance(job.result, dict)
                          and isinstance(job.result.get("unit_id"), str)}
         sources = set(db.execute(select(UnitSource.unit_id, UnitSource.material_id, UnitSource.revision).join(
@@ -107,7 +113,7 @@ def annotate_plan(db, child, lists, *, blocked_unit_ids=None):
         # source. In that case the scheduler completes the intent without
         # creating a job. Offer the saved open round directly, with no new
         # provider work; never link a foreign, stale, future or deferred one.
-        existing_materials = {material.id for intent, material, job in rows
+        existing_materials = {material.id for intent, material, job, _ in rows
                               if intent.status == "completed" and intent.job_id is None and job is None}
         existing_units = {}
         if existing_materials:
@@ -136,9 +142,10 @@ def annotate_plan(db, child, lists, *, blocked_unit_ids=None):
             for material_id, revision, unit_id in matches:
                 if unit_id not in blocked_unit_ids:
                     existing_units.setdefault((material_id, revision), unit_id)
-        for intent, material, job in rows:
+        for intent, material, job, linked_count in rows:
             valid_job = (job is not None and job.child_id == child.id and job.kind == "unit"
-                         and _includes_source(job.payload, material))
+                         and linked_count == 1 and _includes_source(job.payload, material)
+                         and _bound_job_origin(intent, job, allowed_status=("queued", "blocked", "completed")) is not None)
             if valid_job and job.status == "completed":
                 result = job.result if isinstance(job.result, dict) else {}
                 unit_id = result.get("unit_id")
@@ -152,6 +159,8 @@ def annotate_plan(db, child, lists, *, blocked_unit_ids=None):
                 status = "blocked"
             elif intent.status == "completed" and valid_job and job.status == "completed":
                 status = "ready"
+            elif intent.status == "completed" and intent.job_id is not None:
+                status = "blocked"
             elif intent.status == "completed" and intent.job_id is None and job is None:
                 unit_id = existing_units.get((material.id, material.revision))
                 if unit_id:
@@ -192,6 +201,33 @@ def failed_source(db, job, child):
     return None
 
 
+def _bound_job_origin(intent, job, *, allowed_status):
+    """Match one preloaded auto intent and job without a database query."""
+    payload = job.payload if isinstance(job.payload, dict) else {}
+    material_id, revision = payload.get("material_id"), payload.get("material_revision")
+    marker = payload.get("automatic_notebook_intent")
+    marked = "automatic_notebook_intent" in payload
+    if (not intent or intent.status not in allowed_status or not payload.get("notebook_practice")
+            or not material_id or type(revision) is not int
+            or intent.material_id != material_id or intent.revision != revision
+            or intent.child_id != job.child_id):
+        return None
+    if marked and (not isinstance(marker, dict) or set(marker) != {"version", "id"}
+                   or type(marker.get("version")) is not int or marker["version"] != 1
+                   or not isinstance(marker.get("id"), str)
+                   or not re.fullmatch(r"[a-f0-9]{32}", marker["id"]) or marker["id"] != intent.id):
+        return None
+    if job.idempotency != f"{intent.user_id}:notebook-auto:{intent.material_id}:{intent.revision}":
+        return None
+    origin = payload.get("completion_origin")
+    if (not isinstance(origin, dict) or not isinstance(origin.get("user_id"), str)
+            or not isinstance(origin.get("session_id"), str)
+            or (origin.get("user_id"), origin.get("session_id"), origin.get("family_id"))
+            != (intent.user_id, intent.session_id, intent.family_id)):
+        return None
+    return origin
+
+
 def validate_job_origin(db, job):
     """Reject an auto job whose persisted intent names a different sender."""
     payload = job.payload if isinstance(job.payload, dict) else {}
@@ -220,17 +256,8 @@ def validate_job_origin(db, job):
         if marked or legacy_auto:
             raise ProviderError("Die Anmeldung für diese Runde ist nicht mehr gültig.")
         return
-    if (intent.material_id != material_id or intent.revision != revision or intent.child_id != job.child_id
-            or (marked and marker["id"] != intent.id) or intent.status != "queued"):
-        raise ProviderError("Die Anmeldung für diese Runde ist nicht mehr gültig.")
-    if job.idempotency != (
-            f"{intent.user_id}:notebook-auto:{intent.material_id}:{intent.revision}"):
-        raise ProviderError("Die Vorbereitung dieser Runde ist nicht mehr gültig.")
-    origin = payload.get("completion_origin")
-    if (not isinstance(origin, dict) or not isinstance(origin.get("user_id"), str)
-            or not isinstance(origin.get("session_id"), str)
-            or (origin.get("user_id"), origin.get("session_id"), origin.get("family_id"))
-            != (intent.user_id, intent.session_id, intent.family_id)):
+    origin = _bound_job_origin(intent, job, allowed_status=("queued",))
+    if origin is None:
         raise ProviderError("Die Anmeldung für diese Runde ist nicht mehr gültig.")
     return origin
 

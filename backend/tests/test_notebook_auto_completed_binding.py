@@ -103,3 +103,54 @@ def test_finished_job_with_saved_matching_round_completes_without_new_work(noteb
     with DB() as db:
         assert db.get(NotebookAutoIntent, intent_id).status == "completed"
     assert snapshot(notebook.child["id"], notebook.old_id) == before
+
+
+@pytest.mark.parametrize("broken", ["origin", "key", "marker", "extra_link"])
+@pytest.mark.parametrize("intent_status", ["queued", "completed"])
+def test_read_blocks_inconsistent_job_before_scheduler_without_creating_work(notebook, broken, intent_status):
+    intent_id, _ = prepare(notebook)
+    notebook_auto.advance_one()
+    with DB.begin() as db:
+        intent = db.get(NotebookAutoIntent, intent_id)
+        job = db.get(Job, intent.job_id)
+        intent.status = intent_status
+        db.add(UnitSource(unit_id=notebook.old_id, material_id=intent.material_id, revision=intent.revision))
+        job.status, job.result = "completed", {"unit_id": notebook.old_id}
+        if broken == "origin":
+            job.payload = {**job.payload, "completion_origin": {"user_id": "d" * 32,
+                           "session_id": intent.session_id, "family_id": intent.family_id}}
+        elif broken == "key":
+            job.idempotency = "synthetic-other-key"
+        elif broken == "marker":
+            job.payload = {**job.payload, "automatic_notebook_intent": {"version": 1, "id": "d" * 32}}
+        else:
+            db.add(NotebookAutoIntent(child_id=intent.child_id, material_id=notebook.refs[1]["id"],
+                revision=notebook.refs[1]["revision"], user_id=intent.user_id, session_id=intent.session_id,
+                family_id=intent.family_id, selection={}, status="queued", job_id=job.id))
+    before = snapshot(notebook.child["id"], notebook.old_id)
+    for _ in range(2):
+        assert item(notebook)["automatic_preparation"] == {"status": "blocked"}
+    with DB() as db:
+        assert db.get(NotebookAutoIntent, intent_id).status == intent_status
+    assert snapshot(notebook.child["id"], notebook.old_id) == before
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+@pytest.mark.parametrize("job_status", ["failed", "completed"])
+def test_read_preserves_valid_legacy_and_failure_links_before_scheduler(notebook, legacy, job_status):
+    intent_id, _ = prepare(notebook)
+    notebook_auto.advance_one()
+    with DB.begin() as db:
+        intent = db.get(NotebookAutoIntent, intent_id)
+        job = db.get(Job, intent.job_id)
+        job.status = job_status
+        if legacy:
+            job.payload = {key: value for key, value in job.payload.items() if key != "automatic_notebook_intent"}
+        if job_status == "completed":
+            db.add(UnitSource(unit_id=notebook.old_id, material_id=intent.material_id, revision=intent.revision))
+            job.result = {"unit_id": notebook.old_id}
+        job_id = job.id
+    before = snapshot(notebook.child["id"], notebook.old_id)
+    expected = "blocked" if job_status == "failed" else "ready"
+    assert item(notebook)["automatic_preparation"] == {"status": expected, "job_id": job_id}
+    assert snapshot(notebook.child["id"], notebook.old_id) == before

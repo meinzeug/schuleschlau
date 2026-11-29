@@ -259,12 +259,14 @@ def test_pending_intent_added_during_stale_post_blocks_before_reservation(notebo
 
 
 def test_many_completed_intents_use_batched_source_validation(notebook):
-    from schulpilot.db import Child, engine
+    from schulpilot.db import Child, Session, engine
     from sqlalchemy import event
 
     material_ids = []
     with DB.begin() as db:
         child = db.get(Child, notebook.child["id"])
+        session = db.scalar(select(Session).where(Session.user_id == notebook.actor_id)
+                            .order_by(Session.created.desc()))
         for index in range(35):
             material = Material(child_id=child.id, subject="Mathematik", topic=f"Künstlich {index}",
                 title="Künstliche Seite", content="Künstlicher Inhalt", confirmed=True,
@@ -276,13 +278,17 @@ def test_many_completed_intents_use_batched_source_validation(notebook):
             db.add(unit)
             db.flush()
             db.add(UnitSource(unit_id=unit.id, material_id=material.id, revision=material.revision))
-            job = Job(child_id=child.id, kind="unit", status="completed", idempotency=f"batch-status-{index}",
-                      payload={"material_id": material.id, "material_revision": material.revision},
+            job = Job(child_id=child.id, kind="unit", status="completed",
+                      idempotency=f"{notebook.actor_id}:notebook-auto:{material.id}:{material.revision}",
+                      payload={"material_id": material.id, "material_revision": material.revision,
+                               "notebook_practice": True, "completion_origin": {"user_id": notebook.actor_id,
+                                   "session_id": session.id, "family_id": child.family_id}},
                       result={"unit_id": unit.id})
             db.add(job)
             db.flush()
             db.add(NotebookAutoIntent(child_id=child.id, material_id=material.id, revision=material.revision,
-                family_id=child.family_id, selection={}, status="completed", job_id=job.id))
+                user_id=notebook.actor_id, session_id=session.id, family_id=child.family_id,
+                selection={}, status="completed", job_id=job.id))
             material_ids.append(material.id)
     with DB() as db:
         child = db.get(Child, notebook.child["id"])
