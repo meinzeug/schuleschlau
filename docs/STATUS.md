@@ -8,7 +8,7 @@ Restore-Timer sind aktiv; die Startseite wurde im Browser geöffnet. Die
 SHA-256 `865127586d288bce356960a5b8fe7c76e25952be4c40b7e9e6b5c54f364f29a6`.
 Web und Play-AAB wurden gebaut; kein Play-Store-Upload. Frische verschlüsselte
 Server- und Offsite-Sicherungen vor dem Release sowie eine weitere
-Serversicherung und isolierte Wiederherstellung nach der Aktivierung waren
+Serversicherung, ein Offsite-Abgleich und isolierte Wiederherstellung nach der Aktivierung waren
 erfolgreich. Ein unabhängiger Offsite-Restore und eine vollständige Prüfung
 des Löschjournals sind dadurch nicht belegt. Die echte Anbieterprobe für die
 neuen fachbezogenen Aufgabenzahlen ist noch offen. In der CI scheiterte ein
