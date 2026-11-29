@@ -1,5 +1,23 @@
 # Produktions- und Prüfstand
 
+**Aktualisierung 29.11.2026:** Auf `schuleschlau.dorfspy.de` ist Release
+`20261129T053525Z-3a8f67b2`, Version `1.38.174+329`, Quellcommit
+`3a8f67b2a93962945acddbd07080f7a124a907b9` aktiv. Öffentlicher Healthcheck,
+API, Worker, Repair-Dienste sowie Backup- und Restore-Timer meldeten Erfolg.
+Web, signierte Direct-APK und Play-AAB wurden gebaut; die öffentlich vollständig
+heruntergeladene APK stimmt mit dem Serverbuild überein und hat SHA-256
+`58ab740e97da189e810d2dce3745bacd6884f11a33d26e67dd03af469f9aa125`.
+Ein Play-Store-Upload wurde nicht durchgeführt.
+
+Eine frische verschlüsselte Serversicherung und ihr Offsite-Abgleich waren
+erfolgreich; das verschlüsselte Löschjournal wurde dabei kopiert, sein Inhalt
+nicht geprüft. Die auf den neuen Quellstand umgestellte Restore-Runtime bestand
+vor Aktivierung eine isolierte Wiederherstellungsprüfung auf dem Server. Eine
+unabhängige Offsite-Wiederherstellung ist damit nicht nachgewiesen.
+24 gezielte PostgreSQL-Fälle, der zuvor fehlgeschlagene mobile Chrome-Lernweg
+und der Flutter-/Browser-Teil der Release-CI bestanden. Die vollständige
+Backend-CI für den Releasecommit war bei dieser Dokumentation noch unterwegs.
+
 **Aktualisierung 28.11.2026:** Auf `schuleschlau.dorfspy.de` ist Release
 `20261128T201042Z-960f1fd1` mit Version `1.38.173+328` und Quellcommit
 `960f1fd1adce94bc72bd133989f6237754219be5` aktiv. API, Worker, Fotodienst,

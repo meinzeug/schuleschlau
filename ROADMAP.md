@@ -109,7 +109,7 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
   Arbeiten ohne Datum behaupten keinen offenen Termin. Zwei echte
   OpenRouter-Fototests und die Grenzen der anschließenden Elternprüfung stehen
   im [Testbericht](docs/EXAM_REAL_AI_2026_11_28.md). Die zuletzt ergänzten
-  UI-Korrekturen sind lokal getestet, aber noch nicht ausgerollt; vollständige
+  UI-Korrekturen sind seit Release 1.38.174 ausgerollt; vollständige
   Nacharbeit und alle anderen Kinderansichten bleiben gesondert offen.
 
 ## Ziel und Umgang mit dieser Roadmap
