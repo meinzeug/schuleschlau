@@ -1,6 +1,22 @@
 # Produktions- und Prüfstand
 
 **Aktualisierung 29.11.2026:** Aktiv ist Release
+`20261129T065516Z-a4bd7474`, Version `1.38.176+331`, Quellcommit
+`a4bd7474ae192ba0c7f7e12a34ea33a5d43cac7f`. API, Worker, Repair-Dienste und
+Restore-Timer sind aktiv; die Startseite wurde im Browser geöffnet. Die
+öffentlich heruntergeladene Direct-APK stimmt mit dem signierten Build überein;
+SHA-256 `865127586d288bce356960a5b8fe7c76e25952be4c40b7e9e6b5c54f364f29a6`.
+Web und Play-AAB wurden gebaut; kein Play-Store-Upload. Frische verschlüsselte
+Server- und Offsite-Sicherungen vor dem Release sowie eine weitere
+Serversicherung und isolierte Wiederherstellung nach der Aktivierung waren
+erfolgreich. Ein unabhängiger Offsite-Restore und eine vollständige Prüfung
+des Löschjournals sind dadurch nicht belegt. Die echte Anbieterprobe für die
+neuen fachbezogenen Aufgabenzahlen ist noch offen. In der CI scheiterte ein
+Flutter-Test an einem geänderten PDF-Hinweistext; die entsprechende Anpassung
+bestand anschließend lokal in allen 14 Fällen. Die übrige vollständige
+Release-CI war zum Zeitpunkt dieser Dokumentation noch nicht abgeschlossen.
+
+**Vorheriger Stand 29.11.2026:** Aktiv war Release
 `20261129T061642Z-69e87471`, Version `1.38.175+330`, Quellcommit
 `69e8747199b659ef38e6c24f0a5ca58f14201235`. API, Worker, Repair-Dienste und
 Restore-Timer sind aktiv. Die öffentlich vollständig heruntergeladene APK

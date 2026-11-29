@@ -224,7 +224,7 @@ void main() {
         ),
       );
       await f.mount(tester);
-      expect(find.textContaining('PDF bis 6 MB'), findsOneWidget);
+      expect(find.textContaining('bis 6 MB'), findsOneWidget);
       await click(tester, find.text('PDF auswählen'));
       expect(find.text('Bitte eine PDF bis 6 MB auswählen.'), findsOneWidget);
       expect(f.requests, isEmpty);
