@@ -426,6 +426,7 @@ def _process(job_id):
                 ]
                 payload["selected_groups"] = [
                     {"id": g["id"], "subject": g["subject"], "estimated_minutes": g["estimated_minutes"],
+                     **({"round_question_count": g["round_question_count"]} if "round_question_count" in g else {}),
                      "instructional_support": teaching_strategies.get(subject_key(g["subject"]), "practice_and_retrieval")}
                     for g in job.payload["groups"]
                 ]

@@ -45,7 +45,9 @@ def arm(db, child, material, authority):
         return
     refs = [{"id": material.id, "revision": material.revision}]
     try:
-        chosen = selection(db, child, material.id, refs, 3)
+        from .subject_round_counts import for_subject
+
+        chosen = selection(db, child, material.id, refs, for_subject(child, material.subject_id, 3))
     except HTTPException:
         return  # unusable/uncertain sources remain available for parent review
     db.add(NotebookAutoIntent(child_id=child.id, material_id=material.id, revision=material.revision,
@@ -337,6 +339,13 @@ def _advance(db, intent_id):
             or preview(material.subject, material.topic, material.content, material.source_blocks)):
         intent.status = "blocked"
         return
+    # A pending intent has no job or reservation yet. Rebind it to the latest
+    # parent preference under the child lock; queued work is never rewritten.
+    from .subject_round_counts import for_subject
+
+    if (intent.selection or {}).get("notebook_practice", {}).get("question_count") != for_subject(child, material.subject_id, 3):
+        refs = [{"id": material.id, "revision": material.revision}]
+        intent.selection = selection(db, child, material.id, refs, for_subject(child, material.subject_id, 3))
     payload = {"material_id": material.id, "assignment_id": None, "review_of": None,
                **intent.selection, "automatic_notebook_intent": {"version": 1, "id": intent.id}}
     guard(db, child, payload)

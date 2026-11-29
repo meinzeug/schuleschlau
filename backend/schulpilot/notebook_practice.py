@@ -66,6 +66,11 @@ def _sources(db, child, material_id, refs):
 def selection(db, child, material_id, refs, question_count):
     requested_count({"notebook_practice": {"version": 1, "question_count": question_count}})
     _, subject_id, signature = _sources(db, child, material_id, refs)
+    from .subject_round_counts import for_subject
+
+    # An explicit parent preference takes precedence over an old client that
+    # still sends the former default. The validated snapshot travels with job.
+    question_count = for_subject(child, subject_id, question_count)
     return {"sources": refs, "notebook_practice": {"version": 1, "question_count": question_count,
         "subject_id": subject_id, "source_signature": signature}}
 
@@ -79,6 +84,10 @@ def guard(db, child, payload):
     pages, subject_id, signature = _sources(db, child, payload.get("material_id"), payload.get("sources"))
     if subject_id != meta["subject_id"] or signature != meta["source_signature"]:
         raise HTTPException(409, "Die ausgewählte Lehrgrundlage wurde geändert. Bitte ausdrücklich neu vorbereiten.")
+    from .subject_round_counts import for_subject
+
+    if meta["question_count"] != for_subject(child, subject_id, meta["question_count"]):
+        raise HTTPException(409, "Die Lernvorgabe wurde geändert. Bitte diese Runde neu vorbereiten.")
     return pages
 
 

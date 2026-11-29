@@ -663,7 +663,9 @@ def prepare_package_schema(schema, payload, *, allow_matching=False, partition=F
         # Three minutes remain for reading/feedback. At most five questions
         # per unit and six overall bound the first package, not the learning path.
         desired[group["id"]] = min(5, max(2, len(distinct)), max(2, group["estimated_minutes"] - 3))
-    targets = {group["id"]: 2 for group in groups}
+    targets = {group["id"]: group.get("round_question_count", 2) if partition else 2 for group in groups}
+    if any(type(count) is not int or not 2 <= count <= 5 for count in targets.values()):
+        raise ProviderError("Der vereinbarte Aufgabenumfang ist ungültig.")
     while not partition and sum(targets.values()) < 6:
         available = [key for key in targets if targets[key] < desired[key]]
         if not available:
@@ -2111,7 +2113,8 @@ def request_provider(config, function, payload, image_bytes=None, *, synthetic_f
 
         if package_part_output.enabled(payload):
             try:
-                prepared_graphics = package_part_output.bind_schema(schema, payload)
+                prepared_graphics = package_part_output.bind_schema(
+                    schema, payload, question_count=payload["selected_groups"][0].get("question_count", payload["selected_groups"][0].get("round_question_count", 2)))
             except ValueError as error:
                 # This narrow local schema phase precedes every outbound call.
                 # A missing source recipe is neither a provider failure nor an
@@ -2621,7 +2624,8 @@ def request_provider(config, function, payload, image_bytes=None, *, synthetic_f
             from .package_part_output import validate as validate_part_output
 
             validation_phase = "part_bounds"
-            validate_part_output(data, fraction_plan=payload.get("package_fraction_plan"))
+            validate_part_output(data, fraction_plan=payload.get("package_fraction_plan"),
+                                 question_count=payload["selected_groups"][0].get("question_count", payload["selected_groups"][0].get("round_question_count", 2)))
         # A new optional field must not mutate legacy stored questions by
         # serializing an absent presentation as `null`. Explicit presentations
         # remain in the model output and pass the same validation below.

@@ -27,6 +27,7 @@ from .db import (
     Message,
     SchoolDay,
     Session,
+    Subject,
     Token,
     TutorTurn,
     UnitCoaching,
@@ -209,7 +210,17 @@ def preferences(child_id: str, data: s.Preferences, if_match: str | None = Heade
                             "detail": "Die Lernvorgaben wurden geändert. Bitte vergleiche den gespeicherten Stand; dein Entwurf bleibt erhalten."})
     if child.preferences_revision >= 2147483647:
         raise HTTPException(409, "Die Lernvorgaben können gerade nicht gespeichert werden. Bitte den Betreiber informieren.")
-    child.preferences = data.model_dump(mode="json")
+    values = data.model_dump(mode="json")
+    # Older apps do not send the new field. Their unrelated settings must not
+    # silently erase counts already saved by a newer client.
+    if "subject_question_counts" not in data.model_fields_set:
+        values["subject_question_counts"] = (child.preferences or {}).get("subject_question_counts", {})
+    ids = set(values["subject_question_counts"])
+    if ids:
+        subjects = list(db.scalars(select(Subject).where(Subject.id.in_(ids))))
+        if len(subjects) != len(ids) or any(subject.owner_family_id not in (None, child.family_id) for subject in subjects):
+            raise HTTPException(422, "Bitte nur verfügbare Fächer dieser Familie auswählen.")
+    child.preferences = values
     child.preferences_revision += 1
     if not data.push_consent:
         from .db import PushDevice

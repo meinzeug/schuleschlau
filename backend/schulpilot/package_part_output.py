@@ -294,7 +294,7 @@ def _bind_references(schema, payload, *, unit_subject=None, skip_question_ids=()
     units["items"] = bind_units(units["items"])
 
 
-def validate(data, *, fraction_plan=None):
+def validate(data, *, fraction_plan=None, question_count=2):
     """Reject oversized generated prose/steps, with all semantic guards intact.
 
     The optional private plan is only a structural exception; the caller must
@@ -313,7 +313,7 @@ def validate(data, *, fraction_plan=None):
     if len(units) != 1:
         raise ValueError("Ein Lernpaketteil benötigt genau ein Fach.")
     for unit in units:
-        if len(unit["questions"]) != 2 or len(unit["explanation"]) > 900:
+        if type(question_count) is not int or not 2 <= question_count <= 5 or len(unit["questions"]) != question_count or len(unit["explanation"]) > 900:
             raise ValueError("Der Lernpaketteil überschreitet den begrenzten Umfang.")
         generated_texts = [unit["explanation"]]
         for item in [unit, *unit["questions"]]:
@@ -365,12 +365,12 @@ def validate(data, *, fraction_plan=None):
 
 RULES = """
 PERSISTENTER LERNPAKETTEIL: Dies ist EIN kleiner Teil eines größeren gespeicherten Lernplans.
-Erzeuge genau eine Einheit zum übergebenen Fach und genau zwei vollständige Aufgaben.
+Erzeuge genau eine Einheit zum übergebenen Fach und genau die vorgegebene Anzahl vollständiger Aufgaben.
 Andere Teile werden separat erzeugt; keine weiteren Heftseiten oder Themen hinzuerfinden.
 Eine kurze Einführung (höchstens900 Zeichen), je Aufgabe eine klare Frage (höchstens300),
 ein bis zwei kurze Hinweise (je höchstens180) und eine Erklärung (höchstens400).
 Je Einführung und Frage genau EIN fachlich sinnvoller Erklärschritt mit EINER passenden Grafik;
-Schritttext höchstens350 Zeichen. Die beiden Aufgaben dürfen weiterhin verschiedene Ziele prüfen.
+Schritttext höchstens350 Zeichen. Die Aufgaben dürfen weiterhin verschiedene Ziele prüfen.
 Falls eine Lernszene passt: höchstens vier Objekte und genau zwei tatsächlich unterschiedliche,
 belegte Phasen mit sinnvollen Beziehungen. Keine ausführliche Präsentation mit vielen Folien.
 Alle Aufgaben, Hinweise, Lösungen, Zahlen, Einheiten und wörtlichen Belege bleiben vollständig

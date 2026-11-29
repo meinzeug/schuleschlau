@@ -89,9 +89,11 @@ def _partition(*, school_day_id, child_id, day_revision, groups, sources, planni
             binding = {"school_day_id": school_day_id, "child_id": child_id, "group_id": gid,
                        "subject": subject, "source_signature": signature, "config_revision": config_revision,
                        "planning_fingerprint": planning_fingerprint, "learning_entry_enabled": number == 0}
+            count = group.get("round_question_count", 2)
+            _require(type(count) is int and 2 <= count <= 5, "Ungültiger Aufgabenumfang.")
             parts.append({"index": len(parts), "id": _digest(binding)[:32], "group": local, "sources": refs,
                           "source_signature": signature, "source_chars": sum(len(source["content"]) for source in batch),
-                          "question_count": 2, "learning_entry_enabled": number == 0,
+                          "question_count": count, "learning_entry_enabled": number == 0,
                           "oversize_single_page": len(batch) == 1 and len(batch[0]["content"]) > TARGET_SOURCE_CHARS})
     result = {"version": VERSION, "school_day_id": school_day_id, "child_id": child_id, "day_revision": day_revision,
               "config_revision": config_revision, "planning_fingerprint": planning_fingerprint,
@@ -110,6 +112,22 @@ def build_plan(db, day, child, selected_groups=None, *, config_revision=None, ig
     _require(day.child_id == child.id, "Dieser Schultag gehört zu einem anderen Kind.")
     if selected_groups is None:
         selected_groups = [group for group in package_plan(db, day, child, ignore_unit_ids=ignore_unit_ids)["groups"] if group["selected"]]
+    selected_groups = copy.deepcopy(selected_groups)
+    from .subject_round_counts import for_subject
+
+    by_id = {material.id: material for material in pages(db, day)}
+    configured = (child.preferences or {}).get("subject_question_counts", {})
+    for group in selected_groups:
+        group.pop("round_question_count", None)
+        subject_ids = {by_id[mid].subject_id for mid in group["material_ids"] if mid in by_id}
+        # Do not infer identity from labels: a mixed/unassigned group cannot
+        # silently inherit an unrelated subject's setting.
+        if len(subject_ids) == 1 and None not in subject_ids:
+            count = for_subject(child, next(iter(subject_ids)), None)
+            if count is not None:
+                group["round_question_count"] = count
+        elif configured and len(subject_ids) > 1 and any(sid in configured for sid in subject_ids if sid is not None):
+            raise ValueError("Die Fachzuordnung dieser Seiten ist nicht eindeutig. Bitte die Seiten im passenden Fach prüfen.")
     if config_revision is None:
         config_revision = db.get(ProviderConfig, 1).revision
     sources = []
@@ -152,9 +170,9 @@ def _checked_output(part, output):
     data = PackageOutput.model_validate(output).model_dump(mode="json")
     _require(len(data["units"]) == 1 and data["units"][0]["group_id"] == part["group"]["id"]
              and data["units"][0]["subject"] == part["group"]["subject"]
-             and len(data["units"][0]["questions"]) == part["question_count"] == 2,
+             and len(data["units"][0]["questions"]) == part["question_count"],
              "Die erzeugte Teilrunde entspricht nicht ihrer Fach- und Aufgabenplanung.")
-    _require(len({question["id"] for question in data["units"][0]["questions"]}) == 2,
+    _require(len({question["id"] for question in data["units"][0]["questions"]}) == part["question_count"],
              "Die Teilrunde enthält doppelte Aufgabenkennungen.")
     return data
 

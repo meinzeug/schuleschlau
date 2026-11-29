@@ -220,7 +220,10 @@ def limit_partition_probes(payload):
             or plans[0].get("entry_mode") == "existing_contract"):
         return payload
     plan = plans[0]
-    included = {spec["id"] for spec in _specs(plan, 2) if spec.get("reference_id")}
+    count = groups[0].get("round_question_count", 2)
+    if type(count) is not int or not 2 <= count <= 5:
+        raise ValueError("Ungültiger Aufgabenumfang der Lernrunde.")
+    included = {spec["id"] for spec in _specs(plan, count) if spec.get("reference_id")}
     probes = [probe for probe in plan["probes"] if probe["id"] in included]
     reference_ids = {probe["reference_id"] for probe in probes}
     references = [ref for ref in entry["references"] if ref["reference_id"] in reference_ids]

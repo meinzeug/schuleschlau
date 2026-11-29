@@ -67,7 +67,7 @@ def artificial_page():
     return output.getvalue()
 
 
-def run_real_followup(api, household, *, photo, expected_sha, subject, assert_followup):
+def run_real_followup(api, household, *, photo, expected_sha, subject, assert_followup, assert_all=None):
     from conftest import _EXPECTED_TEST_DATABASE_URL, require_test_database
 
     require_test_database(engine, settings, _EXPECTED_TEST_DATABASE_URL)
@@ -150,6 +150,8 @@ def run_real_followup(api, household, *, photo, expected_sha, subject, assert_fo
         assert page.subject == subject and all(unit.subject == subject for unit in all_units)
         assert_followup(followup)
         for unit in all_units:
+            if assert_all is not None:
+                assert_all(unit)
             assert unit.status == "not_started" and unit.active_seconds == 0
             assert db.scalar(select(UnitSource).where(UnitSource.unit_id == unit.id,
                 UnitSource.material_id == material_id, UnitSource.revision == page.revision))

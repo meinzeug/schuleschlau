@@ -96,6 +96,10 @@ class Preferences(Strict):
     subject_days: dict[Annotated[str, Field(min_length=1, max_length=80)], list[int]] = Field(
         default_factory=dict, max_length=20
     )
+    subject_question_counts: dict[Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")],
+                                  Annotated[int, Field(strict=True, ge=2, le=5)]] = Field(
+        default_factory=dict, max_length=100
+    )
     repeat_topics: list[str] = Field(default_factory=list, max_length=20)
     pause_until: date | None = None
     quiet_start: int = Field(default=20, ge=0, le=23)
@@ -391,6 +395,7 @@ class UnitCreate(Strict):
     review_of: str | None = None
     notebook_sources: list[NotebookPracticeSource] | None = Field(default=None, min_length=1, max_length=12)
     question_count: int | None = Field(default=None, strict=True, ge=2, le=5)
+    expected_round_question_count: int | None = Field(default=None, strict=True, ge=2, le=5)
 
     @model_validator(mode="after")
     def notebook_selection(self):
@@ -401,6 +406,8 @@ class UnitCreate(Strict):
                 self.question_count = 2
         elif self.question_count is not None:
             raise ValueError("Bitte für den gewünschten Aufgabenumfang ausdrücklich Heftseiten auswählen.")
+        if self.notebook_sources is None and "expected_round_question_count" in self.model_fields_set:
+            raise ValueError("Die Fachvorgabe gehört nur zu einer Heftauswahl.")
         return self
 
 

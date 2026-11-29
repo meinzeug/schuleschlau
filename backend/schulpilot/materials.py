@@ -499,8 +499,11 @@ def material_view(material_id: str, p=Depends(authenticated), db=Depends(get_db)
         linked_exam = db.scalar(select(ExamReviewPage.exam_id).where(ExamReviewPage.material_id == material.id))
     from .material_review import public_status
     from .source_lineage import block_data, learning_source
+    from .subject_round_counts import for_subject
 
-    return material_data(material) | visual_review_data(db, material) | {"material_review": public_status(db, material), "source_learning": learning_source(db, material), "source_block_refs": block_data(material), "supports_source_history": True} | ({"exam_id": linked_exam} if material.purpose == "exam" else {}) | {"duplicate_candidates": duplicate_sources(db, material),
+    child = db.get(Child, material.child_id)
+    count = for_subject(child, material.subject_id, None) if material.purpose == "notebook" else None
+    return material_data(material) | visual_review_data(db, material) | {"round_question_count": count, "material_review": public_status(db, material), "source_learning": learning_source(db, material), "source_block_refs": block_data(material), "supports_source_history": True} | ({"exam_id": linked_exam} if material.purpose == "exam" else {}) | {"duplicate_candidates": duplicate_sources(db, material),
         "has_image": bool(material.path), "fixed_example": bool(material.fixture_id),
         "processing_job": ({"id": extraction.id, "kind": extraction.kind, "status": extraction.status,
                             "error": extraction.error, "error_code": extraction.error_code} if extraction else None)}
@@ -1009,6 +1012,30 @@ def create_unit(
     notebook_selection = None
     if data.notebook_sources is not None:
         from .notebook_practice import selection
+        from .subject_round_counts import for_subject
+
+        # Compare under the same Child lock used by parent preference writes
+        # and by reservation. Never silently generate a newly changed size.
+        db.execute(update(Child).where(Child.id == child.id).values(grade=Child.grade))
+        db.refresh(child)
+        lock_session_after_child(db, p.user.id, p.session.id)
+        child = child_access(db, p, child_id, write=p.user.role == "parent")
+        source = db.get(Material, material_id, populate_existing=True)
+        if not source or source.child_id != child.id:
+            raise HTTPException(404, "Material nicht gefunden.")
+        previous = db.scalar(select(Job).where(Job.idempotency == p.user.id + ":" + idempotency))
+        request_snapshot = {"material_id": material_id, "sources": [ref.model_dump() for ref in data.notebook_sources],
+                            "question_count": data.question_count,
+                            "expected_present": "expected_round_question_count" in data.model_fields_set,
+                            "expected_count": data.expected_round_question_count}
+        if previous and previous.payload.get("notebook_request") is not None:
+            if (previous.child_id != child.id or previous.kind != "unit"
+                    or previous.payload["notebook_request"] != request_snapshot):
+                raise HTTPException(409, "Dieser Anfrageschlüssel wurde bereits für einen anderen Auftrag verwendet.")
+            return {"id": previous.id, "status": previous.status}
+        if (not previous and "expected_round_question_count" in data.model_fields_set
+                and data.expected_round_question_count != for_subject(child, source.subject_id, None)):
+            raise HTTPException(409, "Die Aufgabenanzahl wurde geändert. Bitte die Runde erneut auswählen.")
 
         notebook_selection = selection(db, child, material_id,
             [ref.model_dump() for ref in data.notebook_sources], data.question_count)
@@ -1105,6 +1132,7 @@ def create_unit(
         payload["sources"] = review_sources
     if notebook_selection:
         payload["notebook_practice"] = notebook_selection["notebook_practice"]
+        payload["notebook_request"] = request_snapshot
     return enqueue(db, p, child, "unit", payload, idempotency)
 
 

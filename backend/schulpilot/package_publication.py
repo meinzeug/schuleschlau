@@ -169,7 +169,7 @@ def publish_prefix(db, day, child, plan, *, complete=False):
         from .package_fraction_reservation import validate_publication as validate_fraction_publication
 
         fraction_plan = validate_fraction_publication(db, job, child, context, data, source_pages)
-        validate_part_output(data, fraction_plan=fraction_plan)
+        validate_part_output(data, fraction_plan=fraction_plan, question_count=plan["parts"][index]["question_count"])
         validate_visuals(db, data, context)
         guard_entry_context(db, child, context, [material for material in source_pages if material.id in group["material_ids"]])
         # Another worker may have stored a matching unpublished part after this

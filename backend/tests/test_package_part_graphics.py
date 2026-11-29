@@ -276,3 +276,27 @@ def test_generated_source_graphics_are_hydrated_and_validated_by_each_adapter(
         q["answer"] for q in data["units"][0]["questions"]]
     with DB() as db:
         visual_references.validate_output(db, result.data, payload)
+
+@pytest.mark.usefixtures("raw_graphic_binding")
+def test_openai_adapter_binds_five_and_rejects_two_when_parent_requires_five(monkeypatch):
+    data, payload = part()
+    payload["selected_groups"][0]["round_question_count"] = 5
+    calls = _transport(monkeypatch, "openai", data)
+    config = _config("openai")
+    config.max_output_tokens, config.reserve_micros = 8000, 250000
+    with pytest.raises(providers.ProviderError):
+        providers.request_provider(config, "package", payload)
+    assert len(calls) == 1
+    _, schema, _ = _submitted("openai", calls[0])
+    fields = []
+    def visit(node):
+        if isinstance(node, dict):
+            if "questions" in node.get("properties", {}):
+                fields.append(node["properties"]["questions"])
+            for value in node.values():
+                visit(value)
+        elif isinstance(node, list):
+            for value in node:
+                visit(value)
+    visit(schema)
+    assert fields and all(field.get("minItems") == field.get("maxItems") == 5 for field in fields)

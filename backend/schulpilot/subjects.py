@@ -50,6 +50,7 @@ def public_subjects(db=Depends(get_db)):
 @router.get("/children/{child_id}/subjects")
 def child_subjects(child_id: str, p=Depends(authenticated), db=Depends(get_db)):
     child = child_access(db, p, child_id)
+    from .subject_round_counts import for_subject
     rows = list(
         db.scalars(
             select(Subject)
@@ -86,6 +87,7 @@ def child_subjects(child_id: str, p=Depends(authenticated), db=Depends(get_db)):
             "setting_revision": own.revision if own else 0,
             "level_type": own.level_type if own else None,
             "level_number": own.level_number if own else None,
+            "round_question_count": for_subject(child, row.id, None),
         }
         item["providers"] = sorted(set(provider_map.get(row.id, [])))
         items.append(item)

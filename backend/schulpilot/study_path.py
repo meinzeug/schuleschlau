@@ -260,23 +260,43 @@ def append_application_stages(db, day, items, plan):
         return plan
     value = copy.deepcopy(plan)
     remaining = 120 - sum(block.get("question_count", 0) for block in value["blocks"])
+    from .subject_round_counts import for_subject
+
+    child = db.get(Child, day.child_id)
     for material in candidates:
-        if remaining < 2:
+        count = for_subject(child, material.subject_id, 2)
+        if remaining < count:
             break
         value["blocks"].append({
             "id": uid(), "title": material.topic or f"Seite {material.page_number or 1}",
             "phase": "apply", "label": "Anwenden", "subject": material.subject,
-            "material_ids": [material.id], "question_count": 2, "unit_id": None, "job_id": None,
+            "material_ids": [material.id], "question_count": count, "unit_id": None, "job_id": None,
         })
-        remaining -= 2
+        remaining -= count
     return value
 
 
 def ensure_plan(db, day):
     items = sources(db, day)
+    child = db.get(Child, day.child_id)
+    from .subject_round_counts import for_subject
+
     source_hash = fingerprint(items, db)
     if day.learning_plan and day.learning_plan.get("source_hash") in compatible_fingerprints(items, db):
-        current = {**day.learning_plan, "source_hash": source_hash, "fingerprint_version": 2}
+        current = copy.deepcopy({**day.learning_plan, "source_hash": source_hash, "fingerprint_version": 2})
+        by_id = {item.id: item for item in items}
+        total = sum(block.get("question_count", 0) for block in current.get("blocks", []))
+        for block in current.get("blocks", []):
+            if block.get("unit_id") or block.get("job_id"):
+                continue
+            ids = {by_id[mid].subject_id for mid in block.get("material_ids", []) if mid in by_id}
+            if len(ids) != 1 or None in ids:
+                continue
+            count = for_subject(child, next(iter(ids)), None)
+            old = block.get("question_count", 0)
+            if count is not None and type(old) is int and total - old + count <= 120:
+                block["question_count"] = count
+                total += count - old
         day.learning_plan = append_application_stages(db, day, items, current)
         return day.learning_plan
     material_ids = {m.id for m in items}
@@ -291,6 +311,11 @@ def ensure_plan(db, day):
         ):
             existing.append((unit, {link.material_id for link in links}))
     extents = bounded_extents(items, db)
+    # One explicitly sized round remains possible even for a short source.
+    for material, extent in zip(items, extents, strict=True):
+        count = for_subject(child, material.subject_id, None)
+        if count is not None:
+            extent["target_questions"] = max(count, extent["target_questions"])
     total = min(120, sum(e["target_questions"] for e in extents))
     blocks = []
     credits = {m.id: 0 for m in items}
@@ -313,7 +338,19 @@ def ensure_plan(db, day):
     remaining = max(0, total - sum(b["question_count"] for b in blocks))
     for material, extent in zip(items, extents, strict=True):
         count = min(remaining, max(0, extent["target_questions"] - credits[material.id]))
+        configured = for_subject(child, material.subject_id, None)
         while count:
+            if configured is not None:
+                if remaining < configured:
+                    break
+                take = configured
+                phase, label = PHASES[(len(blocks) - len(existing)) % len(PHASES)]
+                blocks.append({"id": uid(), "title": material.topic or f"Seite {material.page_number or 1}",
+                    "phase": phase, "label": label, "subject": material.subject, "material_ids": [material.id],
+                    "question_count": take, "unit_id": None, "job_id": None})
+                count = max(0, count - take)
+                remaining -= take
+                continue
             if count == remaining == 1:
                 previous = next(
                     (
@@ -592,6 +629,19 @@ def enqueue_block(db, p, day_id, block_id, idempotency, *, automatic=False):
         ):
             raise HTTPException(409, "Dieser Anfrageschlüssel gehört zu einer anderen Etappe.")
         return {"id": previous.id, "status": previous.status}
+    # Never generate an old smaller stage if the 120-question planning cap
+    # prevented the saved pending plan from adopting the parent preference.
+    selected_pages = [item for item in sources(db, day) if item.id in block.get("material_ids", [])]
+    selected_ids = {item.subject_id for item in selected_pages}
+    configured = (child.preferences or {}).get("subject_question_counts", {})
+    if configured and len(selected_ids) > 1 and any(sid in configured for sid in selected_ids if sid is not None):
+        raise HTTPException(409, "Die Fachzuordnung ist nicht eindeutig. Bitte die Heftseiten zuerst prüfen.")
+    if len(selected_ids) == 1 and None not in selected_ids:
+        from .subject_round_counts import for_subject
+
+        count = for_subject(child, next(iter(selected_ids)), None)
+        if count is not None and block.get("question_count") != count:
+            raise HTTPException(409, "Die Lernvorgabe passt nicht mehr zur Planung. Bitte die Lernreise neu vorbereiten.")
     state = path_data(db, day, child)
     if state["stale"] or block.get("unit_id"):
         raise HTTPException(409, state["block_reason"] or "Diese Etappe ist nicht mehr verfügbar.")

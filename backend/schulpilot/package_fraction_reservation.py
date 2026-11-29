@@ -90,7 +90,10 @@ def _checked_payload(db, job, payload, pages):
     if (not isinstance(target, dict) or target.get('group_id') != group['id']
             or target.get('subject') != group['subject'] or target.get('entry_mode') == 'existing_contract'):
         return None
-    return _specs(target, 2)
+    count = group.get('round_question_count', 2)
+    if type(count) is not int or not 2 <= count <= 5:
+        raise ValueError(INVALID)
+    return _specs(target, count)
 
 
 def prepare(db, job_id, payload, *, require_existing=False):

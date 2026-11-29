@@ -175,7 +175,11 @@ def materials(
         .offset((pagination["page"] - 1) * page_size)
         .limit(page_size)
     )
-    return {**pagination, "subjects": subjects, "items": [material_summary(m, day) for m, day in rows],
+    from .subject_round_counts import for_subject
+
+    return {**pagination, "subjects": subjects, "items": [material_summary(m, day) | {
+        "round_question_count": for_subject(child, m.subject_id, None) if m.purpose == "notebook" else None
+    } for m, day in rows],
         "supports_notebook_practice": True}
 
 
