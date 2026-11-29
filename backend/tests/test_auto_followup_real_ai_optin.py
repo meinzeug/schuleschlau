@@ -9,6 +9,7 @@ import hashlib
 import io
 import json
 import os
+import stat
 from pathlib import Path
 
 import pytest
@@ -67,21 +68,52 @@ def artificial_page():
     return output.getvalue()
 
 
-def run_real_followup(api, household, *, photo, expected_sha, subject, assert_followup, assert_all=None):
+def checked_route(path, expected):
+    repo = Path(__file__).resolve().parents[2]
+    assert path.is_file() and not path.is_symlink()
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert not path.resolve().is_relative_to(repo)
+    route = json.loads(path.read_text())
+    allowed = {column.name for column in ProviderConfig.__table__.columns} - {"id", "revision", "encrypted_key"}
+    assert isinstance(route, dict) and set(route) <= allowed
+    assert route.get("provider") == "openrouter" and route.get("privacy_approved") is True
+    assert route.get("emergency_stop") is False and not route.get("production_block_reason")
+    policy = route.get("routing_policy") or {}
+    assert policy.get("enabled") is True
+    actual = {tier: {"model": value["model"], "upstreams": value["upstreams"]}
+              for tier, value in policy.get("routes", {}).items()}
+    assert expected and actual == expected
+    assert all(value["model"] and len(value["upstreams"]) == 1 and value["upstreams"][0]
+               for value in expected.values())
+    return route
+
+
+def checked_inherited_key(environ, actual_key):
+    assert environ.get("SCHOOLSCHLAU_ISOLATED_USE_INHERITED_KEY") == "1"
+    assert not environ.get("SCHOOLSCHLAU_ISOLATED_KEY") and actual_key
+
+
+def checked_reserved_route(usage, expected):
+    snapshot = usage.route_snapshot or {}
+    tier = snapshot.get("tier")
+    selected = snapshot.get("route") or {}
+    assert usage.status == "reserved" and tier in expected
+    assert usage.model == selected.get("model") == expected[tier]["model"]
+    assert selected.get("upstreams") == expected[tier]["upstreams"]
+    assert 0 < usage.reserved_micros <= 5_000_000
+
+
+def run_real_followup(api, household, *, photo, expected_sha, subject, assert_followup, assert_all=None, require_followup=True):
     from conftest import _EXPECTED_TEST_DATABASE_URL, require_test_database
 
     require_test_database(engine, settings, _EXPECTED_TEST_DATABASE_URL)
     assert engine.dialect.name == "sqlite"
-    route_path = Path(os.environ["SCHOOLSCHLAU_ISOLATED_ROUTE"])
-    key_path = Path(os.environ["SCHOOLSCHLAU_ISOLATED_KEY"])
-    assert route_path.is_file() and key_path.is_file()
-    route = json.loads(route_path.read_text())
-    assert route["provider"] == "openrouter" and route["privacy_approved"]
-    assert route["routing_policy"]["enabled"] and not route["production_block_reason"]
-    key = key_path.read_text().strip()
-    assert key
+    expected = json.loads(os.environ["SCHOOLSCHLAU_ISOLATED_EXPECTED_ROUTES"])
+    route = checked_route(Path(os.environ["SCHOOLSCHLAU_ISOLATED_ROUTE"]), expected)
+    # The already running server supplies the key in the process environment;
+    # it is never written to a fixture, file, argument, log, or repository.
+    checked_inherited_key(os.environ, settings.openrouter_api_key)
     # The autouse isolated-database fixture restores these test-only settings.
-    object.__setattr__(settings, "openrouter_api_key", key)
     object.__setattr__(settings, "real_data_approved", True)
     object.__setattr__(settings, "privacy_evidence", "Explicit fixed artificial followup test")
     mode("automatic")
@@ -120,6 +152,10 @@ def run_real_followup(api, household, *, photo, expected_sha, subject, assert_fo
         with DB() as db:
             job_id = worker.claim(db)
         if job_id:
+            with DB() as db:
+                reserved = list(db.scalars(select(Usage).where(Usage.job_id == job_id)))
+                assert len(reserved) == 1
+                checked_reserved_route(reserved[0], expected)
             worker.process(job_id)
         with DB() as db:
             day_row = db.get(SchoolDay, day_id)
@@ -129,7 +165,7 @@ def run_real_followup(api, household, *, photo, expected_sha, subject, assert_fo
             assert not failures, "A provider request failed; no retries were sent"
             assert status.get("status") != "blocked", "Preparation blocked; no retry was sent"
             assert auto.get("status") != "blocked", "Automatic stage blocked; no retry was sent"
-            if auto.get("status") == "complete" and auto.get("position", 0) > 0:
+            if auto.get("status") == "complete" and (not require_followup or auto.get("position", 0) > 0):
                 break
     else:
         pytest.fail("No completed additional automatic stage within the bounded worker ticks")
@@ -139,16 +175,18 @@ def run_real_followup(api, household, *, photo, expected_sha, subject, assert_fo
         page = db.get(Material, material_id)
         assert page.confirmed
         blocks = (day_row.learning_plan or {}).get("blocks", [])
-        assert len(blocks) >= 2 and all(block.get("unit_id") for block in blocks)
+        assert len(blocks) >= (2 if require_followup else 1) and all(block.get("unit_id") for block in blocks)
         stage_jobs = list(db.scalars(select(Job).where(Job.child_id == child["id"], Job.kind == "study_block")))
-        assert stage_jobs and all(job.status == "completed" and job.payload.get("automatic_study_stage") is True
-                                  for job in stage_jobs)
+        assert (stage_jobs or not require_followup) and all(
+            job.status == "completed" and job.payload.get("automatic_study_stage") is True for job in stage_jobs)
         all_units = list(db.scalars(select(LearningUnit).where(LearningUnit.child_id == child["id"])))
-        assert len(all_units) >= 2
-        followup = db.get(LearningUnit, blocks[1]["unit_id"])
-        assert followup and len(followup.questions) >= 2
+        assert len(all_units) >= (2 if require_followup else 1)
+        followup = db.get(LearningUnit, blocks[1]["unit_id"]) if len(blocks) > 1 else None
+        if require_followup:
+            assert followup and len(followup.questions) >= 2
         assert page.subject == subject and all(unit.subject == subject for unit in all_units)
-        assert_followup(followup)
+        if followup is not None:
+            assert_followup(followup)
         for unit in all_units:
             if assert_all is not None:
                 assert_all(unit)

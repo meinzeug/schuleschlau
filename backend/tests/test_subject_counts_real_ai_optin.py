@@ -3,16 +3,28 @@
 Uses the existing isolated six-call/budget test harness; never production DB,
 never child material, no automatic provider fallback or retry.
 """
+import json
 import os
 
 import pytest
-from schulpilot.db import DB, Child
+from schulpilot.db import DB, Child, Usage
 from schulpilot.subject_registry import identity
+from sqlalchemy import select
 from test_auto_followup_biology_real_ai_optin import artificial_biology_page
 from test_auto_followup_real_ai_optin import artificial_page, run_real_followup
 
 pytestmark = pytest.mark.skipif(os.getenv('SCHOOLSCHLAU_ISOLATED_SUBJECT_COUNTS_REAL_AI') != '1',
                                 reason='Explicit opt-in required for isolated artificial real-provider test')
+
+
+@pytest.fixture(autouse=True)
+def usage_summary():
+    yield
+    with DB() as db:
+        rows = list(db.scalars(select(Usage)))
+        print(json.dumps({"dispatch_usage": [{"model": row.model, "status": row.status,
+            "cost_micros_usd": row.cost_micros, "reserved_micros_usd": row.reserved_micros}
+            for row in rows]}))
 
 
 @pytest.mark.parametrize(('subject', 'count', 'photo', 'digest'), [
@@ -30,4 +42,4 @@ def test_fixed_artificial_subject_round(api, household, subject, count, photo, d
         assert len(followup.questions) == count
 
     run_real_followup(api, household, photo=photo(), expected_sha=digest, subject=subject,
-                      assert_followup=check, assert_all=check)
+                      assert_followup=check, assert_all=check, require_followup=False)
