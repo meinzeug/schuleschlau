@@ -136,7 +136,11 @@ def projection(db, child, batch):
         "counts": counts,
         "context_revision": context,
         "result": batch.result,
-        "notice": "Die PDF enthält keine einzelnen Bewertungsdaten oder Gewichtungen. Einträge bleiben dem Halbjahr zugeordnet; Standardgewicht 1. Durchschnitts- und Summenspalten werden nicht importiert.",
+        "notice": "Die PDF enthält keine einzelnen Bewertungsdaten, Gewichtungen oder eindeutigen Kennungen. "
+                  "Einträge werden über ihre Tabellenposition wiedererkannt. Prüfe Verschiebungen oder "
+                  "umgeordnete Noten besonders sorgfältig; gleiche Werte können nicht sicher unterschieden werden. "
+                  "Einträge bleiben dem Halbjahr zugeordnet; Standardgewicht 1. Durchschnitts- und "
+                  "Summenspalten werden nicht importiert.",
     }
 
 

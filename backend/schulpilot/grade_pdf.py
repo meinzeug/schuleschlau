@@ -15,6 +15,20 @@ def extract(raw):
     reader = PdfReader(io.BytesIO(raw), strict=True)
     if reader.is_encrypted or not 1 <= len(reader.pages) <= 6:
         raise GradePDFError("Bitte eine unverschlüsselte Fuxnoten-Notenübersicht verwenden.")
+    # The modern print view has a per-page term heading and a different grid.
+    # Never apply its coordinates to the older two-term export.
+    pages = [page.extract_text() for page in reader.pages]
+    if any(len(text) > 180000 for text in pages):
+        raise GradePDFError("Diese PDF enthält keine unterstützte Fuxnoten-Tabelle.")
+    is_print = [bool(re.search(r"\bNoten\s*\|\s*[12]\s*\.\s*Halbjahr\b", text, re.I)) for text in pages]
+    if any(is_print):
+        if not all(is_print):
+            raise GradePDFError("Die Seiten gehören nicht eindeutig zu einer Notenübersicht.")
+        return _extract_print(reader, pages)
+    return _extract_grid(reader)
+
+
+def _extract_grid(reader):
     result, years = [], set()
     for page in reader.pages:
         fragments = []
@@ -93,6 +107,115 @@ def extract(raw):
     if len(years) != 1 or len(result) > 1200:
         raise GradePDFError("Schuljahr oder Umfang sind nicht eindeutig.")
     return {"school_year_start": years.pop(), "entries": result}
+
+
+def _extract_print(reader, texts):
+    """Read the fixed per-term print grid, excluding its average columns."""
+    entries, term_pages, school_year, previous_subjects = {}, {}, None, None
+    for page, text in zip(reader.pages, texts, strict=True):
+        years = set(re.findall(r"\bSchuljahr\s*:?\s*(20\d{2})\s*/\s*((?:20)?\d{2})\b", text, re.I))
+        terms = set(re.findall(r"\bNoten\s*\|\s*([12])\s*\.\s*Halbjahr\b", text, re.I))
+        if len(years) != 1 or len(terms) != 1:
+            raise GradePDFError("Schuljahr oder Halbjahr sind nicht eindeutig.")
+        year, end = next(iter(years))
+        year, term = int(year), int(next(iter(terms)))
+        if int(end) not in (year + 1, (year + 1) % 100):
+            raise GradePDFError("Das Schuljahr ist nicht eindeutig.")
+        if school_year is not None and school_year != year:
+            raise GradePDFError("Das Schuljahr stimmt auf den Seiten nicht überein.")
+        school_year = year
+        fragments = []
+
+        def visit(value, cm, tm, _font, _size):
+            value = value.strip()
+            if value:
+                fragments.append((value, tm[4] * cm[0] + tm[5] * cm[2] + cm[4],
+                                  tm[4] * cm[1] + tm[5] * cm[3] + cm[5]))
+
+        page.extract_text(visitor_text=visit)
+        headings = [f for f in fragments if f[0].casefold() == "unterrichtseinheit"]
+        if len(headings) != 1:
+            raise GradePDFError("Die Notentabelle wurde nicht eindeutig erkannt.")
+        _, subject_x, heading_y = headings[0]
+        groups = sorted((f for f in fragments if abs(f[2] - heading_y) < 2
+                         and f[0].casefold() in ("kl", "sonstige leistungen")), key=lambda f: f[1])
+        rows = [(value, y) for value, x, y in fragments if abs(x - subject_x) < 2 and y < heading_y - 15
+                and re.fullmatch(r"[A-Za-zÄÖÜäöüß][A-Za-zÄÖÜäöüß .()/-]{0,79}", value)]
+        rows.sort(key=lambda row: -row[1])
+        if (not rows or len({round(y, 1) for _, y in rows}) != len(rows)
+                or len({subject.casefold() for subject, _ in rows}) != len(rows)):
+            raise GradePDFError("Die Fächer sind nicht eindeutig zugeordnet.")
+        # Some print views add a second, otherwise empty page containing the
+        # repeated subject list and a literal absence notice. Never ignore a
+        # page with an unknown table, value or different list.
+        if not groups:
+            others = [(value, x, y) for value, x, y in fragments if y < heading_y - 5 and abs(x - subject_x) >= 2]
+            if (previous_subjects != [s for s, _ in rows] or len(others) != 1
+                    or others[0][0].casefold() != "keine noten vorhanden."):
+                raise GradePDFError("Eine Folgeseite enthält eine unbekannte Notentabelle.")
+            empty_signature = ([s for s, _ in rows], {})
+            if term in term_pages and term_pages[term] != empty_signature:
+                raise GradePDFError("Mehrere Seiten desselben Halbjahrs sind nicht eindeutig zugeordnet.")
+            term_pages[term] = empty_signature
+            continue
+        if ([g[0].casefold() for g in groups] != ["kl", "sonstige leistungen"]
+                or not subject_x < groups[0][1] < groups[1][1]):
+            raise GradePDFError("Die Notengruppen wurden nicht eindeutig erkannt.")
+        candidates = [(value, x, y) for value, x, y in fragments
+                      if heading_y - 16 < y < heading_y - 7 and re.fullmatch(r"\d+", value)]
+        candidates.sort(key=lambda f: f[1])
+        if not 3 <= len(candidates) <= 30:
+            raise GradePDFError("Die Spaltenanordnung ist unbekannt. Es wurden keine Noten übernommen.")
+        columns = [f[1] for f in candidates]
+        gaps = [b - a for a, b in zip(columns, columns[1:])]
+        step = min(gaps)
+        separators = [i + 1 for i, gap in enumerate(gaps) if abs(gap - 2 * step) <= step * .15]
+        if (step < 5 or len(separators) != 1
+                or any(min(abs(gap - step), abs(gap - 2 * step)) > step * .15 for gap in gaps)):
+            raise GradePDFError("Die Spaltenanordnung ist unbekannt. Es wurden keine Noten übernommen.")
+        split = separators[0]
+        labels = [f[0] for f in candidates]
+        if (split > 15 or len(columns) - split > 15
+                or labels[:split] != [str(i) for i in range(1, split + 1)]
+                or labels[split:] != [str(i) for i in range(1, len(columns) - split + 1)]
+                or not columns[0] - step * .3 <= groups[0][1] <= columns[split - 1] + step
+                or not columns[split] - step * .3 <= groups[1][1] <= columns[-1] + step):
+            raise GradePDFError("Die Spaltenanordnung ist unbekannt. Es wurden keine Noten übernommen.")
+        # These two spaces belong to the classwork and other-grade averages.
+        # They are never turned into individual performance records.
+        averages = (columns[split - 1] + step, columns[-1] + step)
+        page_entries = {}
+        for value, x, y in fragments:
+            if not 30 <= y < heading_y - 16 or x < columns[0] - step * .3:
+                continue
+            if min(abs(x - avg) for avg in averages) <= step * .3:
+                continue
+            nearest = min(range(len(columns)), key=lambda i: abs(columns[i] - x))
+            if abs(columns[nearest] - x) > step * .3:
+                raise GradePDFError("Ein Notenfeld konnte nicht zugeordnet werden.")
+            matching = [(subject, row_y) for subject, row_y in rows if abs(y - row_y) <= 3]
+            if len(matching) != 1 or not re.fullmatch(r"[1-6](?:[,.][0-9]{1,2})?", value):
+                raise GradePDFError("Ein Notenfeld ist nicht eindeutig. Bitte die Tabelle prüfen.")
+            number = Decimal(value.replace(",", "."))
+            if not 1 <= number <= 6:
+                raise GradePDFError("Ein Notenfeld ist nicht eindeutig. Bitte die Tabelle prüfen.")
+            subject = matching[0][0]
+            kind, slot = ("classwork", nearest + 1) if nearest < split else ("other", nearest - split + 1)
+            key = (subject.casefold(), term, kind, slot)
+            if key in page_entries:
+                raise GradePDFError("Mehrere Werte in einem Notenfeld.")
+            entry = {"subject": subject, "semester": term, "kind": kind, "slot": slot,
+                     "value": format(number.normalize(), "f")}
+            page_entries[key] = entry
+        signature = ([s for s, _ in rows], page_entries)
+        if term in term_pages and term_pages[term] != signature:
+            raise GradePDFError("Mehrere Seiten desselben Halbjahrs sind nicht eindeutig zugeordnet.")
+        term_pages[term] = signature
+        entries.update(page_entries)
+        previous_subjects = [s for s, _ in rows]
+    if school_year is None or len(entries) > 1200:
+        raise GradePDFError("Schuljahr oder Umfang sind nicht eindeutig.")
+    return {"school_year_start": school_year, "entries": list(entries.values())}
 
 
 def isolated_extract(raw):

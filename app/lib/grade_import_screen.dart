@@ -903,7 +903,7 @@ class _GradePdfImportState extends State<GradePdfImport> {
                                     ),
                                     const SizedBox(height: 12),
                                     const Text(
-                                      'PDF bis 6 MB · aktuelles Schuljahr · Vorschau vor dem Speichern. Bereits importierte Noten werden wiedererkannt.',
+                                      'Fuxnoten-Druckansicht als PDF · bis 6 MB · aktuelles Schuljahr. Du prüfst die Noten vor dem Speichern; bereits importierte Noten werden wiedererkannt.',
                                       textAlign: TextAlign.center,
                                     ),
                                     const SizedBox(height: 10),

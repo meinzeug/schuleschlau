@@ -36,7 +36,19 @@ und geänderte Quellwerte müssen ausdrücklich geklärt werden. Erst **Auswahl
 Lernaufträge; die bestehende ausschaltbare Notengewichtung verwendet danach
 die gespeicherten Einträge innerhalb unveränderter Lernzeitziele.
 
-Die gelieferte A1-PDF besitzt zwei Halbjahre mit jeweils zwei Klassenarbeits-
+Der am 29.11.2026 geprüfte Querformat-Druck zeigt pro Seite ein Halbjahr;
+das geprüfte Raster enthielt eine nummerierte Klassenarbeits- und sieben
+sonstige Einzelnotenspalten. Auch weitere eindeutig und lückenlos nummerierte
+Spalten derselben Gruppen können erkannt werden (höchstens 15 je Gruppe).
+Durchschnittsspalten bleiben ausgeschlossen. Eine
+leere Folgeseite wird ausschließlich bei wiederholter Fachliste und
+ausdrücklichem Leerhinweis erkannt; andere unklare Seiten brechen die gesamte
+Vorschau ab. Der lokale Lesetest einer ausdrücklich bereitgestellten privaten
+PDF ergab 22 Einzelpositionen, ebenso eine unabhängige geometrische Zählung.
+Es wurden keine privaten Werte ausgegeben, gespeichert, importiert oder an KI
+übertragen. Diese Einzelprüfung beweist keine allgemeine Layoutabdeckung.
+
+Die frühere A1-PDF-Variante besitzt zwei Halbjahre mit jeweils zwei Klassenarbeits-
 und fünfzehn sonstigen Notenspalten. Die sichtbaren Ø-/Gesamtnoten sind keine
 zusätzlichen Einzelnoten. Einzelne Bewertungsdaten, konkrete Prüfungsarten
 innerhalb „sonstige Leistungen“ und Gewichtungen stehen nicht darin:
@@ -83,6 +95,10 @@ Ein manueller Eintrag darf höchstens eine Quellposition belegen. Zwei echte
 gleiche Noten bleiben zwei Noten. Falls eine Spalte später einen anderen Wert
 enthält, muss der Elternteil Aktualisieren oder Behalten auswählen. Kein
 stilles Überschreiben eigener Themen, Notizen, Termine oder Lernziele.
+Ein Verschieben oder Umordnen von Zellen kann die feste Positionszuordnung
+verändern. Abweichende Werte erscheinen in der Vorschau als Änderungen;
+gleichwertige Verschiebungen lassen sich ohne unabhängige Kennung nicht sicher
+erkennen. Die Elternvorschau weist deshalb ausdrücklich auf diese Grenze hin.
 
 Manuelle Korrektur bleibt bei unverändertem Quellwert bestehen. Ein gelöschter
 Eintrag und bewusst ausgelassene Positionen werden nicht automatisch neu
