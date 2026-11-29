@@ -24,6 +24,15 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
   vorbereitung angepasst; Lernbeginn und weitere Antworten bleiben bewusst.
   [Architektur, Reihenfolge und offene Abnahme](docs/AUTO_ROUND_PLAN_2026_11_28.md).
 
+  - [x] **Automatische Einzelheft-Aufträge vor Abschluss abgleichen.** Der
+    Scheduler prüft Auftrag und Herkunft sowie die gespeicherte Runde für
+    dasselbe Kind und dieselbe bestätigte Seitenrevision. Widersprüche und
+    unbekannte Zustände bleiben ohne automatische Wiederholung blockiert;
+    regulär fehlgeschlagene Aufträge behalten ihren ausdrücklichen Weg.
+    91 bestehende und 17 neue künstliche PostgreSQL-Fälle bestanden. Die
+    Herkunftsprüfung wird beim nächsten Schedulerlauf wirksam; der reine
+    Leseweg prüft noch nicht alle Herkunftsfelder unmittelbar.
+
   - [x] **Eng belegten Biologie-Einstieg samt Folgeetappe prüfen.** Für vier
     vorab festgelegte Fotosynthesefragen einer vollständig bestätigten Quelle
     werden Fragen, zurückhaltende Tipps und je ein quellengebundenes
