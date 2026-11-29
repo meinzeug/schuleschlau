@@ -116,6 +116,19 @@ angepasst. Die Runde wird dabei nicht erneut erzeugt; die übrigen Blöcke könn
 weiterlaufen. Veraltete Quellen, geänderte Planung, blockierte Läufe und
 Löschjournal-Wiederholungen werden nicht wieder aktiviert. Läuft bereits ein
 anderer Auftrag, bleibt die Löschung durch die bestehende Sperre untersagt.
+Beim Abschluss eines automatischen Einzelheft-Auftrags prüft der Scheduler
+zusätzlich, ob das Ergebnis tatsächlich eine gespeicherte Runde desselben
+Kindes mit genau der bestätigten Quellrevision enthält. Fehlende, fremde oder
+widersprüchliche Ergebnisse, eine falsche Auftragsart, unbekannte Zustände
+oder widersprüchliche Absender-/Auftragskennungen bleiben blockiert. Ein
+als inkonsistent erkannter laufender oder abgeschlossener Auftrag wird nach
+dem Schedulerlauf nicht als nutzbarer Link angezeigt; ein fehlgeschlagener
+Auftrag behält seinen regulären Weg zur
+bewussten Wiederaufnahme. Der Scheduler erzeugt keinen erneuten
+Anbieterauftrag. Bestehende Runden, Antworten und Kostenbelege bleiben erhalten.
+Dies ist eine Prüfung
+der Ergebnisbindung mit künstlichen Daten, kein Nachweis der allgemeinen
+Fehlerfreiheit der Hintergrundvorbereitung.
 Weitere synthetische PostgreSQL-Renntests prüfen beide Reihenfolgen zwischen
 Worker-Veröffentlichung und Wiederherstellung eines unterbrochenen Auftrags:
 Ein verspätetes Ergebnis wird zurückgerollt; bei zuerst abgeschlossener

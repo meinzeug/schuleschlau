@@ -160,7 +160,12 @@ def annotate_plan(db, child, lists, *, blocked_unit_ids=None):
             else:
                 continue
             value = {"status": status}
-            if valid_job and intent.status != "pending":
+            # A completed/running job can be the reason this intent is
+            # blocked (for example a mismatched saved result or origin).
+            # Linking its preparation page would reopen it as ready. Failed
+            # jobs retain their existing, explicitly selected retry path.
+            if (valid_job and intent.status != "pending"
+                    and (status != "blocked" or job.status == "failed")):
                 value["job_id"] = job.id
             statuses[material.id] = value
     for item in items:
@@ -267,10 +272,31 @@ def _advance(db, intent_id):
         return
     if intent.status == "queued":
         job = db.get(Job, intent.job_id) if intent.job_id else None
-        if not job or job.child_id != child.id or job.status in ("failed", "cancelled"):
+        if (not job or job.child_id != child.id or job.kind != "unit"
+                or job.status not in ("queued", "running", "completed")):
             intent.status = "blocked"
-        elif job.status == "completed":
-            intent.status = "completed"
+            return
+        try:
+            origin = validate_job_origin(db, job)
+        except ProviderError:
+            origin = None
+        if origin is None:
+            intent.status = "blocked"
+            return
+        if job.status == "completed":
+            # A finished transport is not proof that the expected saved round
+            # exists. Preserve the receipt and do not reserve a second job if
+            # an old or inconsistent result no longer binds this source.
+            material = db.get(Material, intent.material_id)
+            result = job.result if isinstance(job.result, dict) else {}
+            unit_id = result.get("unit_id")
+            saved = (material is not None and material.child_id == child.id and material.confirmed is True
+                and material.revision == intent.revision and _includes_source(job.payload, material)
+                and isinstance(unit_id, str) and bool(db.scalar(
+                    select(UnitSource.unit_id).join(LearningUnit, LearningUnit.id == UnitSource.unit_id).where(
+                        UnitSource.unit_id == unit_id, UnitSource.material_id == material.id,
+                        UnitSource.revision == intent.revision, LearningUnit.child_id == child.id).limit(1))))
+            intent.status = "completed" if saved else "blocked"
         return
     if intent.status != "pending":
         return
