@@ -93,6 +93,20 @@ und kein produktiver Rückweg wurden für diesen Bericht ausgeführt.
   Authentifizierungsfehlern bleibt kein teilweise entschlüsseltes Archiv
   zurück. 24 künstliche Fälle und 34 Untertests zu Archivprüfung und
   Monitor bestanden; keine reale Sicherung wurde gelesen.
+- **Archivinhalt und echte isolierte Wiederherstellung:** Die Probe
+  verlangt vor dem Anlegen ihrer Datenbank genau einen PostgreSQL-Dump im
+  Custom-Format und einen Upload-Ordner. Ein leerer Upload-Ordner ist
+  zulässig. Tests durchlaufen den aktuellen Sicherungsschreiber,
+  authentifiziertes Entschlüsseln und Entpacken mit künstlichen Daten;
+  fehlende Pflichtbestandteile und ein unbekanntes Dump-Format werden
+  abgelehnt. Die vier fokussierten Testsammlungen bestanden mit 59 Tests
+  und 34 Untertests. Separat erzeugte ein echter PostgreSQL-16-Cluster
+  einen Custom-Dump der künstlichen Testdatenbank über einen privaten
+  Unix-Socket ohne TCP. Nach dieser Vorprüfung stellte `pg_restore`
+  den Testdatensatz in einer zweiten Datenbank desselben isolierten
+  Clusters wieder her. Auch die künstliche Upload-Datei war vorhanden.
+  Das belegt den getesteten Nutzdatenweg, nicht die Vollständigkeit
+  historischer Archive oder einen Wiederanlauf über zwei Hosts.
 - `python -m pytest -q scripts/tests/test_deploy_coordination.py
   scripts/tests/test_stage_release.py scripts/tests/test_deploy_repair_state.py
   scripts/tests/test_rollback_snapshot_feasibility.py
