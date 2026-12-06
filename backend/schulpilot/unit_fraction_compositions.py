@@ -206,9 +206,11 @@ class Binding(PackageBinding):
                 "solution-ID. Keine weiteren Brüche oder Aufgaben ergänzen. Voraussetzungen behalten ihren eigenen "
                 "festen Lernstart-Core und ihre eigene Grundlagenquelle. Nur Hinweise und kurze Erklärungen ergänzen.")
         if any(candidate.get("planned_practice") for candidate in self.candidates):
-            from .fraction_practice_plan import REVISION as practice_revision
+            planned = [c for c in self.candidates if c.get("planned_practice")]
+            practice_revision = planned[0]["planned_practice"]
 
-            rules += ("\n" + practice_revision + ": Die beiden Anschlussfragen sind bereits vollständig geplant. "
+            number = "Die beiden" if len(planned) == 2 else f"Genau {len(planned)}"
+            rules += ("\n" + practice_revision + f": {number} Anschlussfragen sind bereits vollständig geplant. "
                 "Übernimm id, learning_goal_id, type, prompt, answer, options und accepted exakt aus question_core "
                 "der zugeordneten solution-ID. Keine ausgeschriebene Ersatzfrage, keine anderen Zahlen, "
                 "keine weiteren Aufgaben und keine neue Musterantwort. Nur passende kurze Hinweise und eine "
@@ -226,6 +228,14 @@ class Binding(PackageBinding):
             if k not in ("block", "blocks")} for c in self.candidates]}
 
     def hydrate(self, data):
+        from .fraction_practice_plan import EXTENDED_REVISION
+
+        expected = [c["question_core"]["id"] for c in self.candidates if c.get("planned_practice") == EXTENDED_REVISION]
+        if expected:
+            questions = data.get("questions") if isinstance(data, dict) else None
+            if (not isinstance(questions, list) or any(not isinstance(q, dict) for q in questions)
+                    or [q.get("id") for q in questions] != expected):
+                raise ValueError(ERROR)
         wrapped = super().hydrate({"units": [data]})["units"][0]
         choices = {c["id"]: c for c in self.candidates}
         for item in [data, *data["questions"]]:
@@ -313,6 +323,40 @@ def bind_schema(schema, payload):
                     "question_core": {key: probe[key] for key in ("id", "type", "prompt", "answer", "options", "accepted")}}
                 row["id"] = "uc_" + _digest(row)[:24]
                 candidates.append(row)
+    return _bind_candidate_schema(schema, candidates)
+
+
+def bind_extended_schema(schema, payload, *, count):
+    """Close the optional extended specialist schema without changing the legacy caller.
+
+    This builder is internal, not an offer or a generation route. It needs the
+    usual proven visual context and history. On insufficient source evidence
+    leave the input schema pristine.
+    """
+    from .fraction_practice_plan import plan_extended
+
+    if (not _focused_practice(payload)
+            or any(payload.get(k) for k in ("study_block", "homework_practice", "exam_preparation",
+                                            "exam_review_practice", "learning_entry", "notebook_composition_plan"))):
+        return None
+    candidates = compile_candidates(payload.get("visual_context") or {})
+    planned = plan_extended(candidates, count=count, focus_goal_ids=payload["focus_goal_ids"],
+                            exclusion=payload.get("fraction_practice_history"))
+    given = [c for c in candidates if c["disclosure"] == "given"]
+    if planned is None or not given:
+        return None
+    from .providers import bind_practice_tasks
+
+    updated = copy.deepcopy(schema)
+    updated["properties"]["questions"].update(minItems=count, maxItems=count)
+    bind_practice_tasks(updated, [c["question_core"] for c in planned])
+    binding = _bind_candidate_schema(updated, [*given, *planned])
+    schema.clear()
+    schema.update(updated)
+    return binding
+
+
+def _bind_candidate_schema(schema, candidates):
     binding = Binding(tuple(candidates))
     wrapper = {"$defs": schema["$defs"], "properties": {"units": {"items": copy.deepcopy({k: v for k, v in schema.items() if k != "$defs"})}}}
     def question_binding(node, candidate):

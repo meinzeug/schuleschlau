@@ -1137,7 +1137,8 @@ def transport_payload(function, payload):
                                       "content_ref": "materials[].content"}}
 
 
-def request_provider(config, function, payload, image_bytes=None, *, synthetic_fixture=False, private_probe=False):
+def request_provider(config, function, payload, image_bytes=None, *, synthetic_fixture=False,
+                     private_probe=False, extended_fraction_count=None):
     started = time.monotonic()
     billing_result = None
     scene_fixture_request = False
@@ -1235,6 +1236,14 @@ def request_provider(config, function, payload, image_bytes=None, *, synthetic_f
         model_type = TranscriptionOutput
     if function == "unit" and payload.get("review") and payload.get("learning_goals"):
         model_type = s.PracticeUnitOutput
+    if extended_fraction_count is not None:
+        from .fraction_practice_plan import INVALID as EXTENDED_PRACTICE_ERROR
+
+        if (model_type is not s.PracticeUnitOutput or config.provider != "openrouter"
+                or type(extended_fraction_count) is not int or not 3 <= extended_fraction_count <= 5):
+            raise ProviderError(EXTENDED_PRACTICE_ERROR, code="invalid_output",
+                billing_result=Result({}, 0, 0, 0, telemetry={"pre_dispatch": True}, cost_source="cancelled"))
+        model_type = s.ExtendedFractionPracticeUnitOutput
     tasks = practice_tasks(payload) if model_type is s.PracticeUnitOutput and payload.get("focus_goal_ids") else None
     if tasks:
         payload = {**payload, "practice_tasks": tasks}
@@ -1955,19 +1964,27 @@ def request_provider(config, function, payload, image_bytes=None, *, synthetic_f
             from .review_divisibility_plan import bind_schema as bind_review_divisibility_plan
             from .review_fraction_plan import bind_schema as bind_review_fraction_plan
 
-            unit_composition = bind_review_divisibility_plan(schema, payload)
-            if unit_composition is None:
-                unit_composition = bind_review_fraction_plan(schema, payload)
-            if unit_composition is None:
-                unit_composition = bind_notebook_comparison(schema, payload)
-            if unit_composition is None:
-                unit_composition = bind_notebook_expansion(schema, payload)
-            if unit_composition is None:
-                from .material_fraction_expansions import bind_schema as bind_material_expansion
+            if extended_fraction_count is not None:
+                from .fraction_practice_plan import INVALID as EXTENDED_PRACTICE_ERROR
+                from .unit_fraction_compositions import bind_extended_schema
 
-                unit_composition = bind_material_expansion(schema, payload)
-            if unit_composition is None:
-                unit_composition = bind_unit_composition(schema, payload)
+                unit_composition = bind_extended_schema(schema, payload, count=extended_fraction_count)
+                if unit_composition is None:
+                    raise ValueError(EXTENDED_PRACTICE_ERROR)
+            else:
+                unit_composition = bind_review_divisibility_plan(schema, payload)
+                if unit_composition is None:
+                    unit_composition = bind_review_fraction_plan(schema, payload)
+                if unit_composition is None:
+                    unit_composition = bind_notebook_comparison(schema, payload)
+                if unit_composition is None:
+                    unit_composition = bind_notebook_expansion(schema, payload)
+                if unit_composition is None:
+                    from .material_fraction_expansions import bind_schema as bind_material_expansion
+
+                    unit_composition = bind_material_expansion(schema, payload)
+                if unit_composition is None:
+                    unit_composition = bind_unit_composition(schema, payload)
         except ValueError as error:
             from .fraction_practice_plan import ERROR as PRACTICE_POOL_ERROR
             from .fraction_practice_plan import INVALID as PRACTICE_PLAN_ERROR

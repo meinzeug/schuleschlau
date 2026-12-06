@@ -50,9 +50,12 @@ vorgegebenen Lernzielreihenfolge bilden. Gleichwertige Brüche zählen als
 derselbe Wert; zweifelhafter Verlauf oder zu wenig belegte Werte ergeben
 kein erweitertes Angebot. Bei bloßen Beispielen bleibt der bisherige
 Zweierplan nutzbar, soweit zwei neue Werte vorliegen. Die neue Planung
-wird noch nicht von der API aufgerufen: Die Bindung von exakter Länge,
-Grafiken und vollständiger Ausgabe bis zur Speicherung ist separat
-abzunehmen.
+wird noch nicht von der Kinder-API aufgerufen. Ein separater
+OpenRouter-Ausgabevertrag bindet Länge, Aufgabenreihenfolge und geprüfte
+Grafiken; ein simuliertes Anbieterergebnis mit falscher Zuordnung oder
+doppelten Aufgaben wird verworfen. Bei veralteten Quellen läuft kein
+Anbieteraufruf. Die revisionsgebundene Beauftragung, Prüfung beim
+Speichern und ein kompletter Test in der Kinderansicht sind noch offen.
 
 Bei unbekannter Fachidentität bleibt die bisherige Automatik erhalten. Es gibt
 keinen Nachweis für jede Anzahl und jeden Fachplaner. Die [isolierte

@@ -14,11 +14,11 @@ METHOD = "Unechte Brüche als gemischte Zahlen darstellen."
 CONTENT = METHOD + " Zähler und Nenner notieren. Beispiele: 9/4 = 2 + 1/4; 7/3 = 2 + 1/3."
 
 
-def setup_practice(household, *, two_focus=False, action="repair"):
+def setup_practice(household, *, two_focus=False, action="repair", content=CONTENT):
     with DB.begin() as db:
         child = db.get(Child, household[1]["id"])
         material = Material(child_id=child.id, title="Künstliche Anschlussquelle", subject="Mathematik",
-            topic="Unechte Brüche als gemischte Zahlen", content=CONTENT, confirmed=True, status="confirmed")
+            topic="Unechte Brüche als gemischte Zahlen", content=content, confirmed=True, status="confirmed")
         db.add(material)
         db.flush()
         goals = [{"id": "g1", "label": "Unechte Brüche in gemischte Zahlen umwandeln" if two_focus
@@ -45,7 +45,7 @@ def setup_practice(household, *, two_focus=False, action="repair"):
         _, payload, sources = coaching.context(db, unit)
         focus = coaching.focus_ids(db, unit, action)
         payload.update(review=True, practice_kind=action, focus_goal_ids=focus,
-            material={"subject": unit.subject, "topic": unit.topic, "content": CONTENT})
+            material={"subject": unit.subject, "topic": unit.topic, "content": content})
         payload.pop("completed_questions", None)
         payload = visual_references.with_visual_context(db, child, payload,
             [db.get(Material, source["id"]) for source in sources])

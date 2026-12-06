@@ -348,6 +348,12 @@ class PracticeUnitOutput(UnitOutput):
     questions: list[PracticeQuestion] = Field(min_length=2, max_length=2)
 
 
+class ExtendedFractionPracticeUnitOutput(UnitOutput):
+    """Private mixed-number contract; regular coaching still takes two."""
+
+    questions: list[PracticeQuestion] = Field(min_length=3, max_length=5)
+
+
 class QuestionFeedback(Strict):
     question_id: str = Field(min_length=1, max_length=60)
     outcome: Literal["correct", "incorrect", "uncertain"]
