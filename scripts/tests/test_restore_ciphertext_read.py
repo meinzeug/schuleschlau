@@ -3,7 +3,9 @@
 import hashlib
 import importlib
 import io
+import json
 import os
+import stat
 import tarfile
 from pathlib import Path
 
@@ -190,3 +192,77 @@ def test_rehearsal_refuses_incomplete_file_snapshot_without_cleaning_it(restore,
         restore.cleanup_images(tmp_path, {PHOTO, AVATAR}, paths)
     assert sorted(p.name for p in tmp_path.iterdir()) == snapshot
     assert PHOTO not in str(error.value) and AVATAR not in str(error.value)
+
+
+def test_restore_report_is_persisted_before_removing_first_run_marker(restore, tmp_path, monkeypatch):
+    destination = tmp_path / "restore-check.json"
+    marker = tmp_path / "restore-setup-started"
+    marker.write_text("synthetic marker")
+    events = []
+    real_fsync, real_replace, real_unlink = os.fsync, Path.replace, Path.unlink
+
+    def fsync(fd):
+        events.append("directory" if stat.S_ISDIR(os.fstat(fd).st_mode) else "file")
+        real_fsync(fd)
+
+    def replace(name, target):
+        assert target == destination and name.parent == destination.parent
+        events.append("replace")
+        return real_replace(name, target)
+
+    def unlink(name, *args, **kwargs):
+        if name == marker:
+            events.append("marker")
+        return real_unlink(name, *args, **kwargs)
+
+    monkeypatch.setattr(restore.os, "fsync", fsync)
+    monkeypatch.setattr(Path, "replace", replace)
+    monkeypatch.setattr(Path, "unlink", unlink)
+    report = {"checked_at": 123, "activation_authorized": False}
+    restore.publish_report(report, destination)
+    assert events == ["file", "replace", "directory", "marker", "directory"]
+    assert json.loads(destination.read_text()) == report
+    assert stat.S_IMODE(destination.stat().st_mode) == 0o600
+    assert not marker.exists() and not list(tmp_path.glob("*.partial"))
+
+
+def test_new_report_directory_is_created_and_synced(restore, tmp_path, monkeypatch):
+    destination = tmp_path / "monitor" / "restore-check.json"
+    synced = []
+    real_sync = restore.sync_directory
+
+    def sync(directory):
+        synced.append(directory)
+        real_sync(directory)
+
+    monkeypatch.setattr(restore, "sync_directory", sync)
+    restore.publish_report({"checked_at": 123}, destination)
+    assert synced == [tmp_path, destination.parent]
+    assert stat.S_IMODE(destination.parent.stat().st_mode) == 0o700
+    assert json.loads(destination.read_text()) == {"checked_at": 123}
+
+
+@pytest.mark.parametrize("failure", ["file", "before_marker", "after_marker"])
+def test_failed_report_sync_cannot_silently_report_success(restore, tmp_path, monkeypatch, failure):
+    destination = tmp_path / "restore-check.json"
+    previous = {"checked_at": 100}
+    replacement = {"checked_at": 123}
+    destination.write_text(json.dumps(previous))
+    marker = tmp_path / "restore-setup-started"
+    marker.write_text("synthetic marker")
+    real_fsync = os.fsync
+
+    def fsync(fd):
+        kind = "file" if stat.S_ISREG(os.fstat(fd).st_mode) else (
+            "before_marker" if marker.exists() else "after_marker"
+        )
+        if kind == failure:
+            raise OSError("synthetic report sync failure")
+        real_fsync(fd)
+
+    monkeypatch.setattr(restore.os, "fsync", fsync)
+    with pytest.raises(OSError, match="synthetic report sync failure"):
+        restore.publish_report(replacement, destination)
+    assert json.loads(destination.read_text()) == (previous if failure == "file" else replacement)
+    assert marker.exists() is (failure != "after_marker")
+    assert not list(tmp_path.glob("*.partial"))

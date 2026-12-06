@@ -17,6 +17,7 @@ import time
 import uuid
 from pathlib import Path
 
+from backup import sync_directory
 from backup_storage import guarded_operation
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from ledger_snapshot import backup_lock, locked_journal
@@ -154,6 +155,41 @@ def cleanup_images(directory, retained, paths):
     return erased_images, orphans
 
 
+def publish_report(report, path):
+    """Retire the first-run marker only after the new receipt is durable."""
+    try:
+        path.parent.mkdir(mode=0o700)
+    except FileExistsError:
+        if not stat.S_ISDIR(path.parent.lstat().st_mode):
+            raise
+    else:
+        sync_directory(path.parent.parent)
+
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=path.parent, prefix=".restore-", suffix=".partial", delete=False,
+        ) as output:
+            temporary = Path(output.name)
+            json.dump(report, output)
+            output.write("\n")
+            output.flush()
+            os.fsync(output.fileno())
+        temporary.replace(path)
+        temporary = None
+        sync_directory(path.parent)
+        marker = path.with_name("restore-setup-started")
+        try:
+            marker.unlink()
+        except FileNotFoundError:
+            pass
+        else:
+            sync_directory(path.parent)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
 def current_journal(path, check_pending=None):
     """Read the current journal; absence is not evidence of no deletions."""
     with locked_journal(path) as source:
@@ -288,16 +324,8 @@ print(json.dumps({'schema':version,'before':before,'after':after,'paths':paths,'
     finally:
         if created:
             command(["runuser", "-u", "postgres", "--", "dropdb", name])
-    import time
-
     report["checked_at"] = int(time.time())
-    path = Path("/var/backups/schulpilot-monitor/restore-check.json")
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    partial = path.with_suffix(".partial")
-    partial.write_text(json.dumps(report) + "\n")
-    partial.chmod(0o600)
-    partial.replace(path)
-    path.with_name("restore-setup-started").unlink(missing_ok=True)
+    publish_report(report, Path("/var/backups/schulpilot-monitor/restore-check.json"))
     print(json.dumps(report))
 
 

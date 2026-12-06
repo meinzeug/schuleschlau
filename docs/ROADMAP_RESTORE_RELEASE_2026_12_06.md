@@ -116,6 +116,13 @@ und kein produktiver Rückweg wurden für diesen Bericht ausgeführt.
   und die Entfernung nicht mehr benötigter Bilder. Geprüft wird die
   Präsenz, nicht der Inhalt oder eine versionsgenaue Prüfsumme der Bilder.
   Der Gesamtpunkt und die Prüfung historischer Sicherungen bleiben offen.
+- **Erfolgsbericht bei Schreibabbrüchen:** Ein neuer Bericht wird privat
+  im selben Verzeichnis geschrieben, synchronisiert und atomar eingesetzt.
+  Der Marker für die Erstprüfung wird erst nach Synchronisierung dieses
+  Verzeichniseintrags entfernt. Künstlich ausgelöste Fehler beim
+  Synchronisieren der Datei oder des Verzeichnisses führen nicht zu einer
+  Erfolgsmeldung. Die Prüfung umfasst die Reihenfolge der Schreibvorgänge,
+  nicht das Verhalten bei einem echten Stromausfall.
 - **Älteres Schema als echte PostgreSQL-Sicherung:** Eine mit Alembic
   tatsächlich auf Stand `0046` angelegte Testdatenbank mit künstlichen
   Familien- und Push-Datensätzen wurde per `pg_dump` gesichert und separat
