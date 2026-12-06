@@ -34,6 +34,9 @@ Arbeit.
   Mit der Änderung bestanden 54 SQLite-Fälle zu Lernstatus und Fachzahlen
   (ein Test übersprungen). Fünf gezielte SQLite-Fälle zur Fehlernavigation
   bestanden zusätzlich nach Ergänzung der Altauftragsprüfung.
+  Der breitere Lauf für Lernstatus, Ergebnisbindung und Autoritätswechsel
+  bestand auf isoliertem PostgreSQL mit 72 Fällen. Eine künstliche
+  Herkunftsabweichung war vor der Korrektur reproduzierbar.
 - Die Teilnachweise mit echten künstlichen Beispielen zu
   [Fachzahlen](SUBJECT_ROUND_COUNTS_PROVIDER_PROBE.md) sind jetzt in der
   Roadmap verlinkt; kein erneuter bezahlter Aufruf war dafür nötig.
@@ -47,3 +50,33 @@ Arbeit.
 - [Nutzer- und Betriebsdokumentation](ROADMAP_DOCUMENTATION_AUDIT_2026_12_06.md):
   korrigierte Einrichtungs-, Lern- und Rückkehrhinweise; eine unabhängige
   Erprobung durch neue Lesende bleibt offen.
+
+
+## Zusammenführung der lokalen Entwicklung
+
+Die aktive Arbeitskopie liegt jetzt in `~/schuleschlau`. Ihr Hauptzweig stammt
+aus einem frischen Klon, und die lokale Roadmap-Arbeit baut auf demselben
+GitHub-Stand auf. Der bisherige lokale Hauptzweig ist ein Vorfahr davon; dort
+gab es keine zusätzlich zu mergenden Commits. Alle 147 alten Branch-Spitzen
+sind unter `lokal-schulpilot/` anhand der Objekt-IDs übernommen. Weitere 14
+Entwicklungs- und Remote-Referenzen wurden getrennt erhalten.
+
+Von 357 lokalen Commits, deren ursprüngliche IDs nicht in GitHub-`main`
+liegen, haben 148 einen identischen Patch im verglichenen GitHub-Verlauf.
+Für den jüngsten Arbeitsblock vom 28./29. November sind es 30 von 31. Der
+verbleibende Commit `09aaa6d2` ist der separat auf GitHub gesicherte,
+ausdrücklich noch nicht freigabefähige
+[Anschlussrunden-Prototyp](https://github.com/meinzeug/schuleschlau/blob/09aaa6d2ec92d048047771595c286a082718b87b/ANSCHLUSSRUNDEN_PLAN.md).
+Die übrigen 208 noch nicht als identisch belegten Commits sind ältere
+Entwicklungsstände; fehlende Patch-Gleichheit ist kein Nachweis fehlender
+Funktionen. Darunter sind alternative synthetische Restore- und
+Betriebsversuche. Diese Stände bleiben verfügbar und werden nach Baugruppe
+gegen die heutige Implementierung abgeglichen, nicht gesammelt in den
+Hauptzweig gemischt.
+
+Für die Anschlussrunden gilt als nächste überprüfbare Etappe: die gewählte
+Fachzahl beim Auftrag fest binden, die bestehenden exakten Ziel- und
+Aufgabenpaare schützen und für jeden zusätzlich freigegebenen Pfad eigene
+belegte Aufgabenkerne prüfen. Mehr Aufgaben ohne ausreichende
+Quellengrundlage bleiben ausgeschlossen. Die alte Zweier-Runde und ihre
+Bestandsantworten bleiben unverändert, bis der neue Pfad nachweislich trägt.
