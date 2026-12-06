@@ -527,3 +527,98 @@ def test_child_video_open_is_recorded_without_learning_time_or_competence(api, h
     with DB() as db:
         assert db.scalar(select(func.count()).select_from(LearningTipInteraction)) == 1
         assert {model: db.scalar(select(func.count()).select_from(model)) for model in protected} == before
+
+
+@pytest.mark.parametrize("place", ["material", "subject"])
+@pytest.mark.parametrize("repeat", [False, True])
+def test_tip_event_cannot_write_or_replay_after_authenticated_session_is_revoked(api, household, monkeypatch, place, repeat):
+    from schulpilot import learning_tips
+    from schulpilot.db import Session
+    from schulpilot.security import digest
+
+    _, child = household
+    install()
+    body = {"request_key": "artificial-revocation-replay", "kind": "open", "topic_id": "topic-add",
+            "content_id": "content-add"}
+    if place == "material":
+        mid = material(child["id"])
+        drain()
+        base = endpoint(child, mid)
+        body["revision"] = api.get(base).json()["revision"]
+        path = base + "/interactions"
+    else:
+        with DB() as db:
+            sid = resolve(db, "Mathe").id
+        path = f"/api/children/{child['id']}/subjects/{sid}/topic-interactions"
+    if repeat:
+        assert api.post(path, json=body).status_code == 200
+    token_hash = digest(api.headers["Authorization"].split(" ", 1)[1])
+    protected = (LearningTipInteraction, Activity, Attempt, Usage, Job)
+    with DB() as db:
+        baseline = {model: db.scalar(select(func.count()).select_from(model)) for model in protected}
+    initial_lock = learning_tips.lock_child
+    reached = []
+
+    def revoke_before_child_lock(db, child):
+        reached.append(True)
+        with DB.begin() as writer:
+            session = writer.scalar(select(Session).where(Session.token_hash == token_hash))
+            assert session is not None and not session.revoked
+            session.revoked = True
+        initial_lock(db, child)
+
+    monkeypatch.setattr(learning_tips, "lock_child", revoke_before_child_lock)
+    response = api.post(path, json=body)
+    assert response.status_code == 401, response.text
+    assert reached == [True]
+    with DB() as db:
+        assert {model: db.scalar(select(func.count()).select_from(model)) for model in protected} == baseline
+
+
+def test_family_permission_change_during_tip_admission_does_not_save_rejection(api, household, monkeypatch):
+    from schulpilot import learning_tips
+    from schulpilot.db import Membership
+
+    user, child = household
+    install()
+    mid = material(child["id"])
+    drain()
+    base = endpoint(child, mid)
+    revision = api.get(base).json()["revision"]
+    initial_lock = learning_tips.lock_child
+
+    def downgrade_before_child_lock(db, child):
+        with DB.begin() as writer:
+            membership = writer.scalar(select(Membership).where(Membership.user_id == user["id"]))
+            assert membership.permission == "owner"
+            membership.permission = "view"
+        initial_lock(db, child)
+
+    monkeypatch.setattr(learning_tips, "lock_child", downgrade_before_child_lock)
+    response = api.post(base + "/interactions", json={"request_key": "artificial-role-change",
+        "kind": "not_relevant", "topic_id": "topic-add", "revision": revision})
+    assert response.status_code == 403, response.text
+    with DB() as db:
+        assert db.scalar(select(func.count()).select_from(LearningTipInteraction)) == 0
+
+
+def test_busy_session_lock_rejects_tip_action_without_waiting_or_writing(api, household):
+    from schulpilot.db import Session
+    from schulpilot.security import digest
+
+    _, child = household
+    with DB() as db:
+        if db.bind.dialect.name != "postgresql":
+            pytest.skip("This lock conflict requires isolated PostgreSQL.")
+    install()
+    with DB() as db:
+        subject = resolve(db, "Mathe").id
+    path = f"/api/children/{child['id']}/subjects/{subject}/topic-interactions"
+    token_hash = digest(api.headers["Authorization"].split(" ", 1)[1])
+    with DB.begin() as competing:
+        assert competing.scalar(select(Session).where(Session.token_hash == token_hash).with_for_update())
+        response = api.post(path, json={"request_key": "artificial-session-busy", "kind": "open",
+                                        "topic_id": "topic-add", "content_id": "content-add"})
+        assert response.status_code == 409, response.text
+    with DB() as db:
+        assert db.scalar(select(func.count()).select_from(LearningTipInteraction)) == 0

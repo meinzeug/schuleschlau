@@ -234,3 +234,32 @@ def test_public_demo_cannot_turn_media_return_into_an_arbitrary_external_call(me
     assert response.status_code == 409
     with DB() as db:
         assert not db.scalar(select(Job.id)) and not db.scalar(select(Usage.id))
+
+
+def test_media_return_cannot_record_exposure_after_child_session_revocation(media_unit, monkeypatch):
+    from schulpilot import learning_tips
+    from schulpilot.security import digest
+
+    client, unit_id, _, _, child = media_unit
+    start(client, unit_id)
+    path, item = tips(client, unit_id, child["id"])
+    assert client.post(path + "/interactions", json={**item, "kind": "open",
+        "request_key": "artificial-media-session-open"}).status_code == 200
+    actor = digest(client.headers["Authorization"].split(" ", 1)[1])
+    original_lock = learning_tips.lock_child
+
+    def revoke_before_child_lock(db, child):
+        with DB.begin() as writer:
+            session = writer.scalar(select(Session).where(Session.token_hash == actor))
+            assert session is not None
+            session.revoked = True
+        original_lock(db, child)
+
+    monkeypatch.setattr(learning_tips, "lock_child", revoke_before_child_lock)
+    response = client.post(path + "/interactions", json={**item, "kind": "watched",
+        "request_key": "artificial-media-session-watch"})
+    assert response.status_code == 401, response.text
+    with DB() as db:
+        assert db.scalar(select(func.count()).select_from(Activity).where(Activity.kind == "explanation")) == 0
+        assert db.scalar(select(func.count()).select_from(LearningTipInteraction)) == 1
+        assert db.get(LearningMemory, unit_id).working["media"]["status"] == "opened"

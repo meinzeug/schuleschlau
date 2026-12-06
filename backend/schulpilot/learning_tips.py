@@ -381,6 +381,17 @@ class Interaction(s.Strict):
         return self
 
 
+def _lock_interaction_actor(db, p, child):
+    from .schulbuddy import lock_sender_after_child
+
+    lock_child(db, child)
+    # Tip events reference User and may add explanation evidence. Match the
+    # established non-waiting User -> Session check after the child lock.
+    # Reload permissions and resource state that may have changed while waiting.
+    lock_sender_after_child(db, p.user.id, p.session.id)
+    db.expire_all()
+
+
 @router.post("/children/{child_id}/learning-tips/{kind}/{resource_id}/interactions")
 def interaction(
     child_id: str, kind: ResourceKind, resource_id: str, data: Interaction, p=Depends(authenticated), db=Depends(get_db)
@@ -399,7 +410,12 @@ def interaction(
             text("SELECT pg_advisory_xact_lock(:key)"),
             {"key": int(fingerprint(["tip-request", p.user.id, data.request_key])[:15], 16)},
         )
-    lock_child(db, child)
+    _lock_interaction_actor(db, p, child)
+    child, resource = owned_resource(db, p, child_id, kind, resource_id, write=data.kind != "open")
+    if data.kind not in ("open", "not_relevant") and (p.user.role != "child" or kind != "unit"):
+        raise HTTPException(403, "Diese Rückmeldung gehört zum eigenen Kinder-Lernschritt.")
+    if kind == "unit" and data.question_id:
+        question(resource, data.question_id)
     digest = fingerprint([child.id, kind, resource_id, data.model_dump()])
     previous = db.scalar(
         select(LearningTipInteraction).where(
@@ -483,7 +499,9 @@ def browse_interaction(child_id: str, subject_id: str, data: Interaction, p=Depe
             text("SELECT pg_advisory_xact_lock(:key)"),
             {"key": int(fingerprint(["tip-request", p.user.id, data.request_key])[:15], 16)},
         )
-    lock_child(db, child)
+    _lock_interaction_actor(db, p, child)
+    child = child_access(db, p, child_id)
+    owned_subject(db, child, subject_id, p)
     previous = db.scalar(
         select(LearningTipInteraction).where(
             LearningTipInteraction.user_id == p.user.id, LearningTipInteraction.request_key == data.request_key

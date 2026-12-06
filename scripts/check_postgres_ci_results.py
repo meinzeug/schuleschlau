@@ -26,6 +26,9 @@ REQUIRED_LIFECYCLE_TESTS = {
      "test_real_worker_kill_preserves_parts_and_requires_explicit_retry"),
 } | {
     ("backend.tests.test_preferences_cas_2026", "test_parallel_preferences_same_revision_has_one_winner"),
+    ("backend.tests.test_learning_tips", "test_busy_session_lock_rejects_tip_action_without_waiting_or_writing"),
+    ("backend.tests.test_learning_tips", "test_family_permission_change_during_tip_admission_does_not_save_rejection"),
+    ("backend.tests.test_controller_media", "test_media_return_cannot_record_exposure_after_child_session_revocation"),
 } | {
     (
         "backend.tests.test_source_evaluation",
