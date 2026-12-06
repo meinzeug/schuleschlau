@@ -209,6 +209,9 @@ def test_postgresql_backup_0046_real_migration_and_restore(tmp_path, household):
     """Restore a synthetic 0046 dump, run real Alembic and reconcile push state."""
     from uuid import uuid4
 
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+    from sqlalchemy import MetaData
     from sqlalchemy.engine import make_url
 
     raw_url = os.environ.get('TEST_DATABASE_URL', '')
@@ -221,8 +224,16 @@ def test_postgresql_backup_0046_real_migration_and_restore(tmp_path, household):
             or Path(socket).name != 'socket'):
         pytest.skip('Requires the disposable scripts/test_postgres.py cluster')
     child_id = seed(household)
+    # Copy only the artificial household and consent records used by the
+    # assertions. The migration itself owns catalog/configuration seed rows.
+    fixture_tables = ("families", "users", "memberships", "children",
+                      "sessions", "push_devices", "push_deliveries")
+    snapshot = {}
     with DB() as db:
-        snapshot = {table: list(db.execute(table.select()).mappings()) for table in Base.metadata.sorted_tables}
+        for name in fixture_tables:
+            table = Base.metadata.tables[name]
+            snapshot[name] = list(db.execute(table.select()).mappings())
+            assert snapshot[name], f"Missing required synthetic fixture: {name}"
     names = ['old_' + uuid4().hex + '_restore_test', 'new_' + uuid4().hex + '_restore_test']
     admin = create_engine(url, isolation_level='AUTOCOMMIT')
     engines = []
@@ -232,16 +243,28 @@ def test_postgresql_backup_0046_real_migration_and_restore(tmp_path, household):
             for name in names:
                 connection.exec_driver_sql(f'CREATE DATABASE "{name}"')
                 created.append(name)
-        old = create_engine(url.set(database=names[0]))
+        old_url = url.set(database=names[0])
+        old = create_engine(old_url)
         engines.append(old)
-        Base.metadata.create_all(old)
+        config = Config()
+        config.set_main_option("script_location", str(ROOT / "backend/migrations"))
+        expected_head = ScriptDirectory.from_config(config).get_current_head()
+        environment = {**os.environ, "DATABASE_URL": str(old_url), "ENVIRONMENT": "test",
+                       "PYTHONPATH": str(ROOT / "backend")}
+        # Create the historical schema, not today's metadata stamped as 0046.
+        # A newer table in that approximation makes its real migration fail.
+        command = [sys.executable, "-m", "alembic", "-c", str(ROOT / "backend/alembic.ini"), "upgrade", "0046"]
+        migrated = subprocess.run(command, env=environment, capture_output=True, text=True, timeout=60)
+        assert migrated.returncode == 0, migrated.stderr
+        historical = MetaData()
+        historical.reflect(old)
         with old.begin() as connection:
-            for table, rows in snapshot.items():
-                if rows:
-                    connection.execute(table.insert(), [dict(row) for row in rows])
-            connection.exec_driver_sql('ALTER TABLE children DROP COLUMN preferences_revision')
-            connection.exec_driver_sql('CREATE TABLE alembic_version (version_num varchar(32) NOT NULL)')
-            connection.exec_driver_sql("INSERT INTO alembic_version VALUES ('0046')")
+            assert connection.exec_driver_sql("SELECT version_num FROM alembic_version").scalar_one() == "0046"
+            for name, rows in snapshot.items():
+                legacy = historical.tables[name]
+                connection.execute(legacy.insert(), [
+                    {key: value for key, value in row.items() if key in legacy.c} for row in rows
+                ])
         old.dispose()
         backup = tmp_path / 'synthetic-0046.dump'
         binaries = Path('/usr/lib/postgresql/16/bin')
@@ -284,7 +307,7 @@ def test_postgresql_backup_0046_real_migration_and_restore(tmp_path, household):
             assert list(db.scalars(select(PushDevice))) == []
             assert list(db.scalars(select(PushDelivery))) == []
             assert all(session.revoked for session in db.scalars(select(UserSession)))
-            assert db.connection().exec_driver_sql('SELECT version_num FROM alembic_version').scalar_one() == '0047'
+            assert db.connection().exec_driver_sql('SELECT version_num FROM alembic_version').scalar_one() == expected_head
         with old.connect() as connection:
             assert connection.exec_driver_sql('SELECT version_num FROM alembic_version').scalar_one() == '0046'
             assert connection.exec_driver_sql('SELECT preferences FROM children').scalar_one()['push_consent'] is True

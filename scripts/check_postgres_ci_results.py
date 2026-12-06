@@ -25,6 +25,7 @@ REQUIRED_LIFECYCLE_TESTS = {
     ("backend.tests.test_package_worker_process_restart",
      "test_real_worker_kill_preserves_parts_and_requires_explicit_retry"),
 } | {
+    ("backend.tests.test_restore_push_consent", "test_postgresql_backup_0046_real_migration_and_restore"),
     ("backend.tests.test_preferences_cas_2026", "test_parallel_preferences_same_revision_has_one_winner"),
     ("backend.tests.test_learning_tips", "test_busy_session_lock_rejects_tip_action_without_waiting_or_writing"),
     ("backend.tests.test_learning_tips", "test_family_permission_change_during_tip_admission_does_not_save_rejection"),

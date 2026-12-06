@@ -116,6 +116,15 @@ und kein produktiver Rückweg wurden für diesen Bericht ausgeführt.
   und die Entfernung nicht mehr benötigter Bilder. Geprüft wird die
   Präsenz, nicht der Inhalt oder eine versionsgenaue Prüfsumme der Bilder.
   Der Gesamtpunkt und die Prüfung historischer Sicherungen bleiben offen.
+- **Älteres Schema als echte PostgreSQL-Sicherung:** Eine mit Alembic
+  tatsächlich auf Stand `0046` angelegte Testdatenbank mit künstlichen
+  Familien- und Push-Datensätzen wurde per `pg_dump` gesichert und separat
+  wiederhergestellt. Die aktuelle Wiederherstellungsroutine migrierte
+  auf den aktuellen Kopfstand, widerrief alte Sitzungen und entfernte
+  Push-Freigaben und -Warteschlangen. Die alte Testdatenbank blieb
+  unverändert. Die PostgreSQL-CI verlangt diesen konkreten Testnachweis.
+  Das ist kein Nachweis für reale historische Archive oder vollständige
+  Löschhistorie.
 - `python -m pytest -q scripts/tests/test_deploy_coordination.py
   scripts/tests/test_stage_release.py scripts/tests/test_deploy_repair_state.py
   scripts/tests/test_rollback_snapshot_feasibility.py

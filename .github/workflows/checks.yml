@@ -123,6 +123,7 @@ jobs:
           backend/tests/test_grade_pdf_imports.py::test_parallel_confirm_and_parallel_repeat_upload_do_not_duplicate
           backend/tests/test_grade_pdf_imports.py::test_parallel_preview_upload_rechecks_idempotency_after_unlocked_parsing
           backend/tests/test_recall_planning_journey.py
+          backend/tests/test_restore_push_consent.py::test_postgresql_backup_0046_real_migration_and_restore
           backend/tests/test_automatic_evidence_guard.py::test_grade_revision_during_automatic_preparation
           backend/tests/test_job_interruption_race_roadmap.py::test_interrupted_package_never_publishes_a_late_provider_result
           backend/tests/test_job_interruption_race_roadmap.py::test_completed_package_wins_over_an_already_selected_reaper
