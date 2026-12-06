@@ -286,7 +286,8 @@ def test_pending_intent_added_during_stale_post_blocks_before_reservation(notebo
     assert counts(notebook.child["id"]) == before
 
 
-def test_many_completed_intents_use_batched_source_validation(notebook):
+@pytest.mark.parametrize("with_known_blocked", [True, False])
+def test_many_completed_intents_use_batched_source_validation(notebook, with_known_blocked):
     from schulpilot.db import Child, Session, engine
     from sqlalchemy import event
 
@@ -327,10 +328,10 @@ def test_many_completed_intents_use_batched_source_validation(notebook):
                 statements.append(statement)
         event.listen(engine, "before_cursor_execute", count_sql)
         try:
-            notebook_auto.annotate_plan(db, child, [rows])
+            notebook_auto.annotate_plan(db, child, [rows], blocked_unit_ids=set() if with_known_blocked else None)
         finally:
             event.remove(engine, "before_cursor_execute", count_sql)
-        assert len(statements) <= 2
+        assert len(statements) <= (2 if with_known_blocked else 3)
         assert len(rows) == 35
         assert all(row["automatic_preparation"]["status"] == "ready" for row in rows)
 
@@ -543,3 +544,58 @@ def test_future_assigned_round_does_not_hide_another_due_round(notebook):
         rows = [{"id": page.id, "kind": "material"}]
         notebook_auto.annotate_plan(db, child, [rows], blocked_unit_ids=set())
         assert rows[0]["automatic_preparation"] == {"status": "ready", "unit_id": ready.id}
+
+
+@pytest.mark.parametrize("reason", ["date", "assignment", "deferred", "vocabulary", "legacy_content"])
+def test_completed_auto_job_cannot_offer_a_saved_round_that_is_not_open(notebook, reason):
+    from schulpilot.db import Assignment, LearningMemory
+
+    intent_id, _ = prepare(notebook)
+    notebook_auto.advance_one()
+    with DB.begin() as db:
+        intent = db.get(NotebookAutoIntent, intent_id)
+        job = db.get(Job, intent.job_id)
+        assert job is not None
+        unit = db.get(LearningUnit, notebook.old_id)
+        unit.status, unit.completed = "not_started", None
+        job.status, job.result = "completed", {"unit_id": unit.id}
+        db.add(UnitSource(unit_id=unit.id, material_id=intent.material_id, revision=intent.revision))
+        job_id = job.id
+    before = counts(notebook.child["id"])
+    assert item(notebook)["automatic_preparation"] == {"status": "ready", "job_id": job_id}
+    with DB.begin() as db:
+        unit = db.get(LearningUnit, notebook.old_id)
+        original_explanation = unit.explanation
+        original_kind = unit.round_kind
+        if reason == "date":
+            unit.not_before = "9999-12-31"
+        elif reason == "assignment":
+            assignment = Assignment(child_id=unit.child_id, kind="parent", subject=unit.subject,
+                                    topic="Künstlicher Auftrag", scheduled_for="9999-12-31")
+            db.add(assignment)
+            db.flush()
+            unit.assignment_id = assignment.id
+        elif reason == "deferred":
+            db.add(LearningMemory(unit_id=unit.id, child_id=unit.child_id, source_signature="a" * 64,
+                                 working={"round_deferral": {"reason": "already_done"}}))
+        elif reason == "vocabulary":
+            unit.round_kind = "vocabulary"
+        else:
+            unit.explanation = "oops bad character need fix"
+
+    # The source remains available; it no longer links to an unavailable
+    # learning round. Reading this status does not rerun or rewrite the job.
+    for _ in range(2):
+        assert item(notebook)["automatic_preparation"] == {"status": "blocked"}
+    assert counts(notebook.child["id"]) == before
+    with DB.begin() as db:
+        assert db.get(Job, job_id).status == "completed"
+        assert db.get(NotebookAutoIntent, intent_id).status == "queued"
+        unit = db.get(LearningUnit, notebook.old_id)
+        unit.not_before, unit.assignment_id = None, None
+        unit.round_kind, unit.explanation = original_kind, original_explanation
+        memory = db.get(LearningMemory, unit.id)
+        if memory:
+            memory.working = {}
+    assert item(notebook)["automatic_preparation"] == {"status": "ready", "job_id": job_id}
+    assert counts(notebook.child["id"]) == before

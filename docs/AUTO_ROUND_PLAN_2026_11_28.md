@@ -129,6 +129,16 @@ Anbieterauftrag. Bestehende Runden, Antworten und Kostenbelege bleiben erhalten.
 Dies ist eine Prüfung
 der Ergebnisbindung mit künstlichen Daten, kein Nachweis der allgemeinen
 Fehlerfreiheit der Hintergrundvorbereitung.
+Die Anzeige vergleicht auch bei einem bereits abgeschlossenen
+Vorbereitungsauftrag, ob die gespeicherte Runde geöffnet werden kann.
+Zurückstellungen, spätere Termine, unpassende Rundenarten und erkannte
+Altinhalte mit Fehlern entfernen den irreführenden Auftragslink; die
+Heftseite bleibt erreichbar. Der gespeicherte Auftrag und seine
+Ergebnisse werden dadurch nicht umgeschrieben. Wenn eine bestehende
+Runde wieder verfügbar wird, dient weiterhin derselbe Auftrag als
+Verweis. Lesezugriffe senden keine zusätzliche KI-Anfrage. Der
+gebündelte Abgleich benötigt bei bereits ermittelten blockierten Runden
+für 35 Heftseiten höchstens zwei Abfragen.
 Die Listenabfrage prüft Herkunft und mehrfach verknüpfte Intents gebündelt,
 ohne für jede Seite eine weitere Datenbankabfrage auszuführen. Bei gleichzeitig
 ändernden Aufträgen oder Quellen sind Listenabfrage und die anschließende

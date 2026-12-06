@@ -68,6 +68,14 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     Verarbeitung prüfen serverseitig erneut. Der zusätzliche SQLite-Lauf
     wurde nach vier bestandenen Fällen abgebrochen.
 
+  - [x] **Nur verfügbare vorbereitete Heftrunden als startklar verlinken.**
+    Der Status gleicht auch bei einem abgeschlossenen Auftrag
+    Zurückstellung, Fälligkeit, Rundenart und erkannte Altfehler ab.
+    Die Heftseite bleibt erreichbar, ohne neue KI-Aufträge auszulösen.
+    Wenn die Runde wieder verfügbar ist, erscheint derselbe Verweis.
+    Dieser lokale Anzeigenachweis ersetzt keine Abnahme des gesamten
+    automatischen Lernpfads.
+
   - [x] **Eng belegten Biologie-Einstieg samt Folgeetappe prüfen.** Für vier
     vorab festgelegte Fotosynthesefragen einer vollständig bestätigten Quelle
     werden Fragen, zurückhaltende Tipps und je ein quellengebundenes
