@@ -211,3 +211,32 @@ zuvor zeitüberschrittene Offsite-Handoff-Test in 3,37 Sekunden. Die künstliche
 Archiv- und Journalbytes sowie der Erfolgsmarker waren vorhanden. Damit ist
 der frühere Timeout nicht erklärt; weder Zeitgrenzen noch Produktlogik
 wurden für diesen Wiederholungsversuch geändert.
+
+
+### Ältere API nach Vorwärtsmigration
+
+Die lokale Probe startet die tatsächliche FastAPI-Laufzeit mit
+Produktionsmodus in drei getrennten Prozessen (alter Quellstand
+`b63098f2`, neuer Arbeitsstand, wieder `b63098f2`). Es werden nur
+ein neues temporäres Datenverzeichnis, eine künstliche Familie und die
+geschützte Socket-Datenbank des PostgreSQL-Runners verwendet. Über den
+echten Login und den privaten Runden-Endpunkt lässt sich die vor der
+Migration angelegte Runde nach der Änderung wieder öffnen. Ohne Anmeldung
+bleibt sie in jeder Phase gesperrt. Die alte Software liest nach der
+Rückkehr den neuen Testwert mit unverändertem Schema 0072, neuem Index und
+beiden Prüfzeilen. Es gibt keinen echten Anbieteraufruf oder Zugriff auf
+bestehende Familien.
+
+Die Probe ist ein eigener Start mit leerem Testcluster und mit
+verfügbarem Git-Objekt des alten Stands:
+
+```bash
+TMPDIR=/dev/shm SCHULPILOT_TEST_CADDY_DB=1 SCHULPILOT_TEST_OLDER_API=1 \
+  python scripts/test_postgres.py \
+  scripts/tests/test_caddy_release_loopback.py::test_real_older_api_reopens_after_forward_migration
+```
+
+Der frühere Caddy-/systemd-Test hat bewusst einen anderen Einstiegspunkt
+und benötigt seinen eigenen frischen Testcluster. Diese API-Probe ersetzt
+weder die echte Aktivierung durch den Release-Installer noch einen
+vollständigen Rollback mit Worker, Caddy, signiertem APK und zweitem Host.

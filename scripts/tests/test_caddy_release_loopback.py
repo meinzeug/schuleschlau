@@ -163,6 +163,95 @@ def fixture_migration(tmp_path):
         probe.engine.dispose()
 
 
+@pytest.mark.skipif(os.environ.get("SCHULPILOT_TEST_OLDER_API") != "1", reason="explicit local API rehearsal required")
+def test_real_older_api_reopens_after_forward_migration(tmp_path, fixture_migration):
+    """Boot the actual old API, then new, then old against the migrated schema."""
+    import io
+    import tarfile
+
+    from cryptography.fernet import Fernet
+
+    assert fixture_migration is not None, "Use the guarded PostgreSQL migration fixture"
+    repo = CONFIG.parents[1]
+    old = tmp_path / "older-source"
+    old.mkdir()
+    history = "b63098f223f24965db32115a0a43ce33e71bbaa7"  # last schema before migration 0072
+    export = subprocess.run(
+        ["/usr/bin/git", "archive", history, "backend"], cwd=repo,
+        env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path)},
+        capture_output=True, check=True, timeout=30,
+    )
+    with tarfile.open(fileobj=io.BytesIO(export.stdout)) as archive:
+        archive.extractall(old, filter="data")
+
+    program = """
+import sys
+from pathlib import Path
+
+root, phase = Path(sys.argv[1]), int(sys.argv[2])
+sys.path.insert(0, str(root / "backend"))
+from fastapi.testclient import TestClient
+from schulpilot import main
+from schulpilot.db import DB, Child, Family, Installation, LearningUnit, User
+from schulpilot.security import password_hash
+
+assert Path(main.__file__).resolve().is_relative_to(root / "backend")
+unit_id = "1" * 32
+with TestClient(main.app, base_url="https://school-old.test",
+                headers={"X-Schulpilot-Request": "1", "X-Client-Platform": "native"}) as client:
+    health = client.get("/api/health")
+    assert health.status_code == 200 and health.json()["status"] == "ok"
+    status = client.get("/api/status")
+    assert status.status_code == 200 and status.json()["real_data_enabled"] is False
+    assert status.json()["ai_available"] is False
+    setup = client.get("/api/setup/status")
+    assert setup.status_code == 200 and setup.json() == {"required": phase == 0}
+    password = "local-disposable-fixture-password"
+    with DB.begin() as db:
+        if phase == 0:
+            db.get(Installation, 1).completed = True
+            family = Family(name="Künstliche Prüffamilie", synthetic=True)
+            user = User(username="isolated-child", display_name="Künstliches Testkind", role="child",
+                        password_hash=password_hash(password), verified=True)
+            db.add_all([family, user])
+            db.flush()
+            child = Child(user_id=user.id, family_id=family.id, grade=6, subjects=["Mathematik"])
+            db.add(child)
+            db.flush()
+            db.add(LearningUnit(id=unit_id, child_id=child.id, subject="Mathematik", topic="Künstlicher Altstand",
+                                explanation="Nur lokale Testdaten", questions=[], provider="synthetic", synthetic=True))
+        elif phase == 1:
+            db.get(LearningUnit, unit_id).topic = "Künstlicher neuer Stand"
+    path = "/api/units/" + unit_id
+    assert client.get(path).status_code == 401
+    login = client.post("/api/auth/login", json={"username": "isolated-child", "password": password})
+    assert login.status_code == 200
+    own = client.get(path, headers={"Authorization": "Bearer " + login.json()["token"]})
+    assert own.status_code == 200, own.text
+    data = own.json()
+    assert data["id"] == unit_id
+    assert data["topic"] == ("Künstlicher Altstand" if phase == 0 else "Künstlicher neuer Stand")
+"""
+    master = Fernet.generate_key().decode()
+    for phase, root in enumerate((old, repo, old)):
+        if phase == 1:
+            fixture_migration.after_migration()
+        run = subprocess.run(
+            [sys.executable, "-IB", "-c", program, str(root), str(phase)],
+            cwd=tmp_path, env={
+                "PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "DATA_DIR": str(tmp_path),
+                "ENVIRONMENT": "production", "MASTER_KEY": master,
+                "PUBLIC_URL": "https://school-old.test", "DATABASE_URL": fixture_migration.url,
+            },
+            capture_output=True, text=True, timeout=45,
+        )
+        assert run.returncode == 0, run.stderr
+        assert fixture_migration.status() == {
+            "revision": "0071" if phase == 0 else "0072", "has_new_index": phase > 0,
+            "rows": ["committed-before"] if phase == 0 else ["committed-after", "committed-before"],
+        }
+
+
 @pytest.mark.skipif(not os.environ.get("SCHULPILOT_TEST_CADDY_BIN"), reason="explicit local Caddy binary required")
 def test_real_caddy_follows_checked_local_release_switch_and_back(tmp_path, fixture_migration):
     caddy = Path(os.environ["SCHULPILOT_TEST_CADDY_BIN"]).resolve(strict=True)

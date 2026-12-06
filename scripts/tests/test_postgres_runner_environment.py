@@ -17,7 +17,7 @@ def test_only_explicit_mixed_capacity_switch_is_forwarded(tmp_path, monkeypatch)
     monkeypatch.setenv('CAPACITY_OVERLAP_WORKER', '1')
     monkeypatch.setenv('CAPACITY_DISK_STORAGE', '1')
     caddy_options = {'SCHULPILOT_TEST_CADDY_DB': '1', 'SCHULPILOT_TEST_CADDY_SYSTEMD': '1',
-                     'SCHULPILOT_TEST_CADDY_BIN': '/tmp/explicit-caddy-fixture'}
+                     'SCHULPILOT_TEST_CADDY_BIN': '/tmp/explicit-caddy-fixture', 'SCHULPILOT_TEST_OLDER_API': '1'}
     for key, value in caddy_options.items():
         monkeypatch.setenv(key, value)
     monkeypatch.setenv('SYNTHETIC_SECRET_SHOULD_NOT_PASS', 'private')

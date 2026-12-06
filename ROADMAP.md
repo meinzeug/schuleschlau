@@ -2868,6 +2868,14 @@ Bestandteil des bestehenden Buildvertrags.
     Dienste, signierte APK und öffentliche TLS-Zertifikate sind damit
     nicht geprüft.
 
+  - [x] **Ältere API nach einer Vorwärtsmigration wieder starten.**
+    Drei Starts mit echter API aus dem alten, neuen und wieder alten
+    Quellstand wurden gegen getrennt eingerichtetes PostgreSQL geprüft.
+    Der alte Stand las nach Migration `0071` → `0072` die aktualisierte
+    Test-Lernrunde über den richtigen Kinderzugang; ohne Anmeldung blieb sie
+    gesperrt. Schema, Index und beide künstlichen Prüfzeilen blieben
+    erhalten. Kein echter Dienst wurde ausgetauscht oder zurückgerollt.
+
   **27.11.2026, Release 1.38.167+322:** Der Quellstand `4654a9e` wurde
   nach gesicherter und koordinierter Umstellung des Restore-Readers und des
   Offsite-Clients aktiviert. API, Worker, Caddy und der öffentliche Health-
