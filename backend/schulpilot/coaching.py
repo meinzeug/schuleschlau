@@ -928,6 +928,19 @@ def view(db, unit):
         .order_by(Job.payload["practice_number"].as_integer().desc().nullslast(), Job.created.desc(), Job.id.desc())
         .limit(1)
     )
+    plan_counts = {}
+    if practice_job and practice_job.status in ("queued", "running", "completed"):
+        saved_plan = (practice_job.payload or {}).get("practice_plan")
+        if isinstance(saved_plan, dict):
+            requested = saved_plan.get("requested_count")
+            effective = saved_plan.get("effective_count")
+            # Reveal only counts from the own bound job, not its authority,
+            # source, learner goal, or plan fingerprint.
+            if (type(requested) is int and 3 <= requested <= 5 and type(effective) is int
+                    and ((saved_plan.get("version") == 2 and effective == requested)
+                         or (settings.extended_fraction_practice_enabled
+                             and saved_plan.get("version") == 1 and effective == 2))):
+                plan_counts = {"practice_requested_count": requested, "practice_question_count": effective}
     # Only preparation state/attempt availability; ordinary source, access and
     # quota checks remain authoritative at the explicit request endpoint.
     practice_can_retry = (
@@ -952,6 +965,7 @@ def view(db, unit):
         "practice_can_retry": practice_can_retry,
         "practice_job_id": practice_job.id if practice_job else None,
         "practice_status": practice_job.status if practice_job else None,
+        **plan_counts,
         "practice_error": practice_job.error if practice_job else None,
         "practice_error_code": (
             "visual_unavailable"

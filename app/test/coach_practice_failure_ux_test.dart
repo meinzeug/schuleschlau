@@ -458,6 +458,38 @@ void main() {
     },
   );
 
+  for (final count in [2, 5]) {
+    testWidgets('Queued practice exposes the actual count of $count', (
+      t,
+    ) async {
+      final unit = savedRound(practiceStatus: 'queued');
+      final coach = unit['coaching'] as Json;
+      coach['practice_requested_count'] = 5;
+      coach['practice_question_count'] = count;
+      final h = Harness(data: unit);
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(390, 844);
+      addTearDown(t.view.resetPhysicalSize);
+      addTearDown(t.view.resetDevicePixelRatio);
+      addTearDown(h.router.dispose);
+      await t.pumpWidget(
+        MaterialApp.router(theme: appTheme(), routerConfig: h.router),
+      );
+      await t.pump();
+      expect(
+        find.text(
+          count == 2
+              ? 'Diesmal werden 2 statt 5 Aufgaben vorbereitet.'
+              : 'Deine Runde mit 5 Aufgaben wird vorbereitet.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text(retry), findsNothing);
+      expect(h.calls, isEmpty);
+      await h.close(t);
+    });
+  }
+
   testWidgets('A running preparation has no failed status or repeat action', (
     t,
   ) async {

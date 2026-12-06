@@ -463,6 +463,16 @@ class _ChildCoachingPanel extends StatelessWidget {
       'queued',
       'running',
     ].contains(coach?['practice_status']);
+    final effectiveCount = coach?['practice_question_count'];
+    final requestedCount = coach?['practice_requested_count'];
+    final hasPracticeCount =
+        effectiveCount is int && effectiveCount >= 2 && effectiveCount <= 5;
+    final shortFallback =
+        hasPracticeCount &&
+        effectiveCount == 2 &&
+        requestedCount is int &&
+        requestedCount >= 3 &&
+        requestedCount <= 5;
     final practiceCanRetry = coach?['practice_can_retry'] != false;
     final practiceFailed =
         ready &&
@@ -690,7 +700,13 @@ class _ChildCoachingPanel extends StatelessWidget {
                   else if (practicePending) ...[
                     LinearProgressIndicator(),
                     SizedBox(height: 10),
-                    Text('Deine nächste Übung wird vorbereitet.'),
+                    Text(
+                      shortFallback
+                          ? 'Diesmal werden 2 statt $requestedCount Aufgaben vorbereitet.'
+                          : hasPracticeCount
+                          ? 'Deine Runde mit $effectiveCount Aufgaben wird vorbereitet.'
+                          : 'Deine nächste Übung wird vorbereitet.',
+                    ),
                     _later(context),
                   ] else ...[
                     if (practiceFailed) ...[

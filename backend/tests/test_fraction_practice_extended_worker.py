@@ -84,6 +84,13 @@ def test_child_request_uses_exact_approved_plan_or_retains_two_task_path(househo
         client.headers["Authorization"] = "Bearer " + logged.json()["token"]
         job_id = ask_practice(client, unit_id, "extended-fraction-worker")
         assert ask_practice(client, unit_id, "extended-fraction-worker") == job_id
+        projection = client.get(f"/api/units/{unit_id}").json()["coaching"]
+        if scenario == "flag_off":
+            assert "practice_question_count" not in projection
+        else:
+            assert projection["practice_requested_count"] == 5
+            assert projection["practice_question_count"] == selected
+        assert "practice_plan" not in projection and "fingerprint" not in projection
         with DB.begin() as db:
             job = db.get(Job, job_id)
             plan = job.payload["practice_plan"]
