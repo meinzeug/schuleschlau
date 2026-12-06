@@ -51,9 +51,11 @@ def configured():
 def fail_binder(monkeypatch, error):
     reached = []
 
-    def fail(schema, payload):
+    def fail(schema, payload=None, *, question_count=2):
         assert payload["package_partition"] is not None
         assert schema["properties"]["units"]
+        group, = payload["selected_groups"]
+        assert question_count == group.get("question_count", group.get("round_question_count", 2))
         reached.append(True)
         raise error
 
