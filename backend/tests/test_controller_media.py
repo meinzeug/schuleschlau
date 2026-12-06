@@ -21,6 +21,7 @@ from schulpilot.db import (
     ProviderConfig,
     Session,
     Usage,
+    engine,
 )
 from schulpilot.learning_controller import generation_guard
 from schulpilot.model_routing import job_config
@@ -236,6 +237,10 @@ def test_public_demo_cannot_turn_media_return_into_an_arbitrary_external_call(me
         assert not db.scalar(select(Job.id)) and not db.scalar(select(Usage.id))
 
 
+@pytest.mark.skipif(
+    engine.dialect.name != "postgresql",
+    reason="Requires PostgreSQL row locks; SQLite serializes the two fixture writes at database level.",
+)
 def test_media_return_cannot_record_exposure_after_child_session_revocation(media_unit, monkeypatch):
     from schulpilot import learning_tips
     from schulpilot.security import digest
