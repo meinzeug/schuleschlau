@@ -68,3 +68,51 @@ def test_untrusted_or_inconsistent_archive_evidence_is_rejected(tmp_path, proble
         os.link(archive, tmp_path / 'second-link')
     with pytest.raises(RuntimeError):
         verify_invocation_log(LOG, tmp_path)
+
+
+def test_sidecar_read_remains_bounded_if_metadata_size_changes(tmp_path, monkeypatch):
+    from deploy import backup_release_check as guard
+
+    evidence(tmp_path)
+    original_open = guard._open_regular
+
+    def stale_metadata(directory_fd, name, *, limit=None):
+        fd, info = original_open(directory_fd, name, limit=limit)
+        if limit is not None:
+            marker = tmp_path / name
+            with marker.open('ab') as stream:
+                stream.write(b' ' * 8193)
+        return fd, info
+
+    monkeypatch.setattr(guard, '_open_regular', stale_metadata)
+    with pytest.raises(RuntimeError, match='Oversized backup journal evidence'):
+        verify_invocation_log(LOG, tmp_path)
+
+
+@pytest.mark.parametrize('which', ['archive', 'status', 'directory'])
+def test_release_guard_refuses_a_replaced_receipt_component(tmp_path, monkeypatch, which):
+    from deploy import backup_release_check as guard
+
+    backup_root = tmp_path / 'fixture'
+    backup_root.mkdir(mode=0o700)
+    evidence(backup_root)
+    decode = guard.json.loads
+
+    def replace_before_recheck(data):
+        result = decode(data)
+        if which == 'directory':
+            backup_root.rename(tmp_path / 'original-root')
+            backup_root.mkdir(mode=0o700)
+            evidence(backup_root)
+        else:
+            name = NAME if which == 'archive' else NAME + '.journal.json'
+            destination = backup_root / name
+            replacement = tmp_path / 'copy'
+            replacement.write_bytes(destination.read_bytes())
+            replacement.chmod(0o600)
+            replacement.replace(destination)
+        return result
+
+    monkeypatch.setattr(guard.json, 'loads', replace_before_recheck)
+    with pytest.raises(RuntimeError, match='changed during verification'):
+        verify_invocation_log(LOG, backup_root)

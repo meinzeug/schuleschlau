@@ -142,6 +142,14 @@ und kein produktiver Rückweg wurden für diesen Bericht ausgeführt.
   Monitor und Aufbewahrung im Trockenlauf: Eine ausgetauschte Datei wird
   selbst bei gleichen verschlüsselten Bytes nicht als das geprüfte Archiv
   akzeptiert. Die Löschhistorie bleibt ausdrücklich ungeprüft.
+- **Abnahme des Sicherungsbelegs unmittelbar vor dem Versionswechsel:**
+  Archiv und Begleitstatus bleiben bis zum abschließenden Dateiabgleich
+  gemeinsam geöffnet. Die Prüfung liest höchstens 8193 Statusbytes und
+  akzeptiert höchstens 8192; sie prüft nach dem Lesen auch das
+  ursprünglich geöffnete Verzeichnis. Die künstlichen Tests prüfen
+  unveränderte Belege und zwischenzeitlich ausgetauschte oder gewachsene
+  Dateien. Die Prüfung authentifiziert das Archiv nicht und schützt
+  nicht gegen Änderungen nach ihrem Ende.
 - **Älteres Schema als echte PostgreSQL-Sicherung:** Eine mit Alembic
   tatsächlich auf Stand `0046` angelegte Testdatenbank mit künstlichen
   Familien- und Push-Datensätzen wurde per `pg_dump` gesichert und separat

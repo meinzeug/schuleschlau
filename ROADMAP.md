@@ -2883,6 +2883,10 @@ Bestandteil des bestehenden Buildvertrags.
     Fehler-, Dateimanipulations- und Aktivierungsfälle prüfen den Abbruch vor
     dem Versionswechsel. Dies beweist keine Journalvollständigkeit oder echte
     Wiederherstellung; der Hauptpunkt bleibt offen.
+    Archiv- und Statusdatei bleiben bei dieser Prüfung gemeinsam geöffnet.
+    Der Status wird größenbegrenzt gelesen; ein festgestellter Austausch
+    einer Datei oder des Verzeichnisses verhindert die Freigabe. Lokal mit
+    künstlichen Dateien geprüft, ohne produktiven Wechsel.
 
   **05.11.2026, isolierte Machbarkeitsprüfung:** Ein vor dem Marker
   gebildeter Löschplan kann das alte Rollbackziel weiterhin entfernen. Ein

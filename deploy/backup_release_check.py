@@ -28,6 +28,17 @@ def _open_regular(directory_fd, name, *, limit=None):
         raise
 
 
+def _identity(info):
+    return (info.st_dev, info.st_ino, info.st_uid, info.st_mode, info.st_nlink,
+            info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
+def _require_unchanged(fd, original, path, *, directory_fd=None):
+    if (_identity(os.fstat(fd)) != _identity(original)
+            or _identity(os.stat(path, dir_fd=directory_fd, follow_symlinks=False)) != _identity(original)):
+        raise RuntimeError("Backup evidence changed during verification")
+
+
 def verify_invocation_log(log, directory=Path('/var/backups/schulpilot')):
     """Verify one neutral completion record and its matching published files."""
     if not isinstance(log, str) or len(log) > 65536:
@@ -48,16 +59,28 @@ def verify_invocation_log(log, directory=Path('/var/backups/schulpilot')):
             try:
                 if archive_info.st_size < 32 or os.read(archive_fd, 4) != b"SPB1":
                     raise RuntimeError("Invalid backup archive")
+                sidecar_name = name + '.journal.json'
+                sidecar_fd, sidecar_info = _open_regular(directory_fd, sidecar_name, limit=8192)
+                try:
+                    with os.fdopen(sidecar_fd, 'rb', closefd=False) as source:
+                        metadata = source.read(8193)
+                    if len(metadata) > 8192:
+                        raise RuntimeError("Oversized backup journal evidence")
+                    value = json.loads(metadata)
+                    if not isinstance(value, dict) or value.get('backup') != name or value.get('journal') != 'present':
+                        raise RuntimeError("Backup journal evidence does not match the invocation")
+                    _require_unchanged(archive_fd, archive_info, name, directory_fd=directory_fd)
+                    _require_unchanged(sidecar_fd, sidecar_info, sidecar_name, directory_fd=directory_fd)
+                    # Directory metadata may change due to unrelated backups;
+                    # only its identity and trusted mode must still match.
+                    current = os.stat(directory, follow_symlinks=False)
+                    if (current.st_dev, current.st_ino, current.st_uid, current.st_mode) != (
+                            info.st_dev, info.st_ino, info.st_uid, info.st_mode):
+                        raise RuntimeError("Backup directory changed during verification")
+                finally:
+                    os.close(sidecar_fd)
             finally:
                 os.close(archive_fd)
-            sidecar_fd, _ = _open_regular(directory_fd, name + '.journal.json', limit=8192)
-            try:
-                with os.fdopen(sidecar_fd, 'rb', closefd=False) as source:
-                    value = json.load(source)
-            finally:
-                os.close(sidecar_fd)
-            if not isinstance(value, dict) or value.get('backup') != name or value.get('journal') != 'present':
-                raise RuntimeError("Backup journal evidence does not match the invocation")
         finally:
             os.close(directory_fd)
     except (OSError, ValueError, UnicodeError) as exc:
