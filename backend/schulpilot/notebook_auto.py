@@ -220,6 +220,39 @@ def failed_source(db, job, child):
     return None
 
 
+def completed_hold(db, job, child):
+    """A saved child link must agree with the current automatic-round card."""
+    if job.kind != "unit" or job.status != "completed" or job.child_id != child.id:
+        return None
+    payload = job.payload if isinstance(job.payload, dict) else {}
+    legacy = isinstance(job.idempotency, str) and _legacy_auto_key(job.idempotency)
+    if "automatic_notebook_intent" not in payload and not legacy:
+        return None
+    hold = {"material_id": None}
+    intents = list(db.scalars(select(NotebookAutoIntent).where(NotebookAutoIntent.job_id == job.id).limit(2)))
+    if len(intents) != 1:
+        return hold
+    intent = intents[0]
+    if intent.family_id != child.family_id or _bound_job_origin(
+            intent, job, allowed_status=("queued", "blocked", "completed")) is None:
+        return hold
+    material = db.get(Material, intent.material_id, options=(load_only(
+        Material.child_id, Material.confirmed, Material.purpose, Material.revision,
+    ),))
+    if (material is None or material.child_id != child.id or not material.confirmed
+            or material.purpose != "notebook" or material.revision != intent.revision):
+        return hold
+    item = {"id": material.id, "kind": "material"}
+    annotate_plan(db, child, [[item]])
+    if item.get("automatic_preparation") == {"status": "ready", "job_id": job.id}:
+        return None
+    return {"material_id": material.id}
+
+
+def _legacy_auto_key(value):
+    return bool(re.fullmatch(r"[a-f0-9]{32}:notebook-auto:[a-f0-9]{32}:[1-9][0-9]*", value))
+
+
 def _bound_job_origin(intent, job, *, allowed_status):
     """Match one preloaded auto intent and job without a database query."""
     payload = job.payload if isinstance(job.payload, dict) else {}
@@ -256,8 +289,7 @@ def validate_job_origin(db, job):
     # Older automatic jobs predate the explicit marker but used this exact,
     # internal deterministic idempotency-key namespace. A matching manual
     # key is conservatively subject to the same origin check.
-    legacy_auto = isinstance(job.idempotency, str) and bool(re.fullmatch(
-        r"[a-f0-9]{32}:notebook-auto:[a-f0-9]{32}:[1-9][0-9]*", job.idempotency))
+    legacy_auto = isinstance(job.idempotency, str) and _legacy_auto_key(job.idempotency)
     linked = list(db.scalars(select(NotebookAutoIntent).where(NotebookAutoIntent.job_id == job.id).limit(2)))
     if len(linked) > 1:
         raise ProviderError("Die Anmeldung für diese Runde ist nicht mehr gültig.")

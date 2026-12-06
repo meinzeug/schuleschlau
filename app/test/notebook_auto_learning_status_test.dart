@@ -223,6 +223,68 @@ void main() {
     expect(find.text('Heftseite ${'a' * 32}'), findsOneWidget);
     expect(calls.every((c) => c.method == 'GET'), isTrue);
   });
+  for (final goToSource in [true, false]) {
+    testWidgets('Held old job has no start action (source: $goToSource)', (
+      t,
+    ) async {
+      final calls = <http.Request>[];
+      var due = false;
+      final state = common.account((request) async {
+        calls.add(request);
+        return common.reply({
+          'kind': 'unit',
+          'status': 'completed',
+          if (due) 'result': {'unit_id': 'unit-1'},
+          if (!due) 'notebook_hold': {'material_id': 'a' * 32},
+        });
+      });
+      final router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, _) => LearningPreparationScreen(
+              state,
+              childId: 'child',
+              jobId: 'job',
+            ),
+          ),
+          GoRoute(
+            path: '/material/:id',
+            builder: (_, s) =>
+                Scaffold(body: Text('Heftseite ${s.pathParameters['id']}')),
+          ),
+        ],
+      );
+      addTearDown(() async {
+        await t.pumpWidget(const SizedBox.shrink());
+        router.dispose();
+        state.dispose();
+      });
+      await t.pumpWidget(
+        MaterialApp.router(theme: appTheme(), routerConfig: router),
+      );
+      await t.pumpAndSettle();
+      expect(
+        find.text('Diese Runde ist gerade nicht verfügbar.'),
+        findsOneWidget,
+      );
+      expect(find.text('Los geht’s'), findsNothing);
+      final action = find.text(
+        goToSource ? 'Heftseite ansehen' : 'Status neu laden',
+      );
+      await t.ensureVisible(action);
+      due = !goToSource;
+      await t.tap(action);
+      await t.pumpAndSettle();
+      if (goToSource) {
+        expect(find.text('Heftseite ${'a' * 32}'), findsOneWidget);
+      } else {
+        expect(find.text('Deine Runde ist bereit.'), findsOneWidget);
+        expect(find.text('Los geht’s'), findsOneWidget);
+      }
+      expect(calls.every((request) => request.method == 'GET'), isTrue);
+    });
+  }
   testWidgets('Old status action cannot open a new session', (t) async {
     final calls = <http.Request>[];
     final (state, _) = await fixture.open(

@@ -587,9 +587,19 @@ def test_completed_auto_job_cannot_offer_a_saved_round_that_is_not_open(notebook
     # learning round. Reading this status does not rerun or rewrite the job.
     for _ in range(2):
         assert item(notebook)["automatic_preparation"] == {"status": "blocked"}
+        response = notebook.client.get(f"/api/jobs/{job_id}")
+        assert response.status_code == 200
+        shown = response.json()
+        assert shown["status"] == "completed" and shown["result"] is None
+        assert shown["notebook_hold"] == {"material_id": notebook.refs[0]["id"]}
+    if reason == "date":
+        parent = notebook.parent_api.get(f"/api/jobs/{job_id}")
+        assert parent.status_code == 200
+        assert "notebook_hold" not in parent.json() and parent.json()["result"] == {"unit_id": notebook.old_id}
     assert counts(notebook.child["id"]) == before
     with DB.begin() as db:
-        assert db.get(Job, job_id).status == "completed"
+        saved = db.get(Job, job_id)
+        assert saved.status == "completed" and saved.result == {"unit_id": notebook.old_id}
         assert db.get(NotebookAutoIntent, intent_id).status == "queued"
         unit = db.get(LearningUnit, notebook.old_id)
         unit.not_before, unit.assignment_id = None, None
@@ -598,4 +608,26 @@ def test_completed_auto_job_cannot_offer_a_saved_round_that_is_not_open(notebook
         if memory:
             memory.working = {}
     assert item(notebook)["automatic_preparation"] == {"status": "ready", "job_id": job_id}
+    shown = notebook.client.get(f"/api/jobs/{job_id}").json()
+    assert "notebook_hold" not in shown and shown["result"] == {"unit_id": notebook.old_id}
+    assert counts(notebook.child["id"]) == before
+
+
+def test_completed_old_job_link_never_offers_a_changed_source(notebook):
+    intent_id, _ = prepare(notebook)
+    notebook_auto.advance_one()
+    with DB.begin() as db:
+        intent = db.get(NotebookAutoIntent, intent_id)
+        job = db.get(Job, intent.job_id)
+        unit = db.get(LearningUnit, notebook.old_id)
+        unit.status, unit.completed = "not_started", None
+        job.status, job.result = "completed", {"unit_id": unit.id}
+        db.add(UnitSource(unit_id=unit.id, material_id=intent.material_id, revision=intent.revision))
+        db.get(Material, intent.material_id).revision += 1
+        job_id = job.id
+    before = counts(notebook.child["id"])
+    shown = notebook.client.get(f"/api/jobs/{job_id}").json()
+    assert shown["notebook_hold"] == {"material_id": None} and shown["result"] is None
+    with DB() as db:
+        assert db.get(Job, job_id).result == {"unit_id": notebook.old_id}
     assert counts(notebook.child["id"]) == before

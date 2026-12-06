@@ -270,9 +270,13 @@ class _LearningPreparationScreenState extends State<_LearningPreparationBody>
       );
     }
     final checking = job == null && error == null;
+    final hold = job?['notebook_hold'];
+    final held = widget.state.isChild && hold is Map;
     final ready =
-        job?['status'] == 'completed' && job?['result']?['unit_id'] is String;
-    final failed = job != null && !waiting && !ready;
+        !held &&
+        job?['status'] == 'completed' &&
+        job?['result']?['unit_id'] is String;
+    final failed = job != null && !waiting && !ready && !held;
     final missingVisual =
         failed &&
         error == null &&
@@ -282,7 +286,9 @@ class _LearningPreparationScreenState extends State<_LearningPreparationBody>
     final validMaterial =
         reviewMaterial is String &&
         RegExp(r'^[0-9a-f]{32}$').hasMatch(reviewMaterial);
-    final retryMaterial = job?['notebook_retry_material_id'];
+    final retryMaterial = held
+        ? hold['material_id']
+        : job?['notebook_retry_material_id'];
     final validRetryMaterial =
         retryMaterial is String &&
         RegExp(r'^[0-9a-f]{32}$').hasMatch(retryMaterial);
@@ -344,6 +350,8 @@ class _LearningPreparationScreenState extends State<_LearningPreparationBody>
                       ? planning
                             ? 'Dein Lernplan ist bereit.'
                             : 'Deine Runde ist bereit.'
+                      : held
+                      ? 'Diese Runde ist gerade nicht verfügbar.'
                       : failed
                       ? planning
                             ? 'Dein Lernplan konnte nicht vorbereitet werden.'
@@ -390,6 +398,12 @@ class _LearningPreparationScreenState extends State<_LearningPreparationBody>
                           : 'Du kannst die App schließen. Wir arbeiten weiter.',
                     ),
                   ],
+                ],
+                if (held) ...[
+                  const Text(
+                    'Deine gespeicherten Runden und Heftseiten bleiben erhalten.',
+                  ),
+                  const SizedBox(height: 12),
                 ],
                 if (failed || error != null) ...[
                   Text(
@@ -469,6 +483,12 @@ class _LearningPreparationScreenState extends State<_LearningPreparationBody>
                       }
                     },
                   )
+                else if (held)
+                  ActionButton(
+                    label: 'Status neu laden',
+                    icon: Icons.refresh_rounded,
+                    onPressed: load,
+                  )
                 else if (missingVisual)
                   ActionButton(
                     label: 'Zum Lernen',
@@ -510,7 +530,7 @@ class _LearningPreparationScreenState extends State<_LearningPreparationBody>
                       validMaterial ? 'Heftseite ansehen' : 'Zu meinen Heften',
                     ),
                   ),
-                if (failed && !missingVisual && validRetryMaterial)
+                if ((failed || held) && !missingVisual && validRetryMaterial)
                   TextButton.icon(
                     onPressed: () {
                       if (canRead &&
@@ -521,7 +541,7 @@ class _LearningPreparationScreenState extends State<_LearningPreparationBody>
                     icon: const Icon(Icons.menu_book_outlined),
                     label: const Text('Heftseite ansehen'),
                   ),
-                if ((failed || error != null) &&
+                if ((failed || held || error != null) &&
                     widget.state.isChild &&
                     !unavailablePreparation &&
                     !missingVisual) ...[

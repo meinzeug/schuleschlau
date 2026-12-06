@@ -149,6 +149,13 @@ und erzeugt keine Reservierung oder Antwort. Der Browser-Prüflauf verlangt
 diesen konkreten Testnachweis. Das ist keine Abnahme des vollständigen
 Hintergrundlaufs, echter KI oder physischer Geräte.
 
+Ein bereits gespeicherter Vorbereitungslink in der Kinderansicht prüft
+den aktuellen Stand ebenfalls erneut. Bei einer zurückgestellten Runde
+zeigt er keinen Startknopf. Die bestätigte, unveränderte Heftseite lässt
+sich weiterhin öffnen; bei geänderter Quellrevision wird kein Heftseiten-
+Link aus dem alten Auftrag angeboten. Ein Neuladen erzeugt keinen neuen
+Auftrag und kann denselben Auftrag nach Fälligkeit wieder öffnen.
+
 Die Bereit-Meldung prüft die Fälligkeit der Runde und eines verknüpften
 Elternauftrags ebenfalls im lokalen Kalendertag des Kindes. Vor Fälligkeit
 wird keine neue Meldung angelegt und eine vorhandene wird ausgeblendet.

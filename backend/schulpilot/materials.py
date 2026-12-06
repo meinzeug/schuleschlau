@@ -1165,17 +1165,19 @@ def job_view(job_id: str, p=Depends(authenticated), db=Depends(get_db)):
                         and material.purpose == "notebook" and material.revision == source.get("revision")):
                     review_material_id = material.id
                     break
-    from .notebook_auto import failed_source
+    from .notebook_auto import completed_hold, failed_source
 
     retry_material_id = failed_source(db, job, child)
+    held = completed_hold(db, job, child) if p.user.role == "child" else None
     return {
         "id": job.id,
         "kind": job.kind,
         "material_id": job.payload.get("material_id") if job.kind == "extract" else None,
         "review_material_id": review_material_id,
         "notebook_retry_material_id": retry_material_id,
+        **({"notebook_hold": held} if held is not None else {}),
         "status": job.status,
-        "result": job.result,
+        "result": None if held is not None else job.result,
         "error": job.error,
         "error_code": job.error_code,
         "attempts": job.attempts,

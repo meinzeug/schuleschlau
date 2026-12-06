@@ -99,7 +99,21 @@ async function checkAutomatic() {
   ]);
   assert.equal(receipt.status(),200);
   await page.waitForURL(input.base+target,{timeout:25000});
-  if(state==='blocked') assert.deepEqual(jobsRequested,[]);
+  if(state==='blocked') {
+    assert.deepEqual(jobsRequested,[]);
+    const [oldJob]=await Promise.all([
+      page.waitForResponse(r=>new URL(r.url()).pathname===jobPath&&r.request().method()==='GET',{timeout:25000}),
+      open('/learning-preparation/'+child+'/'+job),
+    ]);
+    assert.equal(oldJob.status(),200);
+    const held=await oldJob.json();
+    assert.equal(held.result,null);
+    assert.deepEqual(held.notebook_hold,{material_id:source});
+    await page.getByRole('button',{name:'Status neu laden',exact:true}).waitFor({timeout:25000});
+    assert.equal(await page.getByRole('button',{name:'Los geht’s',exact:true}).count(),0);
+    await tap(page.getByRole('button',{name:'Heftseite ansehen',exact:true}));
+    await page.waitForURL(input.base+'/material/'+source,{timeout:25000});
+  }
   assert.deepEqual(mutations,[]);
   assert.deepEqual(pageErrors,[]);
   assert.deepEqual(serverErrors,[]);
