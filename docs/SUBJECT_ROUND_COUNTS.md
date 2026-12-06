@@ -21,9 +21,30 @@ Die Einstellungen erzeugen beim Speichern keine KI-Aufträge. Gezielte
 Anschlussübungen haben noch ihr bestehendes Schema mit exakt zwei fachlich
 gebundenen Aufgaben; Klassenarbeitspläne und Vokabellernmodi behalten eigene
 explizite Aufgabenzahlen. Diese Modi werden durch diesen Teilstand nicht auf
-die Fachzahl umgestellt. Bei unbekannter Fachidentität bleibt die bisherige
-Automatik erhalten. Es erfolgt keine Zusage über die erfolgreiche Erzeugung
-jeder Anzahl für jeden Fachplaner: Die [isolierte Anbieterprobe](SUBJECT_ROUND_COUNTS_PROVIDER_PROBE.md)
+die Fachzahl umgestellt.
+
+Neue ausdrücklich angeforderte Anschlussübungen speichern unter der
+Kindersperre einen versionierten Plan: stabile Fach-ID, Elternrevision,
+gewünschte und tatsächliche Anzahl, geordnete Lernziel-IDs und die bereits
+gebundenen Quellenrevisionen. Vor dem KI-Aufruf und erneut vor dem Speichern
+wird die Bindung geprüft. Wurde zum Beispiel eine Elterneinstellung geändert
+und anschließend zurückgesetzt, macht die neue Revision den ursprünglichen
+Auftrag trotzdem ungültig. Eine vorab erkannte Abweichung verursacht keinen
+Anbieteraufruf. Bei einer Abweichung während des Aufrufs bleibt der Rückblick
+erhalten; das Ergebnis wird verworfen und ein bereits erfolgter Aufruf regulär
+abgerechnet. Es gibt keinen automatischen Wiederholungsversuch. Idempotente
+Wiederholungen binden den alten Schlüssel nicht neu; bestehende Jobs ohne
+Versionsfeld bleiben verarbeitbar. Der interne Plan wird nicht an den Anbieter
+oder an Clients übermittelt.
+
+Das schützt den bisherigen Zweierpfad, schaltet aber noch keine längeren
+Anschlussrunden frei. Dafür müssen die jeweiligen Fachplaner drei bis fünf
+eigenständige, belegte Aufgabenkerne liefern und die exakten Aufgaben-/Ziel-
+Paare auch bei der Ausgabe und beim Speichern prüfen.
+
+Bei unbekannter Fachidentität bleibt die bisherige Automatik erhalten. Es gibt
+keinen Nachweis für jede Anzahl und jeden Fachplaner. Die [isolierte
+Anbieterprobe](SUBJECT_ROUND_COUNTS_PROVIDER_PROBE.md)
 belegt den Mathe-Einstieg mit fünf Aufgaben sowie zwei Biologierunden mit
 je zwei Aufgaben. Der Mathe-Testlauf endete wegen der nicht vorhandenen
 Folgeetappe formal mit einem Fehler. Andere Fächer, Grafiken und Geräte

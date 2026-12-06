@@ -234,3 +234,122 @@ def test_legacy_unbound_job_replay_is_not_reauthorized_and_worker_refuses_before
     second = stages.ask_practice(client, unit_id, "new-key-after-legacy-138")
     with DB() as db:
         assert db.get(Job, second).payload.get("session_id")
+
+
+def test_subject_preference_is_bound_without_broadening_two_task_path(api, deferred_review, monkeypatch):
+    client, unit_id, material_id, _, kid, original, _ = deferred_review
+    output = stages.practice_output(unit_id)
+    with DB() as db:
+        subject_id = db.get(LearningUnit, unit_id).subject_id
+        assert subject_id
+        previous = db.get(Child, kid["id"]).preferences_revision
+    response = api.put(f"/api/children/{kid['id']}/preferences",
+                       json={"subject_question_counts": {subject_id: 5}}, headers={"If-Match": str(previous)})
+    assert response.status_code == 200, response.text
+    revision = previous + 1
+
+    job_id = stages.ask_practice(client, unit_id, "subject-count-v1")
+    assert stages.ask_practice(client, unit_id, "subject-count-v1") == job_id
+    with DB() as db:
+        job = db.get(Job, job_id)
+        asserted_plan = {
+            "version": 1,
+            "subject_id": subject_id,
+            "preferences_revision": revision,
+            "requested_count": 5,
+            "effective_count": 2,
+            "focus_goal_ids": coaching.focus_ids(db, db.get(LearningUnit, unit_id), job.payload["next_action"]),
+        }
+        assert job.payload["practice_plan"] == asserted_plan
+        assert job.payload["sources"] == [{"id": material_id, "revision": 1}]
+        assert db.scalar(select(func.count()).select_from(Usage)) == 2
+
+    def model(_, function, payload):
+        assert function == "unit"
+        assert payload["focus_goal_ids"] == asserted_plan["focus_goal_ids"]
+        assert "practice_plan" not in payload
+        return Result(output, 100, 150, 0)
+
+    monkeypatch.setattr(coaching, "request_provider", model)
+    stages.process_next()
+    review = client.get(f"/api/units/{unit_id}").json()["coaching"]
+    assert review["practice_status"] == "completed", review["practice_error"]
+    assert review["report"]["question_reviews"] == original["coaching"]["report"]["question_reviews"]
+    assert len(client.get(f"/api/units/{review['next_unit_id']}").json()["questions"]) == 2
+    trace = api.get(f"/api/jobs/{job_id}/trace")
+    assert trace.status_code == 200 and "practice_plan" not in trace.text
+
+
+@pytest.mark.parametrize("when", ["before", "during"])
+@pytest.mark.parametrize("change", ["preference_revision", "focus", "source_binding", "decision"])
+def test_changed_practice_plan_never_publishes(deferred_review, monkeypatch, when, change):
+    client, unit_id, _, _, kid, _, _ = deferred_review
+    output = stages.practice_output(unit_id)
+    job_id = stages.ask_practice(client, unit_id, "changed-practice-plan")
+    with DB() as db:
+        before = preserved(db, unit_id)
+        original_focus = db.get(Job, job_id).payload["practice_plan"]["focus_goal_ids"]
+
+    def move_binding():
+        if change == "focus":
+            def changed_focus(db, unit, action):
+                return [*original_focus, "different-goal"]
+
+            monkeypatch.setattr(coaching, "focus_ids", changed_focus)
+            return
+        with DB.begin() as db:
+            if change == "preference_revision":
+                # Changed and restored parent values keep the same context
+                # hash, but the revision still identifies the intervening edit.
+                db.get(Child, kid["id"]).preferences_revision += 2
+            elif change == "source_binding":
+                job = db.get(Job, job_id)
+                job.payload = {**job.payload, "sources": []}
+            else:
+                item = db.get(UnitCoaching, unit_id)
+                item.decision = "repair" if item.decision == "check" else "check"
+
+    calls = []
+
+    def model(*args):
+        calls.append(True)
+        move_binding()
+        return Result(output, 100, 150, 13)
+
+    monkeypatch.setattr(coaching, "request_provider", model)
+    if when == "before":
+        move_binding()
+        if change == "preference_revision":
+            assert stages.ask_practice(client, unit_id, "changed-practice-plan") == job_id
+    stages.process_next()
+    with DB() as db:
+        job = db.get(Job, job_id)
+        usage = db.scalar(select(Usage).where(Usage.job_id == job_id))
+        assert job.status == "failed"
+        assert "seit der Anforderung geändert" in job.error
+        assert preserved(db, unit_id) == before
+        assert db.scalar(select(func.count()).select_from(LearningUnit)) == 1
+        assert db.scalar(select(func.count()).select_from(Job)) == 2
+        if when == "before":
+            assert usage.cost_source == "cancelled" and usage.cost_micros == 0
+        else:
+            assert usage.cost_micros == 13
+    assert calls == ([True] if when == "during" else [])
+
+
+def test_unversioned_practice_job_can_still_publish(deferred_review, monkeypatch):
+    client, unit_id, _, _, _, _, _ = deferred_review
+    output = stages.practice_output(unit_id)
+    job_id = stages.ask_practice(client, unit_id, "legacy-plan-v0")
+    with DB.begin() as db:
+        job = db.get(Job, job_id)
+        job.payload = {key: value for key, value in job.payload.items() if key != "practice_plan"}
+
+    def model(*args):
+        return Result(output, 100, 150, 0)
+
+    monkeypatch.setattr(coaching, "request_provider", model)
+    stages.process_next()
+    with DB() as db:
+        assert db.get(Job, job_id).status == "completed"
+        assert len(db.get(LearningUnit, db.get(UnitCoaching, unit_id).next_unit_id).questions) == 2

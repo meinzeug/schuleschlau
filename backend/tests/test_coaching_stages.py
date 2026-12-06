@@ -170,7 +170,7 @@ def test_legacy_practice_without_trace_sources_replays_without_reserving_again(a
     job_id = ask_practice(client, unit_id, key="legacy-practice-source")
     with DB.begin() as db:
         job = db.get(Job, job_id)
-        job.payload = {key: value for key, value in job.payload.items() if key != "sources"}
+        job.payload = {key: value for key, value in job.payload.items() if key not in {"sources", "practice_plan"}}
         before = db.scalar(select(func.count()).select_from(Usage))
     assert ask_practice(client, unit_id, key="legacy-practice-source") == job_id
     assert api.get(f"/api/jobs/{job_id}/trace").json()["sources"] == []

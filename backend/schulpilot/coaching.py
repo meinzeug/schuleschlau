@@ -1554,6 +1554,37 @@ def request_coaching(unit_id: str, p=Depends(child_user), db=Depends(get_db)):
     return schedule(unit_id)
 
 
+def _practice_plan_snapshot(db, unit, child, action):
+    from .subject_round_counts import for_subject
+
+    return {
+        "version": 1,
+        "subject_id": unit.subject_id,
+        "preferences_revision": child.preferences_revision,
+        "requested_count": for_subject(child, unit.subject_id, None),
+        # All existing compilers and answer bindings still require two tasks.
+        "effective_count": 2,
+        "focus_goal_ids": focus_ids(db, unit, action),
+    }
+
+
+def _verified_practice_focus(db, job, unit, child, action, sources):
+    if "practice_plan" not in job.payload:
+        # In-flight, unversioned jobs retain the original behavior.
+        return focus_ids(db, unit, action)
+    snapshot = _practice_plan_snapshot(db, unit, child, action)
+    if (
+        job.payload["practice_plan"] != snapshot
+        or job.payload.get("next_action") != action
+        or job.payload.get("sources") != sources
+    ):
+        raise ProviderError(
+            "Quellen, Lernziele oder Elternvorgaben wurden seit der Anforderung geändert. "
+            "Bitte den aktuellen Rückblick öffnen."
+        )
+    return snapshot["focus_goal_ids"]
+
+
 @router.post("/units/{unit_id}/practice", status_code=202)
 def request_practice(
     unit_id: str,
@@ -1566,7 +1597,7 @@ def request_practice(
 
     unit = get_unit(db, p, unit_id, True)
     db.execute(update(Child).where(Child.id == unit.child_id).values(grade=Child.grade))
-    child = db.get(Child, unit.child_id)
+    child = db.get(Child, unit.child_id, populate_existing=True)
     if reason := continuation_block(db, unit, child, check_sources=False):
         raise HTTPException(409, reason)
     item = db.get(UnitCoaching, unit.id)
@@ -1582,7 +1613,7 @@ def request_practice(
         payload["practice_number"] = previous.payload.get("practice_number", 1)
         # Replay retains its original authority, including an absent legacy
         # binding. A fresh session may observe this job, never reauthorize it.
-        for key in ("session_id", "family_id", "sources"):
+        for key in ("session_id", "family_id", "sources", "practice_plan"):
             if key in previous.payload:
                 payload[key] = previous.payload[key]
         return enqueue(db, p, db.get(Child, unit.child_id), "coach_practice", payload, idempotency)
@@ -1594,7 +1625,8 @@ def request_practice(
     if attempts >= MAX_PRACTICE_REQUESTS:
         raise HTTPException(409, PRACTICE_LIMIT_MESSAGE)
     payload["practice_number"] = attempts + 1
-    payload["sources"] = [{"id": source["id"], "revision": source["revision"]} for source in sources]
+    payload["sources"] = sources
+    payload["practice_plan"] = _practice_plan_snapshot(db, unit, child, item.decision)
     payload.update(session_id=p.session.id, family_id=child.family_id)
     return enqueue(db, p, db.get(Child, unit.child_id), "coach_practice", payload, idempotency)
 
@@ -1647,7 +1679,7 @@ def process_practice(job_id):
             payload.update(
                 review=True,
                 practice_kind=item.decision,
-                focus_goal_ids=focus_ids(db, unit, item.decision),
+                focus_goal_ids=_verified_practice_focus(db, job, unit, child, item.decision, sources),
                 material={
                     "subject": unit.subject,
                     "topic": unit.topic,
@@ -1707,15 +1739,24 @@ def process_practice(job_id):
             if (
                 not unit
                 or not item
+                or item.status != "ready"
                 or item.next_unit_id
-                or context(db, unit)[0] != job.payload["signature"]
+                or unit.child_id != job.child_id
                 or plan_review(db, unit)["next_action"] not in ("repair", "check")
             ):
                 raise ProviderError(
                     "Der Lernplan wurde während der Vorbereitung geändert. Bitte den aktuellen Plan öffnen."
                 )
-            if reason := continuation_block(db, unit, db.get(Child, unit.child_id), check_sources=False):
+            current_signature, _, current_sources = context(db, unit)
+            if current_signature != job.payload["signature"]:
+                raise ProviderError(
+                    "Der Lernplan wurde während der Vorbereitung geändert. Bitte den aktuellen Plan öffnen."
+                )
+            child = db.get(Child, unit.child_id)
+            if reason := continuation_block(db, unit, child, check_sources=False):
                 raise ProviderError(reason)
+            if "practice_plan" in job.payload:
+                _verified_practice_focus(db, job, unit, child, item.decision, current_sources)
             data = {key: copy.deepcopy(item.report[key]) for key in s.CoachingOutput.model_fields if key != "next_unit"}
             for review in data["question_reviews"]:
                 review.pop("assessment_kind", None)
