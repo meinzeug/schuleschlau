@@ -234,13 +234,16 @@ def test_postgresql_backup_0046_real_migration_and_restore(tmp_path, household, 
     upload = "a" * 32 + ".jpg"
     revision = "b" * 32
     avatar = filename(parent["id"], revision)
-    image = (ROOT / "testdata/notebook_synthetic/arbeitsblatt.jpg").read_bytes()
-    image_digest = sha256(image).hexdigest()
+    fixtures = ROOT / "testdata/notebook_synthetic"
+    originals = {upload: (fixtures / "arbeitsblatt.jpg").read_bytes(),
+                 avatar: (fixtures / "hefter.jpg").read_bytes()}
+    digests = {name: sha256(value).hexdigest() for name, value in originals.items()}
+    assert digests[upload] != digests[avatar]
     with DB.begin() as db:
         db.add(Material(child_id=child_id, title="Künstliches Wiederherstellungsfoto",
-                        path=upload, image_digest=image_digest, synthetic=True))
-        db.add(UserAvatar(user_id=parent["id"], revision=revision, image_digest=image_digest,
-                          updated=int(now()), request_key="synthetic-avatar-proof", request_digest=image_digest))
+                        path=upload, image_digest=digests[upload], synthetic=True))
+        db.add(UserAvatar(user_id=parent["id"], revision=revision, image_digest=digests[avatar],
+                          updated=int(now()), request_key="synthetic-avatar-proof", request_digest=digests[avatar]))
     monkeypatch.syspath_prepend(str(ROOT / "deploy"))
     rehearsal = importlib.import_module("restore_check")
     # Copy only the artificial household and consent records used by the
@@ -293,8 +296,9 @@ def test_postgresql_backup_0046_real_migration_and_restore(tmp_path, household, 
         captured_uploads = tmp_path / "captured-uploads"
         captured_uploads.mkdir()
         stray = "c" * 32 + ".jpg"
-        for name in (upload, avatar, stray):
-            (captured_uploads / name).write_bytes(image)
+        for name, value in originals.items():
+            (captured_uploads / name).write_bytes(value)
+        (captured_uploads / stray).write_bytes((fixtures / "buchseite.jpg").read_bytes())
         bundle = tmp_path / "bundle.tar"
         with tarfile.open(bundle, "w") as archive:
             archive.add(backup, arcname="database.dump")
@@ -334,9 +338,7 @@ def test_postgresql_backup_0046_real_migration_and_restore(tmp_path, household, 
         assert retained == {upload, avatar}
         assert rehearsal.cleanup_images(uploads, retained, report["paths"]) == (0, 1)
         assert not (uploads / stray).exists()
-        assert {name: sha256((uploads / name).read_bytes()).hexdigest() for name in retained} == {
-            upload: image_digest, avatar: image_digest,
-        }
+        assert {name: sha256((uploads / name).read_bytes()).hexdigest() for name in retained} == digests
         with Session(restored) as db:
             restored_child = db.get(Child, child_id)
             assert restored_child.preferences == {'push_consent': False, 'daily_minutes': 35}
