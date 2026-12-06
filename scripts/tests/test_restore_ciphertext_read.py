@@ -14,6 +14,10 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 KEY = bytes(range(32))
 PLAINTEXT = b"fake restore exercise contents" * 10
 NONCE = b"fake-iv-0001"
+PHOTO = "a" * 32 + ".jpg"
+AVATAR = "avatar-" + "b" * 64 + "-" + "c" * 32 + ".jpg"
+ERASED = "d" * 32 + ".jpg"
+ORPHAN = "e" * 32 + ".jpg"
 
 
 @pytest.fixture
@@ -114,7 +118,7 @@ def test_current_backup_writer_supplies_both_rehearsal_inputs(restore, tmp_path,
     key = tmp_path / "synthetic-key"
     key.write_bytes(KEY)
     if with_upload:
-        (uploads / "fixture.jpg").write_bytes(b"synthetic upload")
+        (uploads / PHOTO).write_bytes(b"synthetic upload")
 
     def artificial_dump(args, *, stdout, check):
         assert args[-3:] == ["pg_dump", "--format=custom", "schulpilot"]
@@ -130,7 +134,9 @@ def test_current_backup_writer_supplies_both_rehearsal_inputs(restore, tmp_path,
 
     assert (out / "database.dump").read_bytes() == b"PGDMPsynthetic body"
     assert (out / "uploads").is_dir()
-    assert sorted(p.name for p in (out / "uploads").iterdir()) == (["fixture.jpg"] if with_upload else [])
+    retained = {PHOTO} if with_upload else set()
+    assert {p.name for p in (out / "uploads").iterdir()} == retained
+    assert restore.cleanup_images(out / "uploads", retained, []) == (0, 0)
 
 
 @pytest.mark.parametrize(
@@ -156,3 +162,31 @@ def test_incomplete_rehearsal_bundle_is_rejected_before_extraction(
     with pytest.raises(ValueError, match=message):
         restore.unpack_rehearsal_bundle(archive, destination)
     assert not destination.exists()
+
+
+def test_rehearsal_preserves_reconciled_photos_and_avatars(restore, tmp_path):
+    for name in (PHOTO, AVATAR, ERASED, ORPHAN):
+        (tmp_path / name).write_bytes(b"synthetic-image")
+    assert restore.cleanup_images(tmp_path, {PHOTO, AVATAR}, [ERASED]) == (1, 1)
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted((PHOTO, AVATAR))
+    assert all((tmp_path / name).read_bytes() == b"synthetic-image" for name in (PHOTO, AVATAR))
+
+
+@pytest.mark.parametrize("problem", ["missing_photo", "missing_avatar", "empty_file", "directory", "conflict"])
+def test_rehearsal_refuses_incomplete_file_snapshot_without_cleaning_it(restore, tmp_path, problem):
+    paths = [ERASED]
+    if problem != "missing_photo":
+        (tmp_path / PHOTO).write_bytes(b"" if problem == "empty_file" else b"synthetic-photo")
+    if problem == "directory":
+        (tmp_path / AVATAR).mkdir()
+    elif problem != "missing_avatar":
+        (tmp_path / AVATAR).write_bytes(b"synthetic-avatar")
+    if problem == "conflict":
+        paths.append(PHOTO)
+    for name in (ERASED, ORPHAN):
+        (tmp_path / name).write_bytes(b"synthetic-pending-cleanup")
+    snapshot = sorted(p.name for p in tmp_path.iterdir())
+    with pytest.raises(RuntimeError, match="retained private image|image references disagree") as error:
+        restore.cleanup_images(tmp_path, {PHOTO, AVATAR}, paths)
+    assert sorted(p.name for p in tmp_path.iterdir()) == snapshot
+    assert PHOTO not in str(error.value) and AVATAR not in str(error.value)

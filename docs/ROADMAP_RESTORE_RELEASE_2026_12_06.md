@@ -107,6 +107,15 @@ und kein produktiver Rückweg wurden für diesen Bericht ausgeführt.
   Clusters wieder her. Auch die künstliche Upload-Datei war vorhanden.
   Das belegt den getesteten Nutzdatenweg, nicht die Vollständigkeit
   historischer Archive oder einen Wiederanlauf über zwei Hosts.
+- **Zuordnung wiederhergestellter Bilder:** Nach dem Abgleich mit dem
+  Löschjournal prüft die isolierte Probe, ob zu jedem noch vorhandenen
+  Heftfoto- oder Profilbild-Verweis eine nichtleere reguläre Datei gehört.
+  Fehlende Dateien oder ein Widerspruch zwischen erhaltenen Verweisen
+  und Löschpfaden verhindern einen neuen Erfolgsbericht. Künstliche
+  Tests prüfen vollständige und unvollständige Kopien, leere Dateien
+  und die Entfernung nicht mehr benötigter Bilder. Geprüft wird die
+  Präsenz, nicht der Inhalt oder eine versionsgenaue Prüfsumme der Bilder.
+  Der Gesamtpunkt und die Prüfung historischer Sicherungen bleiben offen.
 - `python -m pytest -q scripts/tests/test_deploy_coordination.py
   scripts/tests/test_stage_release.py scripts/tests/test_deploy_repair_state.py
   scripts/tests/test_rollback_snapshot_feasibility.py

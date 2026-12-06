@@ -122,8 +122,24 @@ def unpack_rehearsal_bundle(archive, destination):
 
 def cleanup_images(directory, retained, paths):
     # Only the two server-generated private JPEG filename families are accepted.
-    if any(not re.fullmatch(r"(?:[a-f0-9]{32}|avatar-[a-f0-9]{64}-[a-f0-9]{32})\.jpg", name) for name in paths):
+    def valid_name(name):
+        return isinstance(name, str) and re.fullmatch(
+            r"(?:[a-f0-9]{32}|avatar-[a-f0-9]{64}-[a-f0-9]{32})\.jpg", name
+        ) is not None
+
+    if not all(map(valid_name, paths)) or not all(map(valid_name, retained)):
         raise RuntimeError("Unexpected private image path")
+    if retained.intersection(paths):
+        raise RuntimeError("Reconciled image references disagree with erasure paths")
+    # The test database can restore even when its file snapshot is incomplete.
+    # Check before deleting anything from this isolated copy; don't log names.
+    for name in retained:
+        try:
+            info = (directory / name).lstat()
+        except FileNotFoundError:
+            raise RuntimeError("A retained private image is missing from the restore") from None
+        if not stat.S_ISREG(info.st_mode) or info.st_size == 0:
+            raise RuntimeError("A retained private image is not a nonempty regular file")
     erased_images = 0
     for filename in paths:
         image = directory / filename
@@ -260,6 +276,7 @@ print(json.dumps({'schema':version,'before':before,'after':after,'paths':paths,'
             erased_images, orphans = cleanup_images(directory / "unpacked/uploads", retained, data.pop("paths"))
             data["orphan_images_removed"] = orphans
             data["erasure_images_removed"] = erased_images
+            data["retained_images_presence_verified"] = True
             report.update(data)
             report["authenticated_restore"] = True
             report["erasure_journal_present"] = True
