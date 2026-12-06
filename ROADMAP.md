@@ -20,12 +20,16 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
   und unbegonnene Lernwegblöcke berücksichtigen den Wert; alte Runden und
   Antworten bleiben erhalten. Die Anzeige prüft Änderungen vor dem Start.
   254 und 110 künstliche PostgreSQL-Regressionen, mobile Flutter- und
-  Chrome-Fälle sowie Prüfungen der Mathematikplaner bestanden. Eine echte
-  Anbieterprobe mit künstlichem Material steht noch aus. Gezielte
+  Chrome-Fälle sowie Prüfungen der Mathematikplaner bestanden. Die isolierte
+  [Anbieterprobe vom 29.11.2026](docs/SUBJECT_ROUND_COUNTS_PROVIDER_PROBE.md)
+  fand fünf Aufgaben in der Mathematik-Einstiegsrunde und je zwei in der
+  Biologie-Einstiegs- und Folgeetappe. Der Mathe-Testlauf endete formal mit
+  einem Fehler: Der gespeicherte Plan hatte nur einen Block; eine Mathe-
+  Folgeetappe ist nicht geprüft. Weitere Fächer und die Verbindung dieses
+  Anbieterlaufs mit einer sichtbaren Geräteprüfung bleiben offen. Gezielte
   Anschlussübungen nutzen weiterhin zwei gebundene Aufgaben; Klassenarbeiten
-  und Vokabeln besitzen eigene Pläne. Diese Ausnahmen sind in den Lernvorgaben
-  benannt; der Hauptpunkt bleibt bis zur weiteren Fachabdeckung offen.
-  [Umfang](docs/SUBJECT_ROUND_COUNTS.md).
+  und Vokabeln besitzen eigene Pläne. Diese Ausnahmen sind in den
+  [Lernvorgaben](docs/SUBJECT_ROUND_COUNTS.md) benannt; der Hauptpunkt bleibt offen.
 
 - [x] **Fuxnoten-Druckansicht für wiederholten Notenimport lesen.** Das aktuelle
   zweigruppige Halbjahresformat wird lokal und mit Elternvorschau gelesen;
@@ -178,6 +182,11 @@ Die Reihenfolge innerhalb der Prioritäten richtet sich nach Abhängigkeiten. Ei
 **Arbeitsregeln:** `AGENTS.md` und die bestehende Architektur gelten weiterhin. Zuerst vorhandenen Code und den aktuellen Stand prüfen, vorhandene Nutzeränderungen erhalten und Tests mit künstlichen Daten durchführen. Echte Kinderdaten nur im Rahmen bereits ausdrücklich beauftragter konkreter Prüfungen verwenden. Keine privaten Bilder, Inhalte, Antworten, Zugangsdaten oder Schlüssel in Git, Berichte oder Logs übernehmen. Ein Test, eine Anbieterannahme oder ein Build darf nicht als sichtbare Geräteausgabe oder fachliche Wirksamkeit ausgegeben werden. Kosten, Datenschutzvorgaben und Sicherheitsgrenzen nicht stillschweigend lockern. Für die zunächst lokale Bearbeitung dieser Roadmap keine GitHub-Issues, Pushes oder Serveränderungen allein aufgrund dieser Datei ausführen.
 
 ## Arbeitsfortschritt
+
+- **06.12.2026, lokale Fortsetzung:** [Arbeitsstand und Abnahmereihenfolge](docs/ROADMAP_EXECUTION_2026_12_06.md).
+  Tests und Teilkorrekturen basieren auf dem aktuellen GitHub-Stand, nicht
+  auf dem älteren lokalen Checkout. Vollständige Hauptpunkte, Geräteabnahmen
+  und unabhängige Freigaben werden weiterhin getrennt bewertet.
 
 **Nachweiszuordnung für die am 04./05.11.2026 ergänzten Häkchen:** Die
 Ausführung und Prüfung erfolgte jeweils durch Coding-AI. Die folgenden

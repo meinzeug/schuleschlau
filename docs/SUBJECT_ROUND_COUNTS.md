@@ -23,7 +23,10 @@ gebundenen Aufgaben; Klassenarbeitspläne und Vokabellernmodi behalten eigene
 explizite Aufgabenzahlen. Diese Modi werden durch diesen Teilstand nicht auf
 die Fachzahl umgestellt. Bei unbekannter Fachidentität bleibt die bisherige
 Automatik erhalten. Es erfolgt keine Zusage über die erfolgreiche Erzeugung
-jeder Anzahl für jeden Fachplaner: Dafür sind weitere reale künstliche
-Provider- und Grafiktests erforderlich. Die optionalen Tests unter
+jeder Anzahl für jeden Fachplaner: Die [isolierte Anbieterprobe](SUBJECT_ROUND_COUNTS_PROVIDER_PROBE.md)
+belegt den Mathe-Einstieg mit fünf Aufgaben sowie zwei Biologierunden mit
+je zwei Aufgaben. Der Mathe-Testlauf endete wegen der nicht vorhandenen
+Folgeetappe formal mit einem Fehler. Andere Fächer, Grafiken und Geräte
+sind damit nicht abgenommen. Die optionalen Tests unter
 `test_subject_counts_real_ai_optin.py` laufen nicht ohne ausdrücklichen Opt-in,
 nur mit fest definiertem künstlichem Material und isolierter Testdatenbank.

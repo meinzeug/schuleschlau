@@ -1,6 +1,6 @@
 # SchuleSchlau im Familienalltag
 
-Stand: 04.11.2026. Diese Anleitung beschreibt die im Code vorgesehenen Wege;
+Zuletzt mit dem Quellstand und den öffentlichen Einstiegsseiten abgeglichen: 06.12.2026. Diese Anleitung beschreibt die im Code vorgesehenen Wege;
 einzelne Ansichten hängen von Rolle, Familienrechten und freigeschalteten
 Funktionen ab. Der [belegte Betriebsstand](STATUS.md) und die noch offenen
 [Abnahmen](../ROADMAP.md) stehen getrennt. Öffentliche Betreiber- und
@@ -17,7 +17,9 @@ Supportangaben dürfen erst nach ihrer tatsächlichen Einrichtung genannt werden
    eine übernommene Abschrift bestätigt nicht automatisch die fachliche
    Richtigkeit aller Schülerlösungen. Wenn die Seite schlecht lesbar ist,
    ein besseres Foto verwenden oder zusammen mit einem Elternteil prüfen.
-3. Eine angebotene Runde bewusst starten. Zunächst selbst versuchen oder die
+3. SchuleSchlau kann nach der Quellenbestätigung passende Runden im
+   Hintergrund vorbereiten. Eine fertige Runde bewusst starten. Die
+   Vorbereitung allein zählt nicht als Lernfortschritt. Zunächst selbst versuchen oder die
    Erklärung und einen Tipp öffnen. **Weiter** hält die Rückmeldung sichtbar,
    bis das Kind fortfahren möchte. Der Schulbuddy kann zum aktuellen Inhalt
    gefragt werden; seine Antworten können Fehler enthalten.
@@ -25,6 +27,11 @@ Supportangaben dürfen erst nach ihrer tatsächlichen Einrichtung genannt werden
    ein Fach und dann ein Thema auswählen. Ein reines Öffnen oder Blättern ist
    kein Übungsnachweis. Das eingestellte Lernzeitziel ist eine Mindestzeit,
    keine Sperre für freiwilliges Weiterlernen.
+
+Eltern können in den Lernvorgaben unter **Aufgaben pro Lernrunde → Anzahl je
+Fach** zwei bis fünf Aufgaben für unterstützte Heft- und Fachrunden wählen.
+Ohne Vorgabe plant die App automatisch. Gezielte Anschlussübungen, Vokabeln
+und Klassenarbeiten haben eigene Vorgaben.
 
 ## Wenn eine Antwort oder Erklärung fragwürdig ist
 
@@ -68,7 +75,8 @@ damit auch die eigene Familie und deren Kinderzugänge. Vor Bestätigung die
 Anzeige sorgfältig lesen und gegebenenfalls zuerst exportieren. Verschlüsselte
 Sicherungen verfallen nach dem dokumentierten Zeitraum von höchstens 14 Tagen;
 bestimmte inhaltsfreie Betriebs- und Abrechnungsbelege können länger verbleiben.
-[Datenschutz und Aufbewahrung in der App](https://schulpilot.dorfspy.de/privacy).
+[Datenschutz und Aufbewahrung in der App](https://schuleschlau.dorfspy.de/privacy) ·
+[Textfassung ohne JavaScript](https://schuleschlau.dorfspy.de/api/legal/privacy).
 
 ## Bei Störungen
 
@@ -78,5 +86,6 @@ Vorbereitung nur über die angebotene ausdrückliche Aktion starten. Eine
 berechtigte erwachsene Person kann den Betreiber mit Zeitpunkt, betroffenem
 Funktionsbereich und der angezeigten Fehlermeldung kontaktieren. Der Betreiber
 prüft Berechtigungen, Arbeitswarteschlange und Systemstatus, ohne private
-Kinderinhalte an Dritte oder in Logs zu kopieren. Eine konkrete Supportadresse
-ist in dieser Übungsinstallation nicht belegt und wird hier nicht erfunden.
+Kinderinhalte an Dritte oder in Logs zu kopieren. Den aktuell veröffentlichten Kontakt findest du im
+[Impressum](https://schuleschlau.dorfspy.de/api/legal/imprint). Wenn dort Angaben
+fehlen, wende dich über den bereits vereinbarten Kontaktweg an den Betreiber.

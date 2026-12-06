@@ -3,7 +3,7 @@ mit getrennten Quellenzielen, langfristigen Beobachtungen und gespeicherten Kurz
 
 # Vom Schulstoff zum nachvollziehbaren Lernweg
 
-Stand 19.10.2026. SCHULPILOT unterstützt das Verstehen und Üben des tatsächlich bestätigten Unterrichtsmaterials. Schulnoten geben einen zusätzlichen Hinweis auf Schwerpunkte. Sie ersetzen weder die Beobachtung beim Üben noch eine fachliche Diagnose durch Lehrkräfte. Verbesserte Schulnoten sind ein Ziel, keine zugesicherte Wirkung der Software.
+Grundmodell vom 19.10.2026, ergänzt um datierte Erweiterungen. SchuleSchlau unterstützt das Verstehen und Üben des tatsächlich bestätigten Unterrichtsmaterials. Schulnoten geben einen zusätzlichen Hinweis auf Schwerpunkte. Sie ersetzen weder die Beobachtung beim Üben noch eine fachliche Diagnose durch Lehrkräfte. Verbesserte Schulnoten sind ein Ziel, keine zugesicherte Wirkung der Software.
 
 
 ## Zustandsbehaftete Steuerung ab Build45
@@ -16,6 +16,14 @@ belege. Selbst gemeldetes Ansehen einer Erklärung wird bei der zugehörigen
 noch offenen Aufgabe als Hilfe erfasst. Neue Anschlussfragen benötigen eine
 eigene bewusste Aktion und Reservierung; vorherige Antworten bleiben unverändert.
 Eine abgeschlossene Runde darf unabhängig vom offenen Zeitminimum enden.
+
+**Ergänzung 06.12.2026:** Davon zu unterscheiden ist die begrenzte
+[Hintergrundvorbereitung bestätigter Heftquellen](AUTO_ROUND_PLAN_2026_11_28.md).
+Sie veranlasst keinen Lernbeginn und ist kein Nachweis eigener Arbeit. Für
+unterstützte Heft- und Fachrunden kann die
+[Aufgabenzahl je Fach](SUBJECT_ROUND_COUNTS.md) vorgegeben werden. Ein
+Leseabruf reserviert keine Aufgaben; vorhandene Antworten werden durch
+neue Vorbereitungen nicht ersetzt.
 
 ## Fachliche Darstellung und offene Bewertung
 

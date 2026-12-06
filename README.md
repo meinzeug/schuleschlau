@@ -37,7 +37,7 @@ Die gemeinsame Workspace-Navigation passt sich an Smartphone, Tablet und breite 
 1. **Fotos ausdrücklich abgeben.** Bilder zuschneiden, drehen und sortieren. Der vorhandene Worker liest jede Seite als eigenen, regulär reservierten Auftrag; Schließen oder Neuladen startet keinen zweiten Auftrag.
 2. **Wortlaut und Unsicherheit trennen.** Die Abschrift erhält Textblöcke, Formeln, sichtbare Schülerfehler und Korrekturen. Quellenversionen und Bildherkunft bleiben nachvollziehbar. Eine gelesene bzw. bestätigte Seite beweist weder fachliche Richtigkeit noch Können.
 3. **Verwendbare Grundlagen auswählen.** Unsichere Stellen, sichtbare Schülerantworten und erkannte falsche Gleichungen werden nicht still als richtige Lehrregel verwendet. Geeignete Seiten werden fachlich gebündelt.
-4. **Überschaubare Runden vorbereiten.** Größere Pakete verwenden vorhandene, persistente Teilaufträge mit eigenen Reservierungen. Fertige Teilrunden und alte Antworten bleiben erhalten. Weitere Etappen werden bewusst angefordert.
+4. **Überschaubare Runden vorbereiten.** Bestätigte Heftseiten und passende Tagespakete können begrenzte Runden im Hintergrund vorbereiten. Größere Pakete bleiben in eigene Teilaufträge mit separaten Reservierungen gegliedert. Eine fertige Runde beginnt erst, wenn das Kind sie bewusst zum Lernen auswählt; offene Pläne und frühere Antworten bleiben erhalten.
 5. **Verstehen, üben und zurückblicken.** Erklärungen, Modelle und kleine Aufgaben bilden einen Lernweg; gespeicherte Versuche und Hilfen bestimmen das gezielte Weiterlernen.
 
 Neue Installationen beginnen mit ausdrücklicher manueller Quellenbestätigung. Der Admin kann `manual` oder `automatic` revisionsgebunden einstellen; die Produktionsinstallation verwendet seit Version142 `automatic`. Im Automodus folgt auf eine erste Heftabschrift genau ein eigener Bild-/Abschriftgegencheck. Korrigierbare Lesefehler werden anhand des Fotos behandelt; unleserliche Bereiche bleiben markiert und vom bewerteten Lernen ausgeschlossen. Ein technischer Fehler wird nicht als geprüfter Erfolg ausgegeben und hält andere Seiten nicht auf. Die bisherigen Originale, Fehler, Kosten und Versuchszähler bleiben erhalten. Ein Moduswechsel allein verarbeitet keinen alten Familienbestand. Hausaufgaben- und Klassenarbeits-Spezialabläufe sowie die ausdrückliche Wortübernahme behalten ihre eigenen Regeln.
@@ -50,7 +50,7 @@ Mehr: [Fotoassistent](docs/AFTER_SCHOOL.md), [Paket-Teilaufträge](docs/PACKAGE_
 
 [Diagrammquelle: Mermaid](docs/diagrams/learning-controller.mmd) · [Graphviz](docs/diagrams/learning-controller.dot)
 
-Die Lernbegleitung liest den aktuellen Quellenstand, vorhandene Lernziele, tatsächliche Antworten, genutzte Hilfen und die Elternplanung. Zuerst nutzt sie gespeicherte Inhalte und passende lokale Regeln bzw. Katalogressourcen. Bei einer ausdrücklich angeforderten neuen Vorbereitung wird ein begrenzter Auftrag reserviert; erst eine geprüfte und zum weiterhin gültigen Kontext passende Antwort wird gespeichert.
+Die Lernbegleitung liest den aktuellen Quellenstand, vorhandene Lernziele, tatsächliche Antworten, genutzte Hilfen und die Elternplanung. Zuerst nutzt sie gespeicherte Inhalte und passende lokale Regeln bzw. Katalogressourcen. Für eine bewusst ausgelöste oder automatisch zulässige Vorbereitung wird ein begrenzter Auftrag reserviert; erst eine geprüfte und zum weiterhin gültigen Kontext passende Antwort wird gespeichert.
 
 Das Arbeitsgedächtnis enthält aktuelle Frage, Phase, Entwurf, Hilfen und einen endlichen Kurzplan. Gerätekonflikte oder geänderte Quellen dürfen diesen Stand nicht still überschreiben. Ein Modellvorschlag ändert keine früheren Antworten und setzt keine offene Antwort nachträglich auf „richtig“. Widersprüche bleiben ein Klärungsfall.
 
@@ -64,7 +64,7 @@ Umsetzung: [learning_controller.py](backend/schulpilot/learning_controller.py), 
 
 [Diagrammquelle: Mermaid](docs/diagrams/learning-plan.mmd) · [Graphviz](docs/diagrams/learning-plan.dot)
 
-Eltern legen Lerntage, Mindestzeiten, Schwerpunkte, Pausen und verbindliche Ziele fest. Vorhandene Schulnoten können die Gewichtung innerhalb der Planung beeinflussen. Prüfungstermine und konkrete Aufträge behalten ihren Platz. Ein Siebentagevorschlag verteilt bekannte Etappen; verpasste Tage erzeugen keinen wachsenden Pflichtberg.
+Eltern legen Lerntage, Mindestzeiten, Schwerpunkte, Pausen und verbindliche Ziele fest. Für unterstützte [Heft- und Fachrunden](docs/SUBJECT_ROUND_COUNTS.md) können sie zwei bis fünf Aufgaben je Fach wählen. Gezielte Anschlussübungen, Vokabeln und Klassenarbeiten folgen ihren eigenen Vorgaben. Vorhandene Schulnoten können die Gewichtung innerhalb der Planung beeinflussen. Prüfungstermine und konkrete Aufträge behalten ihren Platz. Ein Siebentagevorschlag verteilt bekannte Etappen; verpasste Tage erzeugen keinen wachsenden Pflichtberg.
 
 **Tages- und Wochenminuten sind Mindestziele.** Sie sperren freiwilliges Weiterlernen nicht. Eine fachlich abgeschlossene Runde darf auch vor dem Zeitminimum enden. Die App trennt den Abschluss dieser Runde, das gemessene Zeitminimum und längerfristige fachliche Festigung.
 
@@ -148,10 +148,21 @@ cd app
 flutter pub get --enforce-lockfile
 flutter build web --release --no-web-resources-cdn --csp
 cd ..
-bash scripts/run-local.sh
 ```
 
-Danach `http://localhost:8080` öffnen. Eine neue leere Installation führt in den lokal freizuschaltenden [Einrichtungsassistenten](docs/INSTALLATION.md). Bestehende Familien öffnen ihn nicht erneut. `.env.example` beschreibt lokale Variablen; eine `.env` wird nicht automatisch ausgeführt. Infrastrukturgeheimnisse und `MASTER_KEY` bleiben außerhalb von Git. Veränderbare Betriebswerte werden verschlüsselt gespeichert.
+Für eine **neue lokale Testinstallation** mit einer frischen Shell ohne
+Produktionsvariablen einmal ein privates Verzeichnis und einen eigenen
+Schlüssel anlegen. Nicht mit eingeschaltetem Shell-Tracing ausführen:
+
+```bash
+local_dir="$(mktemp -d "$HOME/.schuleschlau-test.XXXXXXXX")"
+(umask 077; .venv/bin/python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())' > "$local_dir/master-key")
+ENVIRONMENT=development PUBLIC_URL=http://localhost:8080 \
+  DATA_DIR="$local_dir/data" DATABASE_URL="sqlite:///$local_dir/test.sqlite" \
+  MASTER_KEY="$(cat "$local_dir/master-key")" bash scripts/run-local.sh
+```
+
+Danach `http://localhost:8080` öffnen. Eine neue leere Installation führt in den lokal freizuschaltenden [Einrichtungsassistenten](docs/INSTALLATION.md). Der Einrichtungscode liegt in `$local_dir/data/setup-code.txt` und wird nur für diesen lokalen Assistenten verwendet. Für einen Neustart derselben Testinstallation denselben Pfad und Schlüssel verwenden. Bestehende Familien öffnen den Assistenten nicht erneut. `.env.example` beschreibt lokale Variablen; eine `.env` wird nicht automatisch ausgeführt. Infrastrukturgeheimnisse und `MASTER_KEY` bleiben außerhalb von Git. Veränderbare Betriebswerte werden verschlüsselt gespeichert.
 
 ## Tests, Releases und Sicherheit
 
@@ -171,6 +182,6 @@ Rollen werden ausschließlich im Backend autorisiert. Passwörter sind mit Argon
 
 ## Dokumentation
 
-[Familienanleitung](docs/FAMILY_GUIDE.md) · [Architektur und Rechte](docs/ARCHITECTURE.md) · [Gestaltung](docs/DESIGN_SYSTEM.md) · [Einrichtung](docs/INSTALLATION.md) · [Lernmodell](docs/LEARNING_MODEL.md) · [Geprüfte Quellen/Versionen](docs/SOURCES.md) · [Abnahmen und offene Grenzen](docs/STATUS.md)
+[Familienanleitung](docs/FAMILY_GUIDE.md) · [Architektur und Rechte](docs/ARCHITECTURE.md) · [Gestaltung](docs/DESIGN_SYSTEM.md) · [Einrichtung](docs/INSTALLATION.md) · [Lernmodell](docs/LEARNING_MODEL.md) · [Geprüfte Quellen/Versionen](docs/SOURCES.md) · [Abnahmen und offene Grenzen](docs/STATUS.md) · [Dokumentationsabgleich](docs/ROADMAP_DOCUMENTATION_AUDIT_2026_12_06.md)
 
 Die vier Abbildungen sind eigene, datenfreie SVG-Diagramme. Ihre [Mermaid- und Graphviz-Quellen](docs/diagrams/README.md) liegen im Repository und lassen sich lokal ohne KI- oder Netzwerkaufruf neu rendern.

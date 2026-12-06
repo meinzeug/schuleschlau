@@ -1,0 +1,94 @@
+# P0: Wiederherstellung, Deployment und Rückweg
+
+**Prüfdatum:** 06.12.2026 · **Ausführung:** lokale technische Abnahme ·
+**Quellstand:** `7ca93aa4b50b82e0d82199aeed92a8e5421b518c`.
+
+Die folgenden aktuellen Prüfungen verwenden temporäre Testverzeichnisse,
+künstliche Releases und, wo genannt, simulierte Dienste. Kein Zugriff auf die
+Produktionsdatenbank, keine Kopie produktiver Sicherungen, kein Deployment
+und kein produktiver Rückweg wurden für diesen Bericht ausgeführt.
+
+## Wiederherstellung bleibt offen
+
+- Der bereits dokumentierte Wiederherstellungscheck nach Version
+  `1.38.176+331` prüfte eine getrennte Wiederherstellung und einen
+  Offsite-Abgleich. Er war **kein** unabhängiger Restore aus der Offsite-Kopie
+  und belegte **nicht** das vollständige Löschjournal. Das sind historische
+  Ergebnisse des [Produktionsstands vom 29.11.](STATUS.md), nicht aktuelle
+  Beobachtungen.
+- Die heutige lokale Suite für Journalabgleich, isoliertes Restore-Ziel,
+  Überwachung, Cutover-Vorprüfung und Aufbewahrung bestand mit **98 Tests
+  und 34 Untertests; ein Test wurde übersprungen**. Besonders wichtig:
+  Fehlt derselbe Löschbeleg sowohl im Journal als auch in der Outbox, können
+  sich beide Bestände widerspruchsfrei vergleichen lassen, obwohl das alte
+  Objekt im isolierten Restore erhalten bleibt. Der Monitor muss eine
+  unbelegte Vollständigkeitsbehauptung weiter ablehnen.
+  [Versuchsaufbau und Grenzen](ERASURE_PROOF_BOUNDARIES_2026_11_28.md).
+- Für die Abnahme fehlen ein unabhängig bestätigter Ausgangspunkt, die
+  nachgewiesene Abdeckung aller Lösch- und Retentionwriter, der koordinierte
+  Schreibstopp auf beiden Hosts und die nachvollziehbare Prüfung noch
+  zulässiger älterer Sicherungen. Ein neu etablierter Nachweis kann nicht
+  rückwirkend für unbekannte historische Löschungen bürgen. Ein
+  eigenständiger Offsite-Restore braucht eine ausdrücklich isolierte und
+  freigegebene Zielumgebung, einen authentifizierten aktuellen Abgleich,
+  getrennte Geheimnisse und nachgewiesenen Widerruf alter Sitzungen und
+  Tokens. Die 14-Tage-Grenze ist am tatsächlich verwendeten Bestand zu
+  prüfen, nicht aus den lokalen Tests abzuleiten.
+
+## Deployment und migrationsbewusster Rückweg bleiben offen
+
+- Der historische [Produktionsstand](STATUS.md) verbindet den signierten
+  öffentlich heruntergeladenen Direct-Build mit Version `1.38.176+331`
+  und Quellstand `a4bd7474`. Der dokumentierte Play-Build ist keine
+  Store-Veröffentlichung. Das Versionsprotokoll ist kein aktueller
+  HTTPS-, Download- oder Rollback-Nachweis.
+- Ein Fehler nach einem versuchten Schreibdienststopp führt im
+  [aktuellen Aktivierer](../deploy/activate.py) zum bestmöglichen Stopp
+  und zur ausdrücklichen Betreiberprüfung. Der Fehlerpfad startet weder die
+  alten Writer neu noch zeigt er automatisch auf den alten Stand. Ein
+  unverändertes Schema allein beweist weder, dass alle Writer beendet sind,
+  noch dass Daten und relevante Dienste für einen Rückweg konsistent sind.
+- Der Schutzmarker deckt den geprüften historischen Prune nur ab, wenn der
+  Löschplan nicht schon vor Markeranlage entstanden ist. Er schützt nicht
+  vor beliebigen älteren, nicht kooperierenden Werkzeugen. Ein aktiver
+  Alt-Prune muss geordnet beendet und bis zum Ende ausgeschlossen sein.
+  [Isolierte Gegenversuche](ROLLBACK_SNAPSHOT_FEASIBILITY_2026_11_05.md).
+- Zur vollständigen Abnahme muss ein freigegebener nichtproduktiver Lauf
+  mit repräsentativem systemd/Caddy/PostgreSQL die tatsächliche
+  Dienstumschaltung, Migration und Rückkehr am gleichen Testhost nachweisen.
+  Vor Rückkehr gehören der Abgleich der Writer und aktiven Aufträge, der
+  Release-Zeiger, des Schemas und seit Aktivierung neuer Daten dazu. Für
+  nicht kompatible Stände ist der getrennte Restore-Weg erforderlich, kein
+  spontanes Downgrade. Nach Aktivierung und Rückkehr sind HTTPS-Health samt
+  Quellstand, Web-Direktlinks, anonyme Schutzgrenzen sowie Größe, Hash und
+  eingebettete Version der signierten Direct-APK zu vergleichen.
+
+## Lokale Prüfergebnisse zum Deployment
+
+- `SCHULPILOT_TEST_REAL_SSH=1 python -m pytest -q scripts/tests/test_deploy_real_ssh.py`:
+  **2 bestanden**. Eine echte Loopback-SSH-Verbindung wurde bei künstlichem
+  Upload und pausierter Aktivierung getrennt. Staging und Lease überlebten
+  den Abbruch; konkurrierendes Staging, Prune und Rückweg wurden entsprechend
+  den jeweiligen Szenarien blockiert. Die Aktivierung lief in einem
+  absichtlich abgekoppelten Testprozess mit simulierten Diensten.
+- `python -m pytest -q scripts/tests/test_activation_failure_quiescence.py
+  scripts/tests/test_first_install_guard.py scripts/tests/test_release_timestamp.py`:
+  **63 bestanden, 1 übersprungen**. Der PostgreSQL-spezifische
+  Erstinstallationsfall benötigt einen separaten Testcluster. Diese Gruppe
+  behandelt den lokalen Fehlerpfad, Installationsschutz und servergebundene
+  Release-Zeitstempel unter künstlichen Bedingungen.
+- `python -m pytest -q scripts/tests/test_deploy_coordination.py
+  scripts/tests/test_stage_release.py scripts/tests/test_deploy_repair_state.py
+  scripts/tests/test_rollback_snapshot_feasibility.py
+  scripts/tests/test_restore_release_guard.py
+  scripts/tests/test_offsite_supervised_handoff.py
+  scripts/tests/test_release_attestation.py`: **138 bestanden,
+  13 Untertests bestanden, 1 fehlgeschlagen**. Fehler:
+  `test_internal_entry_runs_actual_pull_on_synthetic_transport` erhielt
+  `READY`, aber nicht `DONE` innerhalb der fünf Sekunden.
+  Die Einzelwiederholung auf normalem `/tmp` erreichte denselben
+  Zeitablauf. Mit unverändertem Test in einem frischen temporären
+  Verzeichnis unter `/dev/shm` bestand der Fall in **0,61 Sekunden**.
+  Der Vergleich zeigt eine Abhängigkeit von der Testumgebung, erklärt aber
+  nicht abschließend die Ursache und belegt keine Persistenz auf echter
+  Platte. Keine Frist oder Produktlogik wurde geändert.

@@ -255,7 +255,21 @@ ssh dorfspy 'python3 /opt/schulpilot/current/deploy/activate.py <vorherige-relea
 
 Das verwendet denselben Aktivierungsweg, überspringt beim ausdrücklich bestätigten kompatiblen Code-Rollback jedoch die Migration aus dem alten Release. **Nur verwenden, wenn das aktuelle Schema mit dem alten Code kompatibel ist.** Caddy-Sicherungen liegen unter `/etc/caddy/Caddyfile.before-schulpilot-<zeit>`; keine Sicherung einer fremden Anwendung blind zurückspielen. Ein Datenbankupgrade kann bereits erfolgreich committed sein, bevor ein späterer Healthcheck scheitert. Ein automatischer oder manueller Releasewechsel ersetzt dann keine Datenrücksicherung. Migration 0002 ergänzt kompatible Spalten mit Serverdefaults; für inkompatible Migrationen gelten die zusätzlichen Schritte unten.
 
-Bei einem Aktivierungsfehler vergleicht der Aktivierer den Schemastand vor und nach dem Migrationsversuch. Nur bei unverändertem Schema wird der vorherige Code automatisch wieder gestartet. Bei geändertem oder nicht zuverlässig ermittelbarem Schema bleiben die SCHULPILOT-Dienste gestoppt und ein ausdrücklicher Wiederherstellungshinweis erscheint. Betroffene Caddy-Einstellungen werden zurückgesetzt; fremde Anwendungen werden nicht angehalten.
+**Aktuelles Fehlerverhalten (06.12.2026):** Hat die Aktivierung versucht, API
+und Worker anzuhalten, oder könnten bereits neue Schreiber laufen, versucht
+der Fehlerpfad erneut, die betroffenen Dienste zu stoppen. Ein unverändertes
+Schema und eine erfolgreiche Stoppanforderung beweisen nicht, dass alle
+Schreiber beendet sind. Der Fehlerpfad startet deshalb keinen alten Dienst
+automatisch und schaltet den Releasezeiger nicht zurück. Er versucht, die
+betroffenen Caddy-Dateien zurückzusetzen und Caddy neu zu laden; auch hier
+muss der Erfolg geprüft werden.
+
+Vor einem manuellen Neustart muss die verantwortliche Betriebsperson den
+tatsächlichen Releasezeiger, die geladenen Dienste, alle Projekt-Schreiber,
+Schema und Datenstand, Timer sowie den passenden geprüften Rückweg
+abgleichen. Bei fehlendem Nachweis nicht neu starten und keine Datenbank
+aus einer isolierten Diagnose freigeben. Die lokalen Fehlertests simulieren
+die Prozesssteuerung; sie sind kein Nachweis eines echten Rückwegs.
 
 Migration 0007 ergänzt kompatible Spalten und die private Lernbegleitung. Vor dem ersten Upgrade sichern. SQLite verwendet direkte additive Spaltenänderungen; ein Tabellenneuaufbau bei aktiven Fremdschlüsseln würde Antwortdaten gefährden und wird vermieden. Vor einem Rückweg auf Code ohne `coaching.py` die SCHULPILOT-API anhalten und den Worker seine laufenden Coach-Aufträge beenden lassen. Mit `SELECT count(*) FROM jobs WHERE kind='coach' AND status IN ('queued','running');` in der privaten Projektdatenbank prüfen, dass keine solchen Aufträge mehr offen sind. Erst dann den kompatiblen Code-Rollback ausführen; kein gewöhnliches Schema-Downgrade. Andernfalls könnte alter Worker-Code neue Auftragstypen falsch behandeln.
 
