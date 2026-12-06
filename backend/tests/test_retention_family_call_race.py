@@ -432,3 +432,68 @@ def test_expired_family_replay_preserves_parent_and_other_family(household):
             assert db.get(User, parent_id) is not None and db.get(User, other_user_id) is not None
             assert db.scalar(select(Membership.id).where(Membership.family_id == other_id,
                                                           Membership.user_id == parent_id)) is not None
+
+
+@pytest.mark.skipif(engine.dialect.name != "postgresql", reason="PostgreSQL row locks required")
+def test_page_retention_defers_newly_linked_unit_until_next_ordered_pass(household, monkeypatch):
+    from schulpilot import material_actions
+    from schulpilot.db import Attempt, LearningUnit, Material, UnitSource
+
+    child_id = household[1]["id"]
+    with DB.begin() as db:
+        page = Material(child_id=child_id, title="Künstliche alte Heftseite",
+                        created=int(now()) - 366 * 86400, confirmed=True, synthetic=True)
+        other = Material(child_id=child_id, title="Künstliche aktuelle Heftseite", synthetic=True)
+        db.add_all((page, other))
+        db.flush()
+        page_id, other_id = page.id, other.id
+
+    scanned, release = Event(), Event()
+    original = material_actions.lock_units
+
+    def pause_after_scan(db, identifier, sources):
+        locked = original(db, identifier, sources)
+        if identifier == child_id and page_id in sources and not scanned.is_set():
+            assert not locked
+            scanned.set()
+            assert release.wait(10)
+        return locked
+
+    monkeypatch.setattr(material_actions, "lock_units", pause_after_scan)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        retention = pool.submit(worker.maintenance)
+        try:
+            assert scanned.wait(10)
+            # Publish while holding the same Child lock as normal new rounds,
+            # after the worker's Unit scan but before it acquires Child.
+            with DB.begin() as db:
+                assert db.scalar(select(Child.id).where(Child.id == child_id).with_for_update()) == child_id
+                unit = LearningUnit(child_id=child_id, material_id=page_id, subject="Mathematik",
+                                    topic="Künstlich", explanation="Künstlich", questions=[], provider="fixture")
+                db.add(unit)
+                db.flush()
+                db.add(UnitSource(unit_id=unit.id, material_id=page_id, revision=1))
+                attempt = Attempt(unit_id=unit.id, question_id="synthetic", answer="3", outcome="correct",
+                                  assisted=False, evaluation={})
+                db.add(attempt)
+                db.flush()
+                unit_id, attempt_id = unit.id, attempt.id
+        finally:
+            release.set()
+        retention.result(timeout=15)
+
+    with DB() as db:
+        assert db.get(Material, page_id) is not None
+        assert db.get(UnitSource, (unit_id, page_id)) is not None
+        assert db.get(Attempt, attempt_id).answer == "3"
+        assert not list(db.scalars(select(ErasureRequest.id).where(ErasureRequest.target.in_((page_id, unit_id)))))
+
+    worker.maintenance()
+    with DB() as db:
+        assert db.get(Material, other_id) is not None
+        assert db.get(Material, page_id) is None
+        assert db.get(LearningUnit, unit_id) is None
+        assert db.get(Attempt, attempt_id) is None
+        events = db.execute(select(ErasureRequest.scope, ErasureRequest.target, ErasureRequest.published)
+                            .where(ErasureRequest.target.in_((page_id, unit_id)))).all()
+        assert set(events) == {("material", page_id, True), ("unit", unit_id, True)}

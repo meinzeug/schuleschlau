@@ -1318,13 +1318,20 @@ def _maintenance():
 
             ids = [m.id for m in expired_pages if m.child_id == child_id]
             day_ids = {m.school_day_id for m in expired_pages if m.child_id == child_id and m.school_day_id}
-            lock_units(db, child_id, ids)
+            linked_before_child = lock_units(db, child_id, ids)
             child = db.scalar(select(Child).where(Child.id == child_id).with_for_update())
             if child is None or db.scalar(select(Job.id).where(Job.child_id == child_id,
                     Job.status.in_(("queued", "running")))):
                 # Recheck during the next local maintenance pass, never retry AI.
                 continue
-            remove(db, child, linked_ids(db, child_id, ids))
+            linked_after_child = linked_ids(db, child_id, ids)
+            if set(linked_after_child).difference(linked_before_child):
+                # Publication can add a linked Unit before we obtain Child.
+                # Never acquire its Unit lock out of order or erase it while
+                # an answer could own that Unit and be waiting for Child.
+                log.warning("Page retention deferred after a concurrent learning-round change")
+                continue
+            remove(db, child, linked_after_child)
             from .source_lineage import purge_diagnostic_outputs
 
             purge_diagnostic_outputs(db, ids)

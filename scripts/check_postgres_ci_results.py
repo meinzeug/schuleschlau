@@ -26,6 +26,8 @@ REQUIRED_LIFECYCLE_TESTS = {
      "test_real_worker_kill_preserves_parts_and_requires_explicit_retry"),
 } | {
     ("backend.tests.test_restore_push_consent", "test_postgresql_backup_0046_real_migration_and_restore"),
+    ("backend.tests.test_retention_family_call_race",
+     "test_page_retention_defers_newly_linked_unit_until_next_ordered_pass"),
     ("backend.tests.test_round_ready_notifications", "test_ready_notice_uses_the_child_local_day_at_midnight"),
     ("backend.tests.test_round_ready_notifications",
      "test_send_rechecks_optin_current_sources_session_and_quiet_time[later_round]"),

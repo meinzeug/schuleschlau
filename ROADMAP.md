@@ -58,6 +58,14 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     regulär fehlgeschlagene Aufträge behalten ihren ausdrücklichen Weg.
     91 bestehende und 17 neue künstliche PostgreSQL-Fälle bestanden.
 
+  - [x] **Aufbewahrung bei gleichzeitig neu verknüpfter Heftrunde absichern.**
+    Die Heftseitenbereinigung überspringt dieses Kind im laufenden
+    Durchgang, wenn eine neue Rundenverknüpfung erst nach dem Sperren der
+    Runden sichtbar wird. Ein künstlicher PostgreSQL-Test bestätigt, dass
+    Seite, Runde und Antwort dabei unberührt bleiben und die fällige
+    Bereinigung im nächsten geordneten Durchgang samt Löschjournal gelingt.
+    Das belegt keine vollständige Evidenzversion für alle Schreibpfade.
+
   - [x] **Widersprüchliche Aufträge unmittelbar in der Lernübersicht erkennen.**
     Die bestehende Listenabfrage prüft die Auftragsherkunft und doppelte
     Verknüpfungen gebündelt; inkonsistente Aufträge erscheinen ohne falschen

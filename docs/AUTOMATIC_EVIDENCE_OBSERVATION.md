@@ -65,6 +65,19 @@ jeweils wird nur ein Auftrag reserviert. Diese Reservierungstests führen
 keinen Anbieteraufruf oder erfolgreiche Tutorhilfe aus. Andere Evidenz-,
 Löschungs- und Anbieterpfade und der atomare Versionszähler bleiben offen.
 
+### Aufbewahrung alter Heftseiten
+
+Der Heftseiten-Teil der Aufbewahrung sperrt Runden geordnet vor dem Kind und
+ermittelt danach erneut die verknüpften Runden. Ist zwischen beiden Schritten
+eine weitere Verknüpfung entstanden, wartet die Bereinigung dieses Kindes auf
+den nächsten regulären Durchlauf; sie greift weder in eine ungesperrte Runde
+ein noch ergänzt sie eine Sperre in umgekehrter Reihenfolge. Ein künstlicher
+PostgreSQL-Test belegt, dass die erste Bereinigung Seite, neue Runde, Antwort
+und Journal unverändert lässt. Der zweite Durchlauf prüft die nun vollständig
+bekannte Auswahl, entfernt sie gemäß der unveränderten Aufbewahrungsregel und
+meldet die Löschung im Journal. Eine aktuelle, nicht betroffene Seite bleibt.
+Andere periodische Löschpfade und die lückenlose Evidenzversion bleiben offen.
+
 ### Reguläre Antworten und Hilfen bei Veröffentlichung serialisieren
 
 Die drei regulären Kinderaktionen Antwort, Hinweis und Erklärung halten nach
