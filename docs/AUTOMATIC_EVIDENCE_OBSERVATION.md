@@ -94,6 +94,15 @@ Payload-Erstellung. Wird dort bereits eine Änderung erkannt, wird der Auftrag
 vor Versand beendet und die nicht genutzte Reservierung freigegeben. Die
 Best-Effort-Grenze nach dem Vergleich bleibt unverändert bestehen.
 
+Direkt vor dem Aufruf wird zusätzlich die gespeicherte Elternplanung erneut
+verglichen. Der Abgleich umfasst unter anderem die Revisionen der Noten und
+die zugehörige Planungseinstellung, ohne sie an den Anbieter zu übermitteln.
+Eine in der Aufbauphase erkannte Notenänderung verhindert den Versand.
+Kommt dieselbe Änderung erst während des Aufrufs, verhindert der bereits
+bestehende spätere Vergleich nur das Speichern der neuen Runde; tatsächlich
+angefallene Kosten bleiben verbucht. Eine alte Antwort bleibt in beiden
+Fällen erhalten. Der Vergleich ersetzt keine atomare Versionsbindung.
+
 Die Implementierung eines atomaren Zählers benötigt einen zusammenhängenden
 Umbau statt einzelner nachträglicher Updates:
 

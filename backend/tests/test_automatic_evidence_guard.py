@@ -3,6 +3,7 @@
 import json
 from types import SimpleNamespace
 
+import pytest
 from conftest import create_child
 from schulpilot import schulbuddy, study_path
 from schulpilot.db import DB, Activity, Attempt, Job, LearningUnit, Usage
@@ -184,3 +185,69 @@ def test_auto_change_while_payload_is_built_does_not_call_provider(study, stage_
         assert usage.status == "failed_not_sent" and usage.cost_micros == 0
         assert db.scalar(select(func.count()).select_from(Attempt)) == 1
     assert stage_transport["calls"] == []
+
+
+@pytest.mark.parametrize("change_when", ["building_payload", "provider_call"])
+def test_grade_revision_during_automatic_preparation(
+    api, study, stage_transport, monkeypatch, change_when,
+):
+    from schulpilot import visual_references
+    from test_grades import mark
+
+    child_id = study["child"]["id"]
+    endpoint = f"/api/children/{child_id}/grades"
+    fixture = mark(child_id, subject="Sachunterricht", topic="Weltraum", note="synthetic-private-grade")
+    response = api.post(endpoint, json=fixture)
+    assert response.status_code == 201
+    original = response.json()
+    with DB.begin() as db:
+        previous = make_practice(db, child_id)
+        add_attempt(db, previous)
+
+    arm_automatic_rounds(study)
+    assert advance_auto_rounds(study["day_id"])
+
+    def update_grade():
+        response = api.put(f"{endpoint}/{original['id']}", json={
+            **fixture, "value": 2, "revision": original["revision"],
+        })
+        assert response.status_code == 200
+        assert response.json()["value"] == 2
+
+    if change_when == "building_payload":
+        with_visual_context = visual_references.with_visual_context
+
+        def add_visual_context_then_update(*args, **kwargs):
+            projected = with_visual_context(*args, **kwargs)
+            update_grade()
+            return projected
+
+        monkeypatch.setattr(visual_references, "with_visual_context", add_visual_context_then_update)
+    else:
+        stage_transport["effect"] = update_grade
+        request = study_path.request_provider
+
+        def billed(*args, **kwargs):
+            result = request(*args, **kwargs)
+            result.cost_micros, result.cost_source = 1234, "reported"
+            return result
+
+        monkeypatch.setattr(study_path, "request_provider", billed)
+
+    job_id = finish()
+    with DB() as db:
+        job = db.get(Job, job_id)
+        usage = db.scalar(select(Usage).where(Usage.job_id == job_id))
+        assert job.status == "failed" and "Planung geändert" in job.error
+        expected = ("failed_not_sent", 0) if change_when == "building_payload" else ("failed_billed", 1234)
+        assert (usage.status, usage.cost_micros) == expected
+        assert db.scalar(select(func.count()).select_from(LearningUnit)) == 1
+        assert db.scalar(select(Attempt.answer).where(Attempt.unit_id == previous)) == "KÜNSTLICHE PRIVATANTWORT"
+
+    calls = stage_transport["calls"]
+    assert len(calls) == (0 if change_when == "building_payload" else 1)
+    assert "synthetic-private-grade" not in json.dumps(calls)
+    assert original["id"] not in json.dumps(calls)
+    advance_auto_rounds(study["day_id"])
+    assert not advance_auto_rounds(study["day_id"])
+    assert len(calls) == (0 if change_when == "building_payload" else 1)

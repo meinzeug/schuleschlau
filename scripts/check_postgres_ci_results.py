@@ -30,6 +30,9 @@ REQUIRED_LIFECYCLE_TESTS = {
     ("backend.tests.test_learning_tips", "test_family_permission_change_during_tip_admission_does_not_save_rejection"),
     ("backend.tests.test_controller_media", "test_media_return_cannot_record_exposure_after_child_session_revocation"),
 } | {
+    ("backend.tests.test_automatic_evidence_guard", f"test_grade_revision_during_automatic_preparation[{when}]")
+    for when in ("building_payload", "provider_call")
+} | {
     (
         "backend.tests.test_source_evaluation",
         f"test_child_or_family_erased_during_diagnosis_keeps_no_private_output[{cleanup}-{when}-{target}]",

@@ -828,6 +828,11 @@ def process(job_id):
 
                 if not matches(evidence_marker, snapshot(db, child.id, block["subject"])):
                     raise ProviderError("Dein Lernstand hat sich während der Vorbereitung geändert. Bitte erneut öffnen.")
+                # Source projection and prompt assembly may take time. Reuse
+                # the durable planning binding, which includes grade revisions
+                # and settings but stays out of the provider payload.
+                if planning_fingerprint(db, child) != job.payload["planning"]:
+                    raise ProviderError("Deine Eltern haben die Planung geändert. Bitte die neue Planung öffnen.")
             db.rollback()
         provider_requested = True
         request_config = ProviderConfig(**values)
