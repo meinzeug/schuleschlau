@@ -142,6 +142,31 @@ def test_notice_waits_until_its_round_is_due(api, case, calendar_source):
         assert db.scalar(select(func.count()).select_from(PushDelivery)) == 0
 
 
+def test_ready_notice_uses_the_child_local_day_at_midnight(case, monkeypatch):
+    from datetime import datetime, timezone
+
+    from schulpilot import learning
+
+    class FrozenDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            assert tz is not None
+            return datetime(2026, 12, 7, 0, 45, tzinfo=timezone.utc).astimezone(tz)
+
+    monkeypatch.setattr(learning, "datetime", FrozenDatetime)
+    with DB.begin() as db:
+        child = db.get(Child, case["child"])
+        child.preferences = {**child.preferences, "timezone": "America/Los_Angeles"}
+        db.get(LearningUnit, case["unit"]).not_before = "2026-12-07"
+    assert not remember(case)
+    with DB.begin() as db:
+        child = db.get(Child, case["child"])
+        child.preferences = {**child.preferences, "timezone": "Europe/Berlin"}
+    assert remember(case)
+    with DB() as db:
+        assert db.scalar(select(func.count()).select_from(Message)) == 1
+
+
 def test_round_with_missing_graphic_notifies_but_changed_source_does_not(api, case, monkeypatch):
     from schulpilot import visual_references
     from schulpilot.visual_reference_models import UnitVisualSnapshot
@@ -367,7 +392,8 @@ def test_failed_push_keeps_inbox_and_does_not_repeat_or_create_a_round(case, api
 
 
 @pytest.mark.parametrize(
-    "change", ["child_consent", "device_category", "source", "session", "child_quiet", "device_quiet", "round_started"]
+    "change", ["child_consent", "device_category", "source", "session", "child_quiet", "device_quiet",
+               "round_started", "later_round", "later_parent_assignment"]
 )
 def test_send_rechecks_optin_current_sources_session_and_quiet_time(case, api, tmp_path, monkeypatch, change):
     assert remember(case)
@@ -389,6 +415,15 @@ def test_send_rechecks_optin_current_sources_session_and_quiet_time(case, api, t
                 db.get(Session, dev.session_id).revoked = True
             elif change == "round_started":
                 db.get(LearningUnit, case["unit"]).status = "active"
+            elif change == "later_round":
+                db.get(LearningUnit, case["unit"]).not_before = "9999-12-31"
+            elif change == "later_parent_assignment":
+                unit = db.get(LearningUnit, case["unit"])
+                assignment = Assignment(child_id=child.id, subject=unit.subject, topic="Künstlicher Termin",
+                                        kind="parent", scheduled_for="9999-12-31")
+                db.add(assignment)
+                db.flush()
+                unit.assignment_id = assignment.id
             else:
                 from datetime import datetime, timezone
 
