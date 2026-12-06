@@ -76,7 +76,16 @@ PostgreSQL-Test belegt, dass die erste Bereinigung Seite, neue Runde, Antwort
 und Journal unverändert lässt. Der zweite Durchlauf prüft die nun vollständig
 bekannte Auswahl, entfernt sie gemäß der unveränderten Aufbewahrungsregel und
 meldet die Löschung im Journal. Eine aktuelle, nicht betroffene Seite bleibt.
-Andere periodische Löschpfade und die lückenlose Evidenzversion bleiben offen.
+Die 365-Tage-Bereinigung von Lernrunden und Aktivitäten läuft nach den
+Heftseitenkaskaden pro Kind in einer eigenen Transaktion. Sie sperrt die
+Runden geordnet vor dem Kind, prüft die Rundenauswahl erneut und verschiebt
+bei belegter Sperre nur dieses Kind. Gelöschte Runden bleiben in derselben
+Transaktion für den Wiederherstellungsabgleich journalisiert. Zwei künstliche
+PostgreSQL-Fälle halten einmal das Kind und einmal eine Runde gesperrt:
+die alten Daten dieses Kindes bleiben bis zum nächsten Durchgang erhalten,
+während fremde abgelaufene Datensätze entfernt und frische Aktivitäten nicht
+angetastet werden. Das erweitert das Löschjournal nicht um einzelne
+Aktivitäten. Weitere Löschpfade und die lückenlose Evidenzversion bleiben offen.
 
 ### Reguläre Antworten und Hilfen bei Veröffentlichung serialisieren
 

@@ -1225,6 +1225,37 @@ def _expire_families():
         unlink_uploads(paths)
 
 
+def _expire_learning_evidence(cutoff):
+    """Serialize expiry against publication without holding other children's locks."""
+    from .erasure import request
+
+    candidates = select(LearningUnit.child_id).where(LearningUnit.created < cutoff).union(
+        select(Activity.child_id).where(Activity.created < cutoff)
+    ).subquery()
+    with DB() as db:
+        child_ids = list(db.scalars(select(candidates.c.child_id).order_by(candidates.c.child_id)))
+    for child_id in child_ids:
+        try:
+            with _retention_transaction() as db:
+                # A cascade may also clear a link from an unexpired round.
+                # Use the same Unit -> Child order as the regular answer path.
+                units = select(LearningUnit.id).where(LearningUnit.child_id == child_id).order_by(LearningUnit.id)
+                before = list(db.scalars(units.with_for_update(nowait=True)))
+                child = db.scalar(select(Child.id).where(Child.id == child_id).with_for_update(nowait=True))
+                if child is None:
+                    continue
+                if list(db.scalars(units)) != before:
+                    raise _MaintenanceDeferred
+                expired = db.scalars(delete(LearningUnit).where(
+                    LearningUnit.child_id == child_id, LearningUnit.created < cutoff,
+                ).returning(LearningUnit.id))
+                for unit_id in expired:
+                    request(db, "unit", unit_id)
+                db.execute(delete(Activity).where(Activity.child_id == child_id, Activity.created < cutoff))
+        except _MaintenanceDeferred:
+            log.warning("Learning evidence retention deferred due to concurrent database activity")
+
+
 def maintenance():
     try:
         return _maintenance()
@@ -1362,24 +1393,13 @@ def _maintenance():
         purge_old_cost_changes(db)
         expire_diagnostic_outputs(db, int(now()) - 86400)
         db.execute(delete(UnitVisualPosition).where(UnitVisualPosition.updated < int(now()) - 30 * 86400))
-        # Private learning records: 365 days; activities/answers disappear together.
-        # Record the IDs actually deleted in the same transaction so a backup
-        # taken before this retention pass cannot resurrect an expired round.
-        from .erasure import request as request_erasure
-
-        expired_unit_ids = db.scalars(
-            delete(LearningUnit)
-            .where(LearningUnit.created < int(now()) - 365 * 86400)
-            .returning(LearningUnit.id)
-        )
-        for unit_id in expired_unit_ids:
-            request_erasure(db, "unit", unit_id)
         from .db import (
             LanguageProject,
             VocabularyCollection,
             VocabularyImport,
             VocabularyItem,
         )
+        from .erasure import request as request_erasure
 
         db.execute(delete(LanguageProject).where(LanguageProject.created < int(now()) - 365 * 86400))
         for model, scope in ((VocabularyImport, "vocab_import"), (VocabularyItem, "vocab_item"),
@@ -1387,7 +1407,6 @@ def _maintenance():
             expired_ids = db.scalars(delete(model).where(model.created < int(now()) - 365 * 86400).returning(model.id))
             for identifier in expired_ids:
                 request_erasure(db, scope, identifier)
-        db.execute(delete(Activity).where(Activity.created < int(now()) - 365 * 86400))
         from .message_retention import purge_expired as purge_expired_messages
 
         purge_expired_messages(db, int(now()))
@@ -1451,6 +1470,10 @@ def _maintenance():
                     # A completed response may remove it concurrently.
                     pass
     unlink_uploads(paths)
+    # Expire after page cascades and their file cleanup, in independent
+    # transactions so a busy child does not block unrelated families.
+    _expire_learning_evidence(int(now()) - 365 * 86400)
+    flush_journal()
     # Only our fixed flat patch namespace, never an arbitrary stored path.
     repair_root = (settings.data_dir / "operator-repairs").resolve()
     for value in repair_paths:

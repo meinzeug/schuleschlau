@@ -127,6 +127,57 @@ def test_expired_learning_unit_is_journaled_and_not_resurrected_by_restore(api, 
         restored.dispose()
 
 
+@pytest.mark.parametrize("lock_kind", ["child", "unit"])
+def test_expired_evidence_waits_for_child_without_blocking_another_child(api, household, lock_kind):
+    """A publication or answer lock must defer only that child's evidence."""
+    from conftest import create_child
+    from schulpilot.db import Activity
+    from schulpilot.worker import maintenance
+
+    if DB.kw["bind"].dialect.name != "postgresql":
+        pytest.skip("requires PostgreSQL row-level locks")
+
+    parent, child = household
+    other_id = create_child(api, parent, username="retention-other-child")["id"]
+    cutoff = int(now()) - 366 * 86400
+    with DB.begin() as db:
+        rows = {}
+        for child_id in (child["id"], other_id):
+            unit = LearningUnit(child_id=child_id, subject="Mathematik", topic="Künstliche Runde",
+                                explanation="Test", questions=[], provider="synthetic", created=cutoff)
+            activity = Activity(child_id=child_id, kind="explanation", created=cutoff)
+            fresh = Activity(child_id=child_id, kind="explanation", created=int(now()))
+            db.add_all([unit, activity, fresh])
+            db.flush()
+            rows[child_id] = unit.id, activity.id, fresh.id
+
+    with DB.begin() as publication:
+        held_unit, held_activity, held_fresh = rows[child["id"]]
+        lock = (select(Child.id).where(Child.id == child["id"]) if lock_kind == "child" else
+                select(LearningUnit.id).where(LearningUnit.id == held_unit))
+        assert publication.scalar(lock.with_for_update())
+        maintenance()
+        with DB() as db:
+            other_unit, other_activity, other_fresh = rows[other_id]
+            assert db.get(LearningUnit, held_unit) is not None
+            assert db.get(Activity, held_activity) is not None
+            assert db.get(Activity, held_fresh) is not None
+            assert db.get(LearningUnit, other_unit) is None
+            assert db.get(Activity, other_activity) is None
+            assert db.get(Activity, other_fresh) is not None
+            assert db.scalar(select(ErasureRequest.id).where(ErasureRequest.target == held_unit)) is None
+
+    maintenance()
+    with DB() as db:
+        for unit_id, activity_id, fresh_id in rows.values():
+            assert db.get(LearningUnit, unit_id) is None
+            assert db.get(Activity, activity_id) is None
+            assert db.get(Activity, fresh_id) is not None
+            receipts = list(db.scalars(select(ErasureRequest).where(
+                ErasureRequest.scope == "unit", ErasureRequest.target == unit_id)))
+            assert len(receipts) == 1 and receipts[0].published
+
+
 def test_operational_metrics_are_private_and_contain_no_child_content(api, household):
     assert api.get("/api/admin/operations").status_code == 403
     with DB.begin() as db:

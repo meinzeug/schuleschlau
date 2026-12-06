@@ -70,6 +70,15 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     Bereinigung im nächsten geordneten Durchgang samt Löschjournal gelingt.
     Das belegt keine vollständige Evidenzversion für alle Schreibpfade.
 
+  - [x] **Alte Lernrunden und Aktivitäten bei laufender Arbeit sicher bereinigen.**
+    Die 365-Tage-Bereinigung sperrt Runden vor dem Kind und überspringt
+    ein belegtes Kind statt auf dessen laufende Veröffentlichung oder Antwort
+    einzuwirken. Andere Kinder werden weiter bereinigt; die verschobenen
+    Lernrunden werden im nächsten Durchlauf mit Löschjournal entfernt.
+    Zwei isolierte PostgreSQL-Sperrfälle und der Wiederherstellungstest
+    bestanden. Historische Vollständigkeit des Journals und ein gemeinsamer
+    Evidenzversionszähler bleiben offen.
+
   - [x] **Widersprüchliche Aufträge unmittelbar in der Lernübersicht erkennen.**
     Die bestehende Listenabfrage prüft die Auftragsherkunft und doppelte
     Verknüpfungen gebündelt; inkonsistente Aufträge erscheinen ohne falschen

@@ -30,6 +30,8 @@ REQUIRED_LIFECYCLE_TESTS = {
      "test_affected_round_stays_readable_with_unknown_attempt_and_assessment_times[nan]"),
     ("backend.tests.test_retention_family_call_race",
      "test_page_retention_defers_newly_linked_unit_until_next_ordered_pass"),
+    ("backend.tests.test_operations", "test_expired_evidence_waits_for_child_without_blocking_another_child[child]"),
+    ("backend.tests.test_operations", "test_expired_evidence_waits_for_child_without_blocking_another_child[unit]"),
     ("backend.tests.test_round_ready_notifications", "test_ready_notice_uses_the_child_local_day_at_midnight"),
     ("backend.tests.test_round_ready_notifications",
      "test_send_rechecks_optin_current_sources_session_and_quiet_time[later_round]"),
