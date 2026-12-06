@@ -13,7 +13,7 @@ from .db import Subject, now
 
 _VIDEO = re.compile(r"[A-Za-z0-9_-]{11}\Z")
 _REGION = re.compile(r"[A-Z]{2}\Z")
-_DURATION = re.compile(r"P(?:(\d{1,3})D)?T(?:(\d{1,3})H)?(?:(\d{1,2})M)?(?:(\d{1,2})S)?\Z")
+_DURATION = re.compile(r"P(?:(\d{1,3})D)?T(?:(\d{1,3})H)?(?:(\d{1,2})M)?(?:(\d{1,2})S)?\Z", re.ASCII)
 
 
 def _bounded_text(value, maximum):
@@ -112,6 +112,9 @@ def video_metadata(response, requested_ids, *, region):
             continue
         rating = details.get("contentRating", {})
         if (status.get("privacyStatus") != "public" or status.get("uploadStatus") != "processed"
+                # These fields belong to failed, rejected or scheduled
+                # private videos, not a processed public video.
+                or any(field in status for field in ("failureReason", "rejectionReason", "publishAt"))
                 or snippet.get("liveBroadcastContent") != "none"
                 # Country-specific classification systems (for example
                 # Germany's fskRating) can also indicate age restrictions.

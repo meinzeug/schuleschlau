@@ -50,10 +50,13 @@ def test_explicit_empty_rating_remains_unreviewed_candidate(response):
 
 @pytest.mark.parametrize("group,key,value", [
     ("status", "privacyStatus", "private"), ("status", "uploadStatus", "uploaded"),
+    ("status", "failureReason", "codec"), ("status", "rejectionReason", "copyright"),
+    ("status", "publishAt", "2026-12-07T10:00:00Z"),
     ("snippet", "liveBroadcastContent", "live"), ("snippet", "liveBroadcastContent", None),
     ("snippet", "title", "hidden\u202evalue"), ("snippet", "channelTitle", "x" * 201),
     ("contentDetails", "duration", "P2M"), ("contentDetails", "duration", "PT0S"),
     ("contentDetails", "duration", "P1DT"),
+    ("contentDetails", "duration", "PT٢M٣٠S"),
     ("contentDetails", "duration", "PT1M60S"),
     ("contentDetails", "contentRating", {"ytRating": "ytAgeRestricted"}),
     ("contentDetails", "contentRating", {"ytRating": "unexpected"}),
