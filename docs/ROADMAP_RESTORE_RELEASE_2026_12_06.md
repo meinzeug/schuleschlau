@@ -74,8 +74,11 @@ und kein produktiver Rückweg wurden für diesen Bericht ausgeführt.
   atomaren Wechsel alt → neu → alt wurden SPA-Direkteinstieg und CSP,
   API-Weiterleitung inklusive 404-Grenze, Weiterleitung des alten Hosts
   und Download-Bytes geprüft. Die Backend-Antwort stammt von einer
-  künstlichen API. Weder produktive TLS-Ausstellung und Signierung noch
-  wirkliche Dienstumschaltung, Datenbankmigration und Wiederanlauf sind
+  künstlichen API. Mit `SCHULPILOT_TEST_CADDY_SYSTEMD=1` bestand dieselbe
+  Probe auch als neue temporäre systemd-Benutzereinheit; das Ende wurde
+  mit inaktiver und vollständig entfernter Testeinheit geprüft.
+  Weder produktive TLS-Ausstellung und Signierung noch die Umschaltung
+  der echten Systemdienste, Datenbankmigration und Wiederanlauf sind
   damit belegt.
 
 - `SCHULPILOT_TEST_REAL_SSH=1 python -m pytest -q scripts/tests/test_deploy_real_ssh.py`:

@@ -8,6 +8,8 @@ import ssl
 import subprocess
 import threading
 import time
+import uuid
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -36,6 +38,57 @@ def loopback_config(source, *, port, upstream, data):
         .replace("127.0.0.1:3240", f"127.0.0.1:{upstream}")
         .replace("/opt/schulpilot/current", str(data / "current"))
     )
+
+
+@contextmanager
+def run_proxy(command, *, root, env, logfile):
+    systemd = os.environ.get("SCHULPILOT_TEST_CADDY_SYSTEMD") == "1"
+    command_env = env
+    unit = None
+    if systemd:
+        runtime = f"/run/user/{os.getuid()}"
+        socket_path = Path(runtime) / "bus"
+        assert socket_path.is_socket(), "The explicit systemd probe requires a local user manager"
+        command_env = {
+            "PATH": "/usr/bin:/bin", "XDG_RUNTIME_DIR": runtime,
+            "DBUS_SESSION_BUS_ADDRESS": f"unix:path={socket_path}",
+        }
+        unit = f"schuleschlau-caddy-fixture-{uuid.uuid4().hex}.service"
+        command = [
+            "/usr/bin/systemd-run", "--user", "--quiet", "--wait", "--collect", f"--unit={unit}",
+            "--property=RuntimeMaxSec=45s", "--property=TimeoutStopSec=5s", f"--property=WorkingDirectory={root}",
+            f"--property=StandardOutput=append:{logfile}", "--property=StandardError=inherit",
+            "--", "/usr/bin/env", "-i", *(f"{key}={value}" for key, value in env.items()), *command,
+        ]
+    with logfile.open("wb") as stream:
+        process = subprocess.Popen(
+            command, cwd=root, env=command_env, stdin=subprocess.DEVNULL, stdout=stream, stderr=stream,
+        )
+        try:
+            yield process
+        finally:
+            if unit is not None:
+                subprocess.run(
+                    ["/usr/bin/systemctl", "--user", "stop", unit], capture_output=True,
+                    env=command_env, timeout=10,
+                )
+            elif process.poll() is None:
+                process.terminate()
+            try:
+                process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=5)
+                raise
+            if unit is not None:
+                status = subprocess.run(
+                    ["/usr/bin/systemctl", "--user", "show", "-p", "LoadState", "-p", "ActiveState",
+                     "-p", "MainPID", unit],
+                    check=True, capture_output=True, text=True, env=command_env, timeout=5,
+                ).stdout
+                assert dict(line.split("=", 1) for line in status.splitlines()) == {
+                    "LoadState": "not-found", "ActiveState": "inactive", "MainPID": "0",
+                }, "The disposable Caddy unit was not fully collected"
 
 
 @pytest.mark.skipif(not os.environ.get("SCHULPILOT_TEST_CADDY_BIN"), reason="explicit local Caddy binary required")
@@ -137,13 +190,9 @@ def test_real_caddy_follows_checked_local_release_switch_and_back(tmp_path):
         backend_thread = threading.Thread(target=backend.serve_forever, daemon=True)
         backend_thread.start()
         logfile = tmp_path / "caddy.log"
-        process = None
         try:
-            with logfile.open("wb") as stream:
-                process = subprocess.Popen(
-                    [str(caddy), "run", "--config", str(runtime_cfg)],
-                    cwd=tmp_path, env=env, stdin=subprocess.DEVNULL, stdout=stream, stderr=stream,
-                )
+            with run_proxy([str(caddy), "run", "--config", str(runtime_cfg)], root=tmp_path, env=env,
+                           logfile=logfile) as process:
                 deadline = time.monotonic() + 10
                 while time.monotonic() < deadline:
                     assert process.poll() is None, logfile.read_text()
@@ -175,12 +224,5 @@ def test_real_caddy_follows_checked_local_release_switch_and_back(tmp_path):
                     status, headers, _ = get("/work/parent/direct", OLD_HOST)
                     assert status == 308 and headers["location"] == f"https://{NEW_HOST}:{port}/work/parent/direct"
         finally:
-            if process is not None and process.poll() is None:
-                process.terminate()
-                try:
-                    process.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                    process.wait(timeout=5)
             backend.shutdown()
             backend_thread.join(timeout=5)
