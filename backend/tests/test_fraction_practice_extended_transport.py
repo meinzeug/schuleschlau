@@ -142,6 +142,8 @@ def test_actual_native_request_for_five_has_exact_contract_or_never_sends(househ
         outbound = calls[0]["response_format"]["json_schema"]["schema"]
         subset_record(outbound)
         assert outbound["properties"]["questions"]["minItems"] == outbound["properties"]["questions"]["maxItems"] == 5
+        assert outbound["properties"]["subject"]["enum"] == ["Mathematik"]
+        assert outbound["properties"]["topic"]["enum"] == [payload["required_topic"]]
         assert composition.REVISION in calls[0]["messages"][0]["content"]
     else:
         with pytest.raises(providers.ProviderError) as error:

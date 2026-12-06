@@ -41,6 +41,7 @@ class Settings:
     turn_urls: str = os.getenv("SCHULPILOT_TURN_URLS", "")
     turn_secret: str = os.getenv("SCHULPILOT_TURN_SECRET", "")
     family_calls_enabled: bool = os.getenv("SCHULPILOT_CALLS_ENABLED", "false") == "true"
+    extended_fraction_practice_enabled: bool = os.getenv("EXTENDED_FRACTION_PRACTICE_ENABLED", "false") == "true"
     operator_name: str = os.getenv("OPERATOR_NAME", "")
     operator_address: str = os.getenv("OPERATOR_ADDRESS", "")
     operator_support_email: str = os.getenv("OPERATOR_SUPPORT_EMAIL", "")

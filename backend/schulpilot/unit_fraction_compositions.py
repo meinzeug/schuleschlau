@@ -20,6 +20,10 @@ from .subject_content import Graphic
 RECIPE = "math.fraction.wholes_remainder"
 REVISION = "unit-fraction-composition-1"
 ERROR = "Ungültige vorabgeprüfte Ganzes-Rest-Komposition."
+EXTENDED_OUTPUT_ERROR = (
+    "Die längere Anschlussrunde stimmt nicht mit dem bestätigten Aufgabenplan überein. "
+    "Deine bisherigen Antworten bleiben gespeichert."
+)
 METHOD = re.compile(r"unecht\w*\s+br(?:ü|ue)ch\w*.{0,100}gemischt|br(?:ü|ue)ch\w*.{0,60}als\s+gemischt", re.I)
 LITERAL = re.compile(r"(?<![\w/.,+−-])([0-9]{1,2})\s*/\s*([0-9]{1,2})(?![\w/]|[.,][0-9])|\\(?:d?frac)\{([0-9]{1,2})\}\{([0-9]{1,2})\}")
 MIXED_GOAL = re.compile(r"(?:einen\s+)?unecht(?:e|en|er)\s+(?:bruch|brüche|brueche)\s+(?:als|in)\s+"
@@ -356,6 +360,8 @@ def bind_extended_schema(schema, payload, *, count):
 
     updated = copy.deepcopy(schema)
     updated["properties"]["questions"].update(minItems=count, maxItems=count)
+    for field in ("subject", "topic"):
+        updated["properties"][field]["enum"] = [payload["required_" + field]]
     bind_practice_tasks(updated, [c["question_core"] for c in binding.candidates if c.get("planned_practice")])
     binding = _bind_candidate_schema(updated, binding.candidates)
     schema.clear()
@@ -385,32 +391,28 @@ def verify_extended_result(payload, data, *, count, fingerprint, current_prompts
         raise ValueError(CURRENT_ERROR) from None
     if binding is None or extended_fingerprint(binding) != fingerprint:
         raise ValueError(CURRENT_ERROR)
-    output_error = (
-        "Die längere Anschlussrunde stimmt nicht mit dem bestätigten Aufgabenplan überein. "
-        "Deine bisherigen Antworten bleiben gespeichert."
-    )
     result = ExtendedFractionPracticeUnitOutput.model_validate(data)
     if (result.subject != payload["required_subject"] or result.topic != payload["required_topic"]
             or len(result.questions) != count):
-        raise ValueError(output_error)
+        raise ValueError(EXTENDED_OUTPUT_ERROR)
     candidates = binding.candidates
     questions = [c for c in candidates if c.get("planned_practice")]
     def verify_step(steps, choices, *, question=None):
         if not steps or len(steps) != 1:
-            raise ValueError(output_error)
+            raise ValueError(EXTENDED_OUTPUT_ERROR)
         step = steps[0].model_dump(mode="json")
         if not any(row["id"] == step["id"] and row["text"] == step["text"] for row in choices):
-            raise ValueError(output_error)
+            raise ValueError(EXTENDED_OUTPUT_ERROR)
         try:
             validate_step(step, choices, introduction=question is None, question=question)
         except ValueError:
-            raise ValueError(output_error) from None
+            raise ValueError(EXTENDED_OUTPUT_ERROR) from None
 
     verify_step(result.explanation_steps, [row for row in candidates if row["disclosure"] == "given"])
     for question, row in zip(result.questions, questions, strict=True):
         model = question.model_dump(mode="json")
         if not binding.question_bound(row, model):
-            raise ValueError(output_error)
+            raise ValueError(EXTENDED_OUTPUT_ERROR)
         verify_step(question.explanation_steps, [row], question=model)
     return result
 

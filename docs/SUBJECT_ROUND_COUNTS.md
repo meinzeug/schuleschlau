@@ -50,15 +50,19 @@ vorgegebenen Lernzielreihenfolge bilden. Gleichwertige Brüche zählen als
 derselbe Wert; zweifelhafter Verlauf oder zu wenig belegte Werte ergeben
 kein erweitertes Angebot. Bei bloßen Beispielen bleibt der bisherige
 Zweierplan nutzbar, soweit zwei neue Werte vorliegen. Die neue Planung
-wird noch nicht von der Kinder-API aufgerufen. Ein separater
-OpenRouter-Ausgabevertrag bindet Länge, Aufgabenreihenfolge und geprüfte
-Grafiken; ein simuliertes Anbieterergebnis mit falscher Zuordnung oder
-doppelten Aufgaben wird verworfen. Bei veralteten Quellen läuft kein
-Anbieteraufruf. Der interne Speicherweg prüft den persönlichen Lernverlauf,
-die geprüfte Quelle und alle Grafiken erneut gegen den festen Plan. Ein
-künstlicher Test speichert fünf Aufgaben und erhält die bisherigen Antworten.
-Die revisionsgebundene Beauftragung durch die Kinder-API und der komplette
-Test in der Kinderansicht sind noch offen.
+ist standardmäßig ausgeschaltet. Unter der internen Testeinstellung
+`EXTENDED_FRACTION_PRACTICE_ENABLED=true` bindet die ausdrückliche
+Kinderanforderung den längeren Plan nur, wenn der konkret reservierte
+Anbieter OpenRouter ist und die Quelle genügend belegte Werte hat. Sonst
+bleibt der Zweierpfad bestehen. Der separate Ausgabevertrag bindet Länge,
+Aufgabenreihenfolge und geprüfte Grafiken; bei veralteten Quellen läuft kein
+Anbieteraufruf. Der Speicherweg prüft den aktuellen Lernverlauf, die Quelle
+und alle Grafiken nochmals gegen den festen Plan. Künstliche Backendtests
+prüfen eine gespeicherte Fünferrunde, unveränderte vorherige Antworten und
+fehlende, doppelte oder veraltete Aufgaben. Die Flutter-Kinderansicht
+wurde separat mit fünf gespeicherten Testaufgaben und erneutem Öffnen nach
+Aufgabe zwei geprüft. Eine Live-Freigabe oder allgemeine Freigabe für
+andere Fächer ergibt sich daraus nicht.
 
 Bei unbekannter Fachidentität bleibt die bisherige Automatik erhalten. Es gibt
 keinen Nachweis für jede Anzahl und jeden Fachplaner. Die [isolierte

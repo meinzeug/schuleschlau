@@ -20,6 +20,7 @@ from sqlalchemy import case, func, or_, select, update
 
 from . import schemas as s
 from .attempt_order import valid_attempt_number
+from .config import settings
 from .db import (
     DB,
     Activity,
@@ -1581,8 +1582,16 @@ def _verified_practice_focus(db, job, unit, child, action, sources):
         # In-flight, unversioned jobs retain the original behavior.
         return focus_ids(db, unit, action)
     snapshot = _practice_plan_snapshot(db, unit, child, action)
+    stored = job.payload["practice_plan"]
+    if isinstance(stored, dict) and type(stored.get("version")) is int and stored["version"] == 2:
+        requested = snapshot["requested_count"]
+        digest = stored.get("fingerprint")
+        if (type(requested) is not int or not 3 <= requested <= 5
+                or not isinstance(digest, str) or re.fullmatch(r"[a-f0-9]{64}", digest) is None):
+            raise ProviderError("Der Auftrag für die längere Anschlussrunde ist ungültig.")
+        snapshot.update(version=2, effective_count=requested, fingerprint=digest)
     if (
-        job.payload["practice_plan"] != snapshot
+        stored != snapshot
         or job.payload.get("next_action") != action
         or job.payload.get("sources") != sources
     ):
@@ -1591,6 +1600,16 @@ def _verified_practice_focus(db, job, unit, child, action, sources):
             "Bitte den aktuellen Rückblick öffnen."
         )
     return snapshot["focus_goal_ids"]
+
+
+def _extended_practice_context(db, unit, child, action, focus, context_payload, sources):
+    from .visual_references import with_visual_context
+
+    material = {"subject": unit.subject, "topic": unit.topic,
+                "content": "\n\n".join(row["content"] for row in context_payload["materials"])}
+    payload = {**context_payload, "review": True, "practice_kind": action, "focus_goal_ids": focus,
+               "material": material}
+    return with_visual_context(db, child, payload, [db.get(Material, source["id"]) for source in sources])
 
 
 @router.post("/units/{unit_id}/practice", status_code=202)
@@ -1612,7 +1631,7 @@ def request_practice(
     if not item or item.status != "ready" or not item.report.get("practice_deferred") or item.next_unit_id:
         raise HTTPException(409, "Bitte den aktuellen Rückblick öffnen.")
     try:
-        signature, _, sources = context(db, unit)
+        signature, context_payload, sources = context(db, unit)
     except ProviderError as error:
         raise HTTPException(409, str(error)) from None
     payload = {"unit_id": unit.id, "signature": signature, "next_action": item.decision}
@@ -1636,7 +1655,33 @@ def request_practice(
     payload["sources"] = sources
     payload["practice_plan"] = _practice_plan_snapshot(db, unit, child, item.decision)
     payload.update(session_id=p.session.id, family_id=child.family_id)
-    return enqueue(db, p, db.get(Child, unit.child_id), "coach_practice", payload, idempotency)
+    snapshot = payload["practice_plan"]
+    count = snapshot["requested_count"]
+    if not (settings.extended_fraction_practice_enabled and unit.subject == "Mathematik"
+            and type(count) is int and 3 <= count <= 5 and sources):
+        return enqueue(db, p, child, "coach_practice", payload, idempotency)
+
+    # Decide only against the provider that was actually reserved. Commit the
+    # reservation and extended plan together under the same child lock.
+    from .unit_fraction_compositions import extended_binding, extended_fingerprint
+
+    queued = enqueue(db, p, child, "coach_practice", payload, idempotency, commit=False)
+    usage = db.scalar(select(Usage).where(Usage.job_id == queued["id"]))
+    if usage and usage.provider == "openrouter":
+        try:
+            candidate_payload = _extended_practice_context(
+                db, unit, child, item.decision, snapshot["focus_goal_ids"], context_payload, sources,
+            )
+            binding = extended_binding(candidate_payload, count=count, current_prompts=_practice_history_prompts(db, unit))
+        except ValueError:
+            binding = None  # The explicit two-task request remains available.
+        if binding:
+            job = db.get(Job, queued["id"])
+            job.payload = {**job.payload, "practice_plan": {
+                **snapshot, "version": 2, "effective_count": count, "fingerprint": extended_fingerprint(binding),
+            }}
+    db.commit()
+    return queued
 
 
 def _practice_history_prompts(db, unit):
@@ -1727,10 +1772,22 @@ def process_practice(job_id):
             from .coach_fraction_expansions import with_history as with_expansion_history
 
             payload = with_expansion_history(payload, complete_history)
+            practice_plan = job.payload.get("practice_plan", {})
+            count = practice_plan["effective_count"] if practice_plan.get("version") == 2 else None
+            if count is not None:
+                from .unit_fraction_compositions import extended_binding, extended_fingerprint
+
+                binding = extended_binding(payload, count=count)
+                if (not settings.extended_fraction_practice_enabled or config.provider != "openrouter"
+                        or binding is None or extended_fingerprint(binding) != practice_plan["fingerprint"]):
+                    raise ProviderError("Der bestätigte Plan für die längere Anschlussrunde ist nicht mehr verfügbar.")
             values = {c.name: getattr(config, c.name) for c in ProviderConfig.__table__.columns}
             db.rollback()
         provider_requested = True
-        result = request_provider(ProviderConfig(**values), "unit", payload)
+        if count is None:
+            result = request_provider(ProviderConfig(**values), "unit", payload)
+        else:
+            result = request_provider(ProviderConfig(**values), "unit", payload, extended_fraction_count=count)
         with DB.begin() as db:
             job = db.get(Job, job_id)
             if not job or job.status != "running":
@@ -1755,7 +1812,7 @@ def process_practice(job_id):
                 raise ProviderError(
                     "Der Lernplan wurde während der Vorbereitung geändert. Bitte den aktuellen Plan öffnen."
                 )
-            current_signature, _, current_sources = context(db, unit)
+            current_signature, current_payload, current_sources = context(db, unit)
             if current_signature != job.payload["signature"]:
                 raise ProviderError(
                     "Der Lernplan wurde während der Vorbereitung geändert. Bitte den aktuellen Plan öffnen."
@@ -1763,8 +1820,10 @@ def process_practice(job_id):
             child = db.get(Child, unit.child_id)
             if reason := continuation_block(db, unit, child, check_sources=False):
                 raise ProviderError(reason)
+            if job.payload.get("practice_plan", {}) != practice_plan:
+                raise ProviderError("Der Auftrag für die Anschlussrunde wurde geändert.")
             if "practice_plan" in job.payload:
-                _verified_practice_focus(db, job, unit, child, item.decision, current_sources)
+                focus = _verified_practice_focus(db, job, unit, child, item.decision, current_sources)
             data = {key: copy.deepcopy(item.report[key]) for key in s.CoachingOutput.model_fields if key != "next_unit"}
             for review in data["question_reviews"]:
                 review.pop("assessment_kind", None)
@@ -1778,14 +1837,30 @@ def process_practice(job_id):
             from .fraction_practice_plan import CURRENT_ERROR as PRACTICE_HISTORY_CHANGED
             from .unit_fraction_compositions import validate_practice_history
 
-            try:
-                current_prompts = _practice_history_prompts(db, unit)
-                validate_practice_history(payload, result.data, current_prompts)
-                validate_expansion_history(payload, result.data, current_prompts)
-            except ValueError as error:
-                if error.args not in ((PRACTICE_HISTORY_CHANGED,), (EXPANSION_HISTORY_CHANGED,)):
-                    raise
-                raise ProviderError(error.args[0]) from None
+            verified_extended = None
+            current_prompts = _practice_history_prompts(db, unit)
+            if count is None:
+                try:
+                    validate_practice_history(payload, result.data, current_prompts)
+                    validate_expansion_history(payload, result.data, current_prompts)
+                except ValueError as error:
+                    if error.args not in ((PRACTICE_HISTORY_CHANGED,), (EXPANSION_HISTORY_CHANGED,)):
+                        raise
+                    raise ProviderError(error.args[0]) from None
+            else:
+                from .unit_fraction_compositions import EXTENDED_OUTPUT_ERROR, verify_extended_result
+
+                if not settings.extended_fraction_practice_enabled:
+                    raise ProviderError("Die längere Anschlussrunde ist nicht mehr freigegeben.")
+                try:
+                    current_scope = _extended_practice_context(db, unit, child, item.decision, focus, current_payload,
+                                                               current_sources)
+                    verified_extended = verify_extended_result(current_scope, result.data, count=count,
+                        fingerprint=practice_plan["fingerprint"], current_prompts=current_prompts)
+                except ValueError as error:
+                    reason = PRACTICE_HISTORY_CHANGED if error.args == (PRACTICE_HISTORY_CHANGED,) else EXTENDED_OUTPUT_ERROR
+                    raise ProviderError(reason) from None
+                data["next_unit"] = None
             save_report(
                 db,
                 unit,
@@ -1794,6 +1869,7 @@ def process_practice(job_id):
                 sources,
                 practice_identity=(values["provider"], values["model"]),
                 record_review=False,
+                extended_practice=verified_extended,
             )
             if item.next_unit_id:
                 from .visual_references import remember as remember_visuals
