@@ -22,6 +22,7 @@ from schulpilot.subject_registry import identity
 from schulpilot.synthetic import sample_unit
 from sqlalchemy import select
 from sqlalchemy.engine import make_url
+from test_notebook_practice import notebook as notebook
 from test_providers import configured
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -212,6 +213,83 @@ def test_notebook_local_browser(api, household, mailbox, monkeypatch, tmp_path):
                 assert len(sources) == index + 1
                 assert all(expected.get(row["id"]) == row["revision"] for row in sources)
             assert all(db.get(Material, p["id"]) is not None for group in pages for p in group)
+    finally:
+        server.should_exit = True
+        thread.join(timeout=10)
+        sock.close()
+        assert not thread.is_alive()
+
+
+@pytest.mark.skipif(os.environ.get("NOTEBOOK_LOCAL_BROWSER") != "1", reason="Requires isolated browser opt-in")
+def test_automatic_notebook_round_becomes_openable_in_child_browser(notebook, monkeypatch):
+    """Same saved receipt before and after the date gate; no worker or AI."""
+    from schulpilot import notebook_auto
+    from schulpilot.notebook_auto_models import NotebookAutoIntent
+    from test_notebook_auto_learning_status import counts, prepare
+
+    if settings.environment != "test" or make_url(settings.database_url).get_backend_name() != "sqlite":
+        pytest.fail("This test requires the dedicated pytest SQLite database")
+    if not settings.web_dir or not (Path(settings.web_dir) / "main.dart.js").is_file():
+        pytest.fail("WEB_DIR must point to a locally built Flutter web app")
+
+    def unexpected_provider(*args, **kwargs):
+        pytest.fail("A browser read must not call a provider")
+
+    monkeypatch.setattr(providers, "request_provider", unexpected_provider)
+    intent_id, _ = prepare(notebook)
+    notebook_auto.advance_one()
+    child_id = notebook.child["id"]
+    source_id = notebook.refs[0]["id"]
+    with DB.begin() as db:
+        intent = db.get(NotebookAutoIntent, intent_id)
+        job = db.get(Job, intent.job_id)
+        unit = db.get(LearningUnit, notebook.old_id)
+        unit.status, unit.completed, unit.not_before = "not_started", None, "9999-12-31"
+        job.status, job.result = "completed", {"unit_id": unit.id}
+        db.add(UnitSource(unit_id=unit.id, material_id=source_id, revision=intent.revision))
+        job_id = job.id
+    baseline = counts(child_id)
+
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    sock.listen(128)
+    base = f"http://127.0.0.1:{sock.getsockname()[1]}"
+    monkeypatch.setattr(main, "settings", replace(settings, public_url=base))
+    server = uvicorn.Server(uvicorn.Config(app, log_level="error", lifespan="off"))
+    thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+    thread.start()
+    try:
+        for _ in range(100):
+            if server.started:
+                break
+            time.sleep(0.05)
+        assert server.started
+        node = shutil.which("node")
+        assert node is not None
+        for state in ("blocked", "ready"):
+            if state == "ready":
+                with DB.begin() as db:
+                    db.get(LearningUnit, notebook.old_id).not_before = None
+            result = subprocess.run(
+                [node, "qa/notebook_local_browser.mjs"],
+                input=json.dumps({
+                    "base": base,
+                    "parent": "parent@example.org",
+                    "parent_password": "secure-parent-pass-123",
+                    "child_password": "secure-child-pass-123",
+                    "subject_id": identity("mathematik"),
+                    "automatic": {"state": state, "child": child_id, "source": source_id, "job": job_id},
+                }),
+                text=True, capture_output=True, timeout=100,
+                env={"PATH": str(Path(node).parent) + ":/usr/bin:/bin", "LANG": "C.UTF-8",
+                     "TMPDIR": os.environ.get("TMPDIR", "/tmp")},
+            )
+            assert result.returncode == 0, result.stderr[-4000:]
+            assert counts(child_id) == baseline
+            with DB() as db:
+                job = db.get(Job, job_id)
+                assert job.status == "completed" and job.result == {"unit_id": notebook.old_id}
+                assert list(db.scalars(select(Attempt.answer))) == ["Eigene künstliche Altantwort"]
     finally:
         server.should_exit = True
         thread.join(timeout=10)

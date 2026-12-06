@@ -77,7 +77,36 @@ async function pageAction(label) {
   }
   return page.getByRole('button',{name:label,exact:true});
 }
-try {
+async function checkAutomatic() {
+  const {state, child, source, job}=input.automatic;
+  assert(['blocked','ready'].includes(state));
+  for (const id of [child,source,job]) assert(/^[a-f0-9]{32}$/.test(id));
+  phase='automatic-'+state;
+  await login('test-child',390);
+  const target=state==='blocked' ? '/material/'+source : '/learning-preparation/'+child+'/'+job;
+  const jobPath='/api/jobs/'+job;
+  const jobsRequested=[];
+  page.on('request',r=>{if(new URL(r.url()).pathname===jobPath) jobsRequested.push(r.method());});
+  await open('/learn/'+child+'/subject/'+input.subject_id);
+  const label=state==='blocked' ? /Vorbereitung angehalten.*Heftseite ansehen/ : /Runde ist bereit/;
+  const card=page.getByRole('button',{name:label});
+  await card.waitFor({timeout:25000});
+  if(state==='blocked') assert.equal(await page.getByRole('button',{name:/Runde ist bereit/}).count(),0);
+  const receiptPath=state==='blocked' ? '/api/materials/'+source : jobPath;
+  const [receipt]=await Promise.all([
+    page.waitForResponse(r=>new URL(r.url()).pathname===receiptPath&&r.request().method()==='GET',{timeout:25000}),
+    tap(card),
+  ]);
+  assert.equal(receipt.status(),200);
+  await page.waitForURL(input.base+target,{timeout:25000});
+  if(state==='blocked') assert.deepEqual(jobsRequested,[]);
+  assert.deepEqual(mutations,[]);
+  assert.deepEqual(pageErrors,[]);
+  assert.deepEqual(serverErrors,[]);
+  await closeContext();
+}
+
+async function checkNotebook() {
   phase='parent-preview';await login(input.parent,390);
   const child=input.children[0], subject=input.subject_id;
   const list=await album(child,subject);assert.equal(list.total,5);
@@ -207,6 +236,10 @@ try {
   assert.equal(mutations.filter(x=>x.path.endsWith('/bulk-delete')).length,1);
   assert(!mutations.some(x=>/\/reprocess$/.test(x.path)));
   process.stdout.write('Isolated notebook browser checks passed\n');
+}
+
+try {
+  if(input.automatic) await checkAutomatic(); else await checkNotebook();
 } catch (error) {
   const semantics = await page?.locator('body').ariaSnapshot().catch(() => 'unavailable');
   process.stderr.write(`Synthetic phase ${phase}: ${(semantics ?? '').slice(0, 2500)}\n`);

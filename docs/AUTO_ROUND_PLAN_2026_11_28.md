@@ -139,6 +139,14 @@ Runde wieder verfügbar wird, dient weiterhin derselbe Auftrag als
 Verweis. Lesezugriffe senden keine zusätzliche KI-Anfrage. Der
 gebündelte Abgleich benötigt bei bereits ermittelten blockierten Runden
 für 35 Heftseiten höchstens zwei Abfragen.
+
+Ein lokaler Chrome-Test mit künstlichen Heftseiten und echter API prüft
+denselben abgeschlossenen Auftrag vor und nach der Fälligkeit. Zunächst
+öffnet der Eintrag „Vorbereitung angehalten“ nur die Heftseite; sobald
+die gespeicherte Runde fällig ist, öffnet „Runde ist bereit“ den
+ursprünglichen Auftrag. Die Navigation führt keinen neuen Auftrag aus
+und erzeugt keine Reservierung oder Antwort. Das ist keine Abnahme des
+vollständigen Hintergrundlaufs, echter KI oder physischer Geräte.
 Die Listenabfrage prüft Herkunft und mehrfach verknüpfte Intents gebündelt,
 ohne für jede Seite eine weitere Datenbankabfrage auszuführen. Bei gleichzeitig
 ändernden Aufträgen oder Quellen sind Listenabfrage und die anschließende
