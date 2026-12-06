@@ -148,3 +148,94 @@ def test_actual_native_request_for_five_has_exact_contract_or_never_sends(househ
             providers.request_provider(config, "unit", payload, extended_fraction_count=5)
         assert len(calls) == int(change != "stale")
         assert error.value.billing_result.cost_micros == (0 if change == "stale" else 1000)
+
+
+def test_persistence_reconstructs_same_plan_and_keeps_confirmed_fields():
+    payload, _, binding, _ = prepared()
+    data = binding.hydrate(wire(binding))
+    original = copy.deepcopy(data)
+    verified = composition.verify_extended_result(payload, data, count=5,
+        fingerprint=composition.extended_fingerprint(binding), current_prompts=PREVIOUS)
+    assert len(verified.questions) == 5
+    assert data == original
+
+
+@pytest.mark.parametrize("change", ["new_history", "unknown_history", "source_revision", "focus_order",
+                                    "fingerprint", "stored_answer", "stored_graphic", "graphic_text", "topic", "extra_step"])
+def test_persistence_rejects_late_source_history_or_output_drift(change):
+    payload, _, binding, _ = prepared()
+    data = binding.hydrate(wire(binding))
+    fingerprint = composition.extended_fingerprint(binding)
+    history = PREVIOUS
+    if change == "new_history":
+        history = [*history, "Schreibe 10/4 als gemischte Zahl."]
+    elif change == "unknown_history":
+        history = [*history, "Schreibe fünf Halbe als gemischte Zahl."]
+    elif change == "source_revision":
+        payload["visual_context"]["sources"][0]["revision"] += 1
+    elif change == "focus_order":
+        payload["focus_goal_ids"].reverse()
+    elif change == "fingerprint":
+        fingerprint = "0" * 64
+    elif change == "stored_answer":
+        data["questions"][0]["answer"] = "3 1/2"
+    elif change == "stored_graphic":
+        data["questions"][0]["explanation_steps"][0]["presentation"]["blocks"][0]["numbers"] = [1, 2]
+    elif change == "graphic_text":
+        data["explanation_steps"][0]["text"] = "Der gesuchte Wert ist zweieinhalb."
+    elif change == "topic":
+        data["topic"] = "Anderes Thema"
+    else:
+        data["questions"][0]["explanation_steps"].append(copy.deepcopy(data["questions"][0]["explanation_steps"][0]))
+    with pytest.raises(ValueError, match="wurde inzwischen|bestätigten Aufgabenplan"):
+        composition.verify_extended_result(payload, data, count=5, fingerprint=fingerprint, current_prompts=history)
+
+
+def test_privately_verified_round_saves_five_without_rewriting_old_answers_or_sources(household):
+    from schulpilot import coaching, visual_references
+    from schulpilot.db import DB, Attempt, Child, LearningUnit, Material, UnitCoaching, UnitSource
+    from sqlalchemy import select, update
+    from test_unit_fraction_practice import setup_practice
+
+    unit_id, _, _, _ = setup_practice(household, two_focus=True, content=RULE)
+    with DB.begin() as db:
+        unit = db.get(LearningUnit, unit_id)
+        db.execute(update(Child).where(Child.id == unit.child_id).values(grade=Child.grade))
+        item = db.get(UnitCoaching, unit_id)
+        _, payload, sources = coaching.context(db, unit)
+        child = db.get(Child, unit.child_id)
+        payload.update(review=True, practice_kind=item.decision, focus_goal_ids=coaching.focus_ids(db, unit, item.decision))
+        payload = visual_references.with_visual_context(db, child, payload,
+            [db.get(Material, source["id"]) for source in sources])
+        prompts = coaching._practice_history_prompts(db, unit)
+        binding = composition.extended_binding(payload, count=5, current_prompts=prompts)
+        assert binding
+        fresh = wire(binding)
+        fresh["topic"] = unit.topic
+        hydrated = binding.hydrate(fresh)
+        verified = composition.verify_extended_result(payload, hydrated, count=5,
+            fingerprint=composition.extended_fingerprint(binding), current_prompts=prompts)
+        report = coaching.synthetic_report(db, unit, item.decision)
+        report["next_unit"] = None
+        before = copy.deepcopy(unit.questions)
+        before_attempts = [(r.id, r.answer) for r in db.scalars(select(Attempt).where(Attempt.unit_id == unit_id))]
+        with pytest.raises(providers.ProviderError, match="nicht für diesen"):
+            coaching.save_report(db, unit, item, report, sources, practice_identity=("openrouter", "fixture"),
+                                 extended_practice=verified)
+        with pytest.raises(ValidationError):
+            coaching.save_report(db, unit, item, {**report, "next_unit": hydrated}, sources,
+                                 practice_identity=("openrouter", "fixture"), record_review=False)
+        coaching.save_report(db, unit, item, report, sources, practice_identity=("openrouter", "fixture"),
+                             record_review=False, extended_practice=verified)
+        next_id = item.next_unit_id
+        assert next_id
+    with DB() as db:
+        saved = db.get(LearningUnit, next_id)
+        assert [q["id"] for q in saved.questions] == ["q1", "q2", "q3", "q4", "q5"]
+        assert saved.followup_of == unit_id and saved.status == "not_started"
+        assert not db.scalars(select(Attempt).where(Attempt.unit_id == next_id)).all()
+        assert db.get(LearningUnit, unit_id).questions == before
+        assert [(r.id, r.answer) for r in db.scalars(select(Attempt).where(Attempt.unit_id == unit_id))] == before_attempts
+        assert [(s.material_id, s.revision) for s in db.scalars(select(UnitSource).where(UnitSource.unit_id == next_id))] == [
+            (sources[0]["id"], sources[0]["revision"])
+        ]

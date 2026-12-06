@@ -54,8 +54,11 @@ wird noch nicht von der Kinder-API aufgerufen. Ein separater
 OpenRouter-Ausgabevertrag bindet Länge, Aufgabenreihenfolge und geprüfte
 Grafiken; ein simuliertes Anbieterergebnis mit falscher Zuordnung oder
 doppelten Aufgaben wird verworfen. Bei veralteten Quellen läuft kein
-Anbieteraufruf. Die revisionsgebundene Beauftragung, Prüfung beim
-Speichern und ein kompletter Test in der Kinderansicht sind noch offen.
+Anbieteraufruf. Der interne Speicherweg prüft den persönlichen Lernverlauf,
+die geprüfte Quelle und alle Grafiken erneut gegen den festen Plan. Ein
+künstlicher Test speichert fünf Aufgaben und erhält die bisherigen Antworten.
+Die revisionsgebundene Beauftragung durch die Kinder-API und der komplette
+Test in der Kinderansicht sind noch offen.
 
 Bei unbekannter Fachidentität bleibt die bisherige Automatik erhalten. Es gibt
 keinen Nachweis für jede Anzahl und jeden Fachplaner. Die [isolierte

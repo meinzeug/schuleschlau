@@ -326,6 +326,22 @@ def bind_schema(schema, payload):
     return _bind_candidate_schema(schema, candidates)
 
 
+def extended_binding(payload, *, count, current_prompts=None):
+    """Build the trusted specialist plan from authoritative context and history."""
+    from .fraction_practice_plan import history, plan_extended
+
+    if (not _focused_practice(payload)
+            or any(payload.get(k) for k in ("study_block", "homework_practice", "exam_preparation",
+                                            "exam_review_practice", "learning_entry", "notebook_composition_plan"))):
+        return None
+    candidates = compile_candidates(payload.get("visual_context") or {})
+    exclusion = (payload.get("fraction_practice_history") if current_prompts is None
+                 else history(candidates, current_prompts))
+    planned = plan_extended(candidates, count=count, focus_goal_ids=payload["focus_goal_ids"], exclusion=exclusion)
+    given = [c for c in candidates if c["disclosure"] == "given"]
+    return Binding(tuple([*given, *planned])) if planned is not None and given else None
+
+
 def bind_extended_schema(schema, payload, *, count):
     """Close the optional extended specialist schema without changing the legacy caller.
 
@@ -333,27 +349,70 @@ def bind_extended_schema(schema, payload, *, count):
     usual proven visual context and history. On insufficient source evidence
     leave the input schema pristine.
     """
-    from .fraction_practice_plan import plan_extended
-
-    if (not _focused_practice(payload)
-            or any(payload.get(k) for k in ("study_block", "homework_practice", "exam_preparation",
-                                            "exam_review_practice", "learning_entry", "notebook_composition_plan"))):
-        return None
-    candidates = compile_candidates(payload.get("visual_context") or {})
-    planned = plan_extended(candidates, count=count, focus_goal_ids=payload["focus_goal_ids"],
-                            exclusion=payload.get("fraction_practice_history"))
-    given = [c for c in candidates if c["disclosure"] == "given"]
-    if planned is None or not given:
+    binding = extended_binding(payload, count=count)
+    if binding is None:
         return None
     from .providers import bind_practice_tasks
 
     updated = copy.deepcopy(schema)
     updated["properties"]["questions"].update(minItems=count, maxItems=count)
-    bind_practice_tasks(updated, [c["question_core"] for c in planned])
-    binding = _bind_candidate_schema(updated, [*given, *planned])
+    bind_practice_tasks(updated, [c["question_core"] for c in binding.candidates if c.get("planned_practice")])
+    binding = _bind_candidate_schema(updated, binding.candidates)
     schema.clear()
     schema.update(updated)
     return binding
+
+
+def extended_fingerprint(binding):
+    """Bind the exact ordered plan, not private prior prompts or whole context."""
+    return _digest(binding.context)
+
+
+def verify_extended_result(payload, data, *, count, fingerprint, current_prompts):
+    """Rebuild from the current locked context before accepting a saved round.
+
+    The caller must reload authoritative source/goal/access state and hold the
+    Child lock. A different valid plan is not a valid result of this request.
+    """
+    from .fraction_practice_plan import CURRENT_ERROR, INVALID
+    from .schemas import ExtendedFractionPracticeUnitOutput
+
+    try:
+        binding = extended_binding(payload, count=count, current_prompts=current_prompts)
+    except ValueError as error:
+        if error.args != (INVALID,):
+            raise
+        raise ValueError(CURRENT_ERROR) from None
+    if binding is None or extended_fingerprint(binding) != fingerprint:
+        raise ValueError(CURRENT_ERROR)
+    output_error = (
+        "Die längere Anschlussrunde stimmt nicht mit dem bestätigten Aufgabenplan überein. "
+        "Deine bisherigen Antworten bleiben gespeichert."
+    )
+    result = ExtendedFractionPracticeUnitOutput.model_validate(data)
+    if (result.subject != payload["required_subject"] or result.topic != payload["required_topic"]
+            or len(result.questions) != count):
+        raise ValueError(output_error)
+    candidates = binding.candidates
+    questions = [c for c in candidates if c.get("planned_practice")]
+    def verify_step(steps, choices, *, question=None):
+        if not steps or len(steps) != 1:
+            raise ValueError(output_error)
+        step = steps[0].model_dump(mode="json")
+        if not any(row["id"] == step["id"] and row["text"] == step["text"] for row in choices):
+            raise ValueError(output_error)
+        try:
+            validate_step(step, choices, introduction=question is None, question=question)
+        except ValueError:
+            raise ValueError(output_error) from None
+
+    verify_step(result.explanation_steps, [row for row in candidates if row["disclosure"] == "given"])
+    for question, row in zip(result.questions, questions, strict=True):
+        model = question.model_dump(mode="json")
+        if not binding.question_bound(row, model):
+            raise ValueError(output_error)
+        verify_step(question.explanation_steps, [row], question=model)
+    return result
 
 
 def _bind_candidate_schema(schema, candidates):

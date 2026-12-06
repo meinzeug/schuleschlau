@@ -1066,7 +1066,8 @@ def validate_new_round(db, previous_unit, data, *, desired_ids=None):
 
 
 def save_report(
-    db, unit, item, data, sources, *, synthetic=False, defer_practice=False, practice_identity=None, record_review=True
+    db, unit, item, data, sources, *, synthetic=False, defer_practice=False, practice_identity=None, record_review=True,
+    extended_practice=None,
 ):
     from .learning import record
 
@@ -1144,6 +1145,13 @@ def save_report(
         if not set(re.findall(r"\d+", review["feedback"])).issubset(numbers):
             raise ProviderError("Die Rückmeldung nennt Zahlen, die nicht zur gespeicherten Aufgabe gehören.")
     next_unit = data.pop("next_unit")
+    if extended_practice is not None:
+        # Only the later exercise worker may pass the privately verified
+        # model. Neither automatic reviews nor clients gain the wider shape.
+        if (record_review or synthetic or defer_practice or not practice_identity or next_unit is not None
+                or not isinstance(extended_practice, s.ExtendedFractionPracticeUnitOutput)):
+            raise ProviderError("Die längere Anschlussrunde ist nicht für diesen gespeicherten Rückblick freigegeben.")
+        next_unit = extended_practice.model_dump(mode="json")
     deferred = defer_practice and next_unit is None and item.decision in ("repair", "check")
     wants_next = item.decision in ("repair", "check") and not deferred
     if wants_next != bool(next_unit):
@@ -1154,7 +1162,7 @@ def save_report(
             or next_unit["topic"].casefold() != unit.topic.casefold()
         ):
             raise ProviderError("Die Anschlussübung weicht vom bestätigten Lernziel ab.")
-        if len(next_unit["questions"]) != 2:
+        if extended_practice is None and len(next_unit["questions"]) != 2:
             raise ProviderError("Die Anschlussrunde benötigt genau zwei kurze Aufgaben.")
         root, _ = root_and_units(db, unit)
         desired = focus_ids(db, unit, item.decision) if old_goals else None
