@@ -145,8 +145,9 @@ denselben abgeschlossenen Auftrag vor und nach der Fälligkeit. Zunächst
 öffnet der Eintrag „Vorbereitung angehalten“ nur die Heftseite; sobald
 die gespeicherte Runde fällig ist, öffnet „Runde ist bereit“ den
 ursprünglichen Auftrag. Die Navigation führt keinen neuen Auftrag aus
-und erzeugt keine Reservierung oder Antwort. Das ist keine Abnahme des
-vollständigen Hintergrundlaufs, echter KI oder physischer Geräte.
+und erzeugt keine Reservierung oder Antwort. Der Browser-Prüflauf verlangt
+diesen konkreten Testnachweis. Das ist keine Abnahme des vollständigen
+Hintergrundlaufs, echter KI oder physischer Geräte.
 Die Listenabfrage prüft Herkunft und mehrfach verknüpfte Intents gebündelt,
 ohne für jede Seite eine weitere Datenbankabfrage auszuführen. Bei gleichzeitig
 ändernden Aufträgen oder Quellen sind Listenabfrage und die anschließende

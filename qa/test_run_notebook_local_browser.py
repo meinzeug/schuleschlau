@@ -53,6 +53,7 @@ class LocalRunnerSafety(unittest.TestCase):
         cases = (
             ("test_notebook_local_browser", "test_notebook_local_browser"),
             ("test_notebook_local_browser", "test_notebook_browser_rejects_external_database_before_import"),
+            ("test_notebook_local_browser", "test_automatic_notebook_round_becomes_openable_in_child_browser"),
             ("test_recall_mobile_browser", "test_synthetic_recall_journey_across_web_widths"),
             ("test_recall_mobile_browser", "test_recall_browser_rejects_external_database_before_import"),
             ("test_preferences_browser_cas", "test_real_browser_preferences_cas"),
@@ -69,13 +70,17 @@ class LocalRunnerSafety(unittest.TestCase):
             ("test_auth_local_browser", "test_cold_start_links_and_logout_in_two_web_sizes"),
             ("test_auth_local_browser", "test_auth_browser_rejects_external_database_before_import"),
         )
+        automatic = ("test_notebook_local_browser", "test_automatic_notebook_round_becomes_openable_in_child_browser")
         with tempfile.TemporaryDirectory() as scratch:
             path = Path(scratch) / "results.xml"
-            for defect in (None, "missing", "duplicate", "skipped", "failure", "error", "unexpected"):
+            for defect in (None, "missing", "missing_automatic", "duplicate", "skipped", "failure", "error", "unexpected"):
                 with self.subTest(defect=defect):
                     root = ElementTree.Element("testsuites")
                     suite = ElementTree.SubElement(root, "testsuite")
-                    for group, name in cases[:-1] if defect == "missing" else cases:
+                    selected = cases[:-1] if defect == "missing" else cases
+                    for group, name in selected:
+                        if defect == "missing_automatic" and (group, name) == automatic:
+                            continue
                         case = ElementTree.SubElement(suite, "testcase", classname=group, name=name)
                     if defect in ("skipped", "failure", "error"):
                         ElementTree.SubElement(case, defect)
