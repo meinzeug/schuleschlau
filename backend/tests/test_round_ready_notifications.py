@@ -8,6 +8,7 @@ from schulpilot import ready_notifications as ready
 from schulpilot import worker
 from schulpilot.db import (
     DB,
+    Assignment,
     Child,
     Job,
     LearningUnit,
@@ -97,6 +98,48 @@ def test_inbox_is_created_once_after_real_saved_completion_without_push_opt_in(a
         message = db.scalar(select(Message))
         assert message.context == {"unit_id": case["unit"]} and message.body == "Deine Lernrunde ist bereit."
         assert "Sitzung" not in message.body
+
+
+@pytest.mark.parametrize("calendar_source", ["round", "parent_assignment"])
+def test_notice_waits_until_its_round_is_due(api, case, calendar_source):
+    def schedule(date):
+        with DB.begin() as db:
+            unit = db.get(LearningUnit, case["unit"])
+            if calendar_source == "round":
+                unit.not_before = date
+            else:
+                if not unit.assignment_id:
+                    assignment = Assignment(child_id=unit.child_id, subject=unit.subject,
+                                            topic="Künstlicher Termin", kind="parent")
+                    db.add(assignment)
+                    db.flush()
+                    unit.assignment_id = assignment.id
+                db.get(Assignment, unit.assignment_id).scheduled_for = date
+
+    def inbox():
+        response = api.get("/api/notifications/inbox")
+        assert response.status_code == 200
+        return [item for item in response.json()["items"] if item["kind"] == "round_ready"]
+
+    schedule("9999-12-31")
+    assert not remember(case)
+    assert inbox() == []
+    with DB() as db:
+        assert db.scalar(select(func.count()).select_from(Message)) == 0
+
+    schedule(None)
+    assert remember(case)
+    original, = inbox()
+    assert original["route"] == "/unit/" + case["unit"]
+
+    schedule("9999-12-31")
+    assert inbox() == []
+    schedule(None)
+    assert inbox() == [original]
+    assert not remember(case)
+    with DB() as db:
+        assert db.scalar(select(func.count()).select_from(Message)) == 1
+        assert db.scalar(select(func.count()).select_from(PushDelivery)) == 0
 
 
 def test_round_with_missing_graphic_notifies_but_changed_source_does_not(api, case, monkeypatch):

@@ -34,6 +34,14 @@ def valid_unit_path(value):
 def valid_unit(db, unit, child):
     if not unit or unit.child_id != child.id or unit.status != "not_started":
         return False
+    from .learning import local_day
+
+    assignment = db.get(Assignment, unit.assignment_id) if unit.assignment_id else None
+    scheduled = assignment.scheduled_for if assignment else None
+    if unit.not_before or scheduled:
+        today = local_day(child).isoformat()
+        if (unit.not_before and unit.not_before > today) or (scheduled and scheduled > today):
+            return False
     family = db.get(Family, child.family_id)
     if not family:
         return False
@@ -75,7 +83,6 @@ def valid_unit(db, unit, child):
         )
     if family.synthetic:
         return False
-    assignment = db.get(Assignment, unit.assignment_id) if unit.assignment_id else None
     return bool(
         assignment
         and assignment.child_id == child.id

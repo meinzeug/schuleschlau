@@ -148,6 +148,12 @@ ursprünglichen Auftrag. Die Navigation führt keinen neuen Auftrag aus
 und erzeugt keine Reservierung oder Antwort. Der Browser-Prüflauf verlangt
 diesen konkreten Testnachweis. Das ist keine Abnahme des vollständigen
 Hintergrundlaufs, echter KI oder physischer Geräte.
+
+Die Bereit-Meldung prüft die Fälligkeit der Runde und eines verknüpften
+Elternauftrags ebenfalls im lokalen Kalendertag des Kindes. Vor Fälligkeit
+wird keine neue Meldung angelegt und eine vorhandene wird ausgeblendet.
+Wird dieselbe Runde wieder fällig, bleibt der Verweis im noch gültigen
+Meldezeitraum derselbe. Damit ist keine Gerätezustellung nachgewiesen.
 Die Listenabfrage prüft Herkunft und mehrfach verknüpfte Intents gebündelt,
 ohne für jede Seite eine weitere Datenbankabfrage auszuführen. Bei gleichzeitig
 ändernden Aufträgen oder Quellen sind Listenabfrage und die anschließende
