@@ -123,6 +123,10 @@ und kein produktiver Rückweg wurden für diesen Bericht ausgeführt.
   auf den aktuellen Kopfstand, widerrief alte Sitzungen und entfernte
   Push-Freigaben und -Warteschlangen. Die alte Testdatenbank blieb
   unverändert. Die PostgreSQL-CI verlangt diesen konkreten Testnachweis.
+  Dieselbe künstliche Sicherung enthielt außerdem Heftfoto, Profilbild
+  und eine unreferenzierte Datei. Die nach der Datenbankmigration übrig
+  gebliebenen Verweise zeigten genau auf die beiden erhaltenen Dateien;
+  beide Test-Prüfsummen stimmten, die unreferenzierte Datei wurde entfernt.
   Das ist kein Nachweis für reale historische Archive oder vollständige
   Löschhistorie.
 - `python -m pytest -q scripts/tests/test_deploy_coordination.py

@@ -205,12 +205,18 @@ def test_restore_paths_on_separate_isolated_postgresql(tmp_path, household, rout
         admin.dispose()
 
 
-def test_postgresql_backup_0046_real_migration_and_restore(tmp_path, household):
+def test_postgresql_backup_0046_real_migration_and_restore(tmp_path, household, monkeypatch):
     """Restore a synthetic 0046 dump, run real Alembic and reconcile push state."""
+    import importlib
+    import json
+    import tarfile
+    from hashlib import sha256
     from uuid import uuid4
 
     from alembic.config import Config
     from alembic.script import ScriptDirectory
+    from schulpilot.db import Material, UserAvatar
+    from schulpilot.profile_images import filename
     from sqlalchemy import MetaData
     from sqlalchemy.engine import make_url
 
@@ -224,9 +230,22 @@ def test_postgresql_backup_0046_real_migration_and_restore(tmp_path, household):
             or Path(socket).name != 'socket'):
         pytest.skip('Requires the disposable scripts/test_postgres.py cluster')
     child_id = seed(household)
+    parent = household[0]
+    upload = "a" * 32 + ".jpg"
+    revision = "b" * 32
+    avatar = filename(parent["id"], revision)
+    image = (ROOT / "testdata/notebook_synthetic/arbeitsblatt.jpg").read_bytes()
+    image_digest = sha256(image).hexdigest()
+    with DB.begin() as db:
+        db.add(Material(child_id=child_id, title="Künstliches Wiederherstellungsfoto",
+                        path=upload, image_digest=image_digest, synthetic=True))
+        db.add(UserAvatar(user_id=parent["id"], revision=revision, image_digest=image_digest,
+                          updated=int(now()), request_key="synthetic-avatar-proof", request_digest=image_digest))
+    monkeypatch.syspath_prepend(str(ROOT / "deploy"))
+    rehearsal = importlib.import_module("restore_check")
     # Copy only the artificial household and consent records used by the
     # assertions. The migration itself owns catalog/configuration seed rows.
-    fixture_tables = ("families", "users", "memberships", "children",
+    fixture_tables = ("families", "users", "memberships", "children", "materials", "user_avatars",
                       "sessions", "push_devices", "push_deliveries")
     snapshot = {}
     with DB() as db:
@@ -271,14 +290,24 @@ def test_postgresql_backup_0046_real_migration_and_restore(tmp_path, household):
         db_args = ['-h', socket, '-p', '55440', '-U', url.username]
         subprocess.run([str(binaries / 'pg_dump'), *db_args, '--format=custom', '--file', str(backup), names[0]],
                        check=True, capture_output=True, timeout=30)
+        captured_uploads = tmp_path / "captured-uploads"
+        captured_uploads.mkdir()
+        stray = "c" * 32 + ".jpg"
+        for name in (upload, avatar, stray):
+            (captured_uploads / name).write_bytes(image)
+        bundle = tmp_path / "bundle.tar"
+        with tarfile.open(bundle, "w") as archive:
+            archive.add(backup, arcname="database.dump")
+            archive.add(captured_uploads, arcname="uploads")
+        unpacked = tmp_path / "isolated"
+        rehearsal.unpack_rehearsal_bundle(bundle, unpacked)
         subprocess.run([str(binaries / 'pg_restore'), *db_args, '--exit-on-error', '--no-owner', '--no-acl',
-                        '-d', names[1], str(backup)], check=True, capture_output=True, timeout=30)
+                        '-d', names[1], str(unpacked / "database.dump")], check=True, capture_output=True, timeout=30)
         restored = create_engine(url.set(database=names[1]))
         engines.append(restored)
-        key, ledger, uploads = tmp_path / 'key', tmp_path / 'ledger', tmp_path / 'uploads'
+        key, ledger, uploads = tmp_path / 'key', tmp_path / 'ledger', unpacked / "uploads"
         key.write_text('synthetic-key')
         ledger.write_text('')
-        uploads.mkdir()
         env = {**os.environ, 'ENVIRONMENT': 'test', 'PYTHONPATH': str(ROOT / 'backend'),
                'PGHOST': socket, 'PGPORT': '55440'}
         clean_url = url.set(database=names[1], query={})
@@ -300,6 +329,14 @@ def test_postgresql_backup_0046_real_migration_and_restore(tmp_path, household):
         result = subprocess.run([sys.executable, '-c', code], input='', env=env,
                                 capture_output=True, text=True, timeout=45)
         assert result.returncode == 0, result.stderr
+        report = json.loads(result.stdout)
+        retained = set(report["retained_images"])
+        assert retained == {upload, avatar}
+        assert rehearsal.cleanup_images(uploads, retained, report["paths"]) == (0, 1)
+        assert not (uploads / stray).exists()
+        assert {name: sha256((uploads / name).read_bytes()).hexdigest() for name in retained} == {
+            upload: image_digest, avatar: image_digest,
+        }
         with Session(restored) as db:
             restored_child = db.get(Child, child_id)
             assert restored_child.preferences == {'push_consent': False, 'daily_minutes': 35}
