@@ -80,6 +80,17 @@ und kein produktiver Rückweg wurden für diesen Bericht ausgeführt.
   Weder produktive TLS-Ausstellung und Signierung noch die Umschaltung
   der echten Systemdienste, Datenbankmigration und Wiederanlauf sind
   damit belegt.
+- **Migration und Rückweg der Weboberfläche zusammen geprüft:** Mit
+  `SCHULPILOT_TEST_CADDY_DB=1` über `scripts/test_postgres.py` lief die
+  systemd-/HTTPS-Probe zusätzlich auf einem frisch erstellten, nur per
+  lokalem Unix-Socket erreichbaren PostgreSQL-16-Testcluster. Alembic
+  führte die echte Projektmigration von `0071` auf `0072` aus. Die
+  künstliche API bestätigte über HTTPS den neuen Index und beide
+  vor beziehungsweise nach der Migration gespeicherten Testzeilen.
+  Nach Rückstellen des Web-Zeigers blieb das Schema wie beabsichtigt bei
+  `0072`; beide Testzeilen blieben sichtbar. Das beweist keinen Start
+  einer älteren echten API oder einen produktiven Datenbankrückweg.
+  Weder der Aktivierer noch produktive Dienste wurden dazu aufgerufen.
 
 - `SCHULPILOT_TEST_REAL_SSH=1 python -m pytest -q scripts/tests/test_deploy_real_ssh.py`:
   **2 bestanden**. Eine echte Loopback-SSH-Verbindung wurde bei künstlichem

@@ -16,11 +16,16 @@ def test_only_explicit_mixed_capacity_switch_is_forwarded(tmp_path, monkeypatch)
     monkeypatch.setenv('CAPACITY_AVATAR_MIX', '1')
     monkeypatch.setenv('CAPACITY_OVERLAP_WORKER', '1')
     monkeypatch.setenv('CAPACITY_DISK_STORAGE', '1')
+    caddy_options = {'SCHULPILOT_TEST_CADDY_DB': '1', 'SCHULPILOT_TEST_CADDY_SYSTEMD': '1',
+                     'SCHULPILOT_TEST_CADDY_BIN': '/tmp/explicit-caddy-fixture'}
+    for key, value in caddy_options.items():
+        monkeypatch.setenv(key, value)
     monkeypatch.setenv('SYNTHETIC_SECRET_SHOULD_NOT_PASS', 'private')
     env = runner.child_environment(tmp_path, tmp_path / 'socket', database='schulpilot_isolated_test')
     assert env['CAPACITY_AVATAR_MIX'] == '1'
     assert env['CAPACITY_OVERLAP_WORKER'] == '1'
     assert env['CAPACITY_DISK_STORAGE'] == '1'
+    assert {key: env[key] for key in caddy_options} == caddy_options
     assert 'SYNTHETIC_SECRET_SHOULD_NOT_PASS' not in env
 
 

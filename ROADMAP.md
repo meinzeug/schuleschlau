@@ -2845,8 +2845,12 @@ Bestandteil des bestehenden Buildvertrags.
     Caddy-Prozess lieferte über eine auf Loopback angepasste Projektkonfiguration
     die alte, neue und wieder alte künstliche Webversion und Download-Datei
     aus. Direktlink, Header, alte Domain-Weiterleitung und API-Abgrenzung
-    wurden geprüft. Das ist kein systemd-/Datenbank-Rückweg und kein
-    Nachweis einer signierten APK oder öffentlicher TLS-Zertifikate.
+    wurden geprüft. Eine weitere Probe kombinierte den temporären
+    systemd-Benutzerdienst mit echter, isolierter Alembic-Migration
+    `0071` → `0072`. Beim Rückstellen des Web-Zeigers blieben das neue
+    Schema und beide Testzeilen erhalten. Ältere echte API, produktive
+    Dienste, signierte APK und öffentliche TLS-Zertifikate sind damit
+    nicht geprüft.
 
   **27.11.2026, Release 1.38.167+322:** Der Quellstand `4654a9e` wurde
   nach gesicherter und koordinierter Umstellung des Restore-Readers und des

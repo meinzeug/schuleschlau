@@ -6,6 +6,7 @@ import os
 import socket
 import ssl
 import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -91,8 +92,79 @@ def run_proxy(command, *, root, env, logfile):
                 }, "The disposable Caddy unit was not fully collected"
 
 
+class FixtureMigration:
+    """An actual application migration, but only on the guarded disposable cluster."""
+
+    def __init__(self, path):
+        from sqlalchemy import create_engine
+        from sqlalchemy.engine import make_url
+
+        url = make_url(os.environ["TEST_DATABASE_URL"])
+        sock = Path(url.query.get("host", ""))
+        assert (
+            url.drivername == "postgresql+psycopg" and url.host is None and url.password is None
+            and url.database == "schulpilot_isolated_test" and url.port is None
+            and set(url.query) == {"host", "port"} and url.query["port"] == "55440"
+            and sock.is_absolute() and sock.name == "socket" and sock.parent.name.startswith("schulpilot-isolated-pg-")
+            and str(sock) == os.environ.get("PGHOST") and (sock / ".s.PGSQL.55440").is_socket()
+        ), "The migration requires scripts/test_postgres.py, not a shared database"
+        self.engine = create_engine(url)
+        self.path = path
+        self.url = url.render_as_string(hide_password=False)
+        with self.engine.connect() as db:
+            assert db.exec_driver_sql(
+                "SELECT current_database(), inet_server_addr(), current_setting('data_directory')"
+            ).one() == ("schulpilot_isolated_test", None, str(sock.parent / "database"))
+            assert db.exec_driver_sql("SELECT to_regclass('alembic_version')").scalar_one() is None
+
+    def upgrade(self, revision):
+        from cryptography.fernet import Fernet
+
+        root = CONFIG.parents[1]
+        subprocess.run(
+            [sys.executable, "-m", "alembic", "-c", str(root / "backend/alembic.ini"), "upgrade", revision],
+            cwd=root, env={
+                "PATH": "/usr/bin:/bin", "HOME": str(self.path), "DATA_DIR": str(self.path),
+                "ENVIRONMENT": "test", "MASTER_KEY": Fernet.generate_key().decode(),
+                "DATABASE_URL": self.url, "PYTHONPATH": str(root / "backend"),
+            },
+            check=True, capture_output=True, timeout=60,
+        )
+
+    def seed(self):
+        self.upgrade("0071")
+        with self.engine.begin() as db:
+            db.exec_driver_sql("CREATE TABLE caddy_release_fixture (item text PRIMARY KEY)")
+            db.exec_driver_sql("INSERT INTO caddy_release_fixture VALUES ('committed-before')")
+
+    def after_migration(self):
+        self.upgrade("0072")
+        with self.engine.begin() as db:
+            db.exec_driver_sql("INSERT INTO caddy_release_fixture VALUES ('committed-after')")
+
+    def status(self):
+        with self.engine.connect() as db:
+            revision = db.exec_driver_sql("SELECT version_num FROM alembic_version").scalar_one()
+            index = db.exec_driver_sql("SELECT to_regclass('ix_notebook_auto_job_id')").scalar_one()
+            rows = db.exec_driver_sql("SELECT item FROM caddy_release_fixture ORDER BY item").scalars().all()
+        return {"revision": revision, "has_new_index": index is not None, "rows": rows}
+
+
+@pytest.fixture
+def fixture_migration(tmp_path):
+    if os.environ.get("SCHULPILOT_TEST_CADDY_DB") != "1":
+        yield None
+        return
+    probe = FixtureMigration(tmp_path)
+    try:
+        probe.seed()
+        yield probe
+    finally:
+        probe.engine.dispose()
+
+
 @pytest.mark.skipif(not os.environ.get("SCHULPILOT_TEST_CADDY_BIN"), reason="explicit local Caddy binary required")
-def test_real_caddy_follows_checked_local_release_switch_and_back(tmp_path):
+def test_real_caddy_follows_checked_local_release_switch_and_back(tmp_path, fixture_migration):
     caddy = Path(os.environ["SCHULPILOT_TEST_CADDY_BIN"]).resolve(strict=True)
     assert caddy.is_file() and os.access(caddy, os.X_OK)
     for release in ("before", "after"):
@@ -113,7 +185,10 @@ def test_real_caddy_follows_checked_local_release_switch_and_back(tmp_path):
                 self.send_error(404)
                 return
             release = (tmp_path / "current").resolve().name
-            content = json.dumps({"fixture_release": release}).encode()
+            payload = {"fixture_release": release}
+            if fixture_migration is not None:
+                payload["database"] = fixture_migration.status()
+            content = json.dumps(payload).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(content)))
@@ -205,7 +280,9 @@ def test_real_caddy_follows_checked_local_release_switch_and_back(tmp_path):
                 else:
                     pytest.fail("Local Caddy did not start")
 
-                for release in ("before", "after", "before"):
+                for phase, release in enumerate(("before", "after", "before")):
+                    if phase == 1 and fixture_migration is not None:
+                        fixture_migration.after_migration()
                     switch(release)
                     status, headers, body = get("/work/parent/direct")
                     assert status == 200 and body == f"<h1>synthetic-{release}</h1>".encode()
@@ -213,7 +290,13 @@ def test_real_caddy_follows_checked_local_release_switch_and_back(tmp_path):
                     assert headers["x-frame-options"] == "DENY"
 
                     status, _, body = get("/api/health", OLD_HOST)
-                    assert status == 200 and json.loads(body) == {"fixture_release": release}
+                    expected_health = {"fixture_release": release}
+                    if fixture_migration is not None:
+                        expected_health["database"] = {
+                            "revision": "0071" if phase == 0 else "0072", "has_new_index": phase > 0,
+                            "rows": ["committed-before"] if phase == 0 else ["committed-after", "committed-before"],
+                        }
+                    assert status == 200 and json.loads(body) == expected_health
                     status, _, _ = get("/api/private-fixture")
                     assert status == 404  # No SPA fallback for API errors.
 

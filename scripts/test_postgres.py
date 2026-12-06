@@ -63,6 +63,7 @@ def child_environment(root: Path, socket: Path, *, database: str) -> dict[str, s
         if os.environ.get("DBUS_SESSION_BUS_ADDRESS") == address:
             result["DBUS_SESSION_BUS_ADDRESS"] = address
     for name in ("SCHULPILOT_LAB_SUDO_STDIN", "SCHULPILOT_TEST_REAL_SSH",
+                 "SCHULPILOT_TEST_CADDY_BIN", "SCHULPILOT_TEST_CADDY_SYSTEMD", "SCHULPILOT_TEST_CADDY_DB",
                  "CAPACITY_LARGE", "CAPACITY_FAMILIES", "CAPACITY_PNG", "CAPACITY_AVATAR_MIX",
                  "CAPACITY_OVERLAP_WORKER", "CAPACITY_DISK_STORAGE"):
         if name in os.environ:
