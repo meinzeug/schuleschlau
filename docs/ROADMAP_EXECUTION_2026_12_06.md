@@ -80,3 +80,23 @@ Aufgabenpaare schützen und für jeden zusätzlich freigegebenen Pfad eigene
 belegte Aufgabenkerne prüfen. Mehr Aufgaben ohne ausreichende
 Quellengrundlage bleiben ausgeschlossen. Die alte Zweier-Runde und ihre
 Bestandsantworten bleiben unverändert, bis der neue Pfad nachweislich trägt.
+
+## Teststand nach dem Umzug
+
+Der festgeschriebene JavaScript-Webbuild gelang. Die bekannte
+WebAssembly-Warnung von `flutter_tts` bleibt offen; es wurde kein
+Wasm-Build erfolgreich geprüft. Im neuen Klon bestanden 15 Flutter-Fälle
+für Heftrundenstatus und Fehleransicht, zwei isolierte Browser-Prüfungen
+des Heftwegs sowie 67 SQLite-Fälle zu Heftrunden und dem Medienadapter
+(ein Fall übersprungen). Dabei wurden künstliche Konten und keine echten
+Anbieteranfragen verwendet.
+
+Die sieben roten Abrechnungstests aus dem
+[GitHub-Lauf zu 7ca93aa4](https://github.com/meinzeug/schuleschlau/actions/runs/46238618277/job/141270300879)
+wurden lokal zusammen reproduziert. In `d5236f82` wurde nur die
+Test-Ersatzfunktion an den bereits vorhandenen Parameter
+`question_count` angepasst. Die Unterscheidung zwischen sicher vor
+Versand abgebrochenen Aufträgen und nicht belegbaren Kosten bleibt
+unverändert. Danach bestanden 27 SQLite-Fälle der Abrechnungs- und
+Fachzahlmodule sowie alle elf betroffenen Abrechnungsfälle auf isoliertem
+PostgreSQL. Das ist kein neuer vollständiger GitHub-CI-Lauf.
