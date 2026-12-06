@@ -77,6 +77,14 @@ und kein produktiver Rückweg wurden für diesen Bericht ausgeführt.
   Erstinstallationsfall benötigt einen separaten Testcluster. Diese Gruppe
   behandelt den lokalen Fehlerpfad, Installationsschutz und servergebundene
   Release-Zeitstempel unter künstlichen Bedingungen.
+- **Isolierte Wiederholung des ausgelassenen Erstinstallationsfalls:** Der
+  PostgreSQL-16-Test bestand über einen lokalen Unix-Socket auf tmpfs
+  (Quellstand `3dfa591f`). Die leere künstliche Testdatenbank wurde
+  akzeptiert, eine absichtlich befüllte abgelehnt. systemd wurde nur zu
+  neu erzeugten Testnamen abgefragt. GitHub CI führt diesen Fall zusätzlich
+  mit eigenem Prüfbericht aus; ein fehlender oder übersprungener Fall darf
+  nicht als bestanden zählen. Diese Probe ist kein echter Installations-,
+  Aktivierungs- oder Rückrolltest.
 - `python -m pytest -q scripts/tests/test_deploy_coordination.py
   scripts/tests/test_stage_release.py scripts/tests/test_deploy_repair_state.py
   scripts/tests/test_rollback_snapshot_feasibility.py

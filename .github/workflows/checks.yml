@@ -138,8 +138,17 @@ jobs:
           backend/tests/test_controller_media.py::test_media_return_cannot_record_exposure_after_child_session_revocation
           backend/tests/test_source_evaluation.py::test_child_or_family_erased_during_diagnosis_keeps_no_private_output
           --junitxml="${{ runner.temp }}/postgres-concurrency.xml"
+      - name: Exercise the first-install guard on a disposable local database
+        env:
+          TMPDIR: /dev/shm
+        run: >-
+          python scripts/test_postgres.py
+          scripts/tests/test_first_install_guard.py::test_fresh_database_and_systemd_states_on_disposable_cluster
+          --junitxml="${{ runner.temp }}/postgres-first-install.xml"
       - name: Reject skipped or incomplete PostgreSQL checks
-        run: python scripts/check_postgres_ci_results.py "${{ runner.temp }}/postgres-concurrency.xml"
+        run: >-
+          python scripts/check_postgres_ci_results.py "${{ runner.temp }}/postgres-concurrency.xml"
+          "${{ runner.temp }}/postgres-first-install.xml"
   flutter_tests:
     name: flutter-test-${{ matrix.shard }}
     runs-on: ubuntu-24.04
