@@ -102,6 +102,24 @@ def _decrypt_archive(backup, destination, key):
             raise
 
 
+def unpack_rehearsal_bundle(archive, destination):
+    """Check that the authenticated archive contains both restoration inputs."""
+    with tarfile.open(archive, mode="r:") as source:
+        members = source.getmembers()
+        dumps = [entry for entry in members if entry.name == "database.dump"]
+        uploads = [entry for entry in members if entry.name == "uploads"]
+        if len(dumps) != 1 or not dumps[0].isfile():
+            raise ValueError("Restore archive must contain one database dump")
+        if len(uploads) != 1 or not uploads[0].isdir():
+            raise ValueError("Restore archive must contain one upload directory")
+        # This is only a format preflight. pg_restore still checks the dump,
+        # and the upload directory's presence does not prove completeness.
+        with source.extractfile(dumps[0]) as dump:
+            if dump.read(5) != b"PGDMP":
+                raise ValueError("Restore archive has no custom-format PostgreSQL dump")
+        source.extractall(destination, members=members, filter="data")
+
+
 def cleanup_images(directory, retained, paths):
     # Only the two server-generated private JPEG filename families are accepted.
     if any(not re.fullmatch(r"(?:[a-f0-9]{32}|avatar-[a-f0-9]{64}-[a-f0-9]{32})\.jpg", name) for name in paths):
@@ -179,8 +197,7 @@ def restore():
             directory = Path(directory)
             archive = directory / "backup.tar"
             decrypt(backup, archive)  # authenticate before reading/extracting tar
-            with tarfile.open(archive) as source:
-                source.extractall(directory / "unpacked", filter="data")
+            unpack_rehearsal_bundle(archive, directory / "unpacked")
             command(["runuser", "-u", "postgres", "--", "createdb", "--owner=schulpilot", name])
             created = True
             with (directory / "unpacked/database.dump").open("rb") as source:

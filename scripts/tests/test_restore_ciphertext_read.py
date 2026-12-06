@@ -1,8 +1,10 @@
 """Artificial authenticated archives only; no backup paths, keys or databases."""
 
+import hashlib
 import importlib
 import io
 import os
+import tarfile
 from pathlib import Path
 
 import pytest
@@ -100,3 +102,57 @@ def test_authenticated_open_file_replaced_by_another_path_is_not_accepted(restor
     with pytest.raises(ValueError, match="changed during"):
         restore._decrypt_archive(source, output, KEY)
     assert not output.exists()
+
+
+@pytest.mark.parametrize("with_upload", [False, True])
+def test_current_backup_writer_supplies_both_rehearsal_inputs(restore, tmp_path, monkeypatch, with_upload):
+    backup = importlib.import_module("backup")
+    data_dir = tmp_path / "synthetic-store"
+    uploads = data_dir / "uploads"
+    uploads.mkdir(parents=True)
+    (data_dir / "erasure-ledger.jsonl").touch(mode=0o600)
+    key = tmp_path / "synthetic-key"
+    key.write_bytes(KEY)
+    if with_upload:
+        (uploads / "fixture.jpg").write_bytes(b"synthetic upload")
+
+    def artificial_dump(args, *, stdout, check):
+        assert args[-3:] == ["pg_dump", "--format=custom", "schulpilot"]
+        assert check
+        stdout.write(b"PGDMPsynthetic body")
+
+    monkeypatch.setattr(backup.subprocess, "run", artificial_dump)
+    encrypted = backup.create_backup(tmp_path / "backups", data_dir, key)
+    decrypted = tmp_path / "decrypted.tar"
+    restore._decrypt_archive(encrypted, decrypted, hashlib.sha256(KEY).digest())
+    out = tmp_path / "unpacked"
+    restore.unpack_rehearsal_bundle(decrypted, out)
+
+    assert (out / "database.dump").read_bytes() == b"PGDMPsynthetic body"
+    assert (out / "uploads").is_dir()
+    assert sorted(p.name for p in (out / "uploads").iterdir()) == (["fixture.jpg"] if with_upload else [])
+
+
+@pytest.mark.parametrize(
+    ("dump_contents", "include_uploads", "message"),
+    [(None, True, "one database dump"),
+     (b"not a custom dump", True, "custom-format PostgreSQL dump"),
+     (b"PGDMPsynthetic body", False, "one upload directory")],
+)
+def test_incomplete_rehearsal_bundle_is_rejected_before_extraction(
+    restore, tmp_path, dump_contents, include_uploads, message,
+):
+    archive = tmp_path / "synthetic.tar"
+    with tarfile.open(archive, "w") as bundle:
+        if dump_contents is not None:
+            entry = tarfile.TarInfo("database.dump")
+            entry.size = len(dump_contents)
+            bundle.addfile(entry, io.BytesIO(dump_contents))
+        if include_uploads:
+            entry = tarfile.TarInfo("uploads")
+            entry.type = tarfile.DIRTYPE
+            bundle.addfile(entry)
+    destination = tmp_path / "unpacked"
+    with pytest.raises(ValueError, match=message):
+        restore.unpack_rehearsal_bundle(archive, destination)
+    assert not destination.exists()
