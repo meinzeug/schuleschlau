@@ -69,6 +69,18 @@ wurde separat mit fünf gespeicherten Testaufgaben und erneutem Öffnen nach
 Aufgabe zwei geprüft. Eine Live-Freigabe oder allgemeine Freigabe für
 andere Fächer ergibt sich daraus nicht.
 
+**Isolierte Anbieterprobe am 06.12.2026:** Auf Basis von `264b9e70`
+erzeugte ein einziger Aufruf über OpenRouter (`openai/gpt-6.1-sol`,
+fest an den geprüften Endpunkt gebunden) fünf Aufgaben aus der
+festen künstlichen Bruchquelle. Die Runde wurde in einer frischen
+SQLite-Testdatenbank gespeichert und als Kind wieder geöffnet;
+die ursprüngliche Runde blieb erhalten und Lösungen blieben verborgen.
+Der Test verbuchte 0,004174 USD bei 0,10 USD Reservierung. Vor der
+Verkleinerung der Anfrage hatte dieselbe Grenze den Aufruf vor
+Versand mit null Kosten gestoppt. Es wurden weder echte Kinderinhalte
+noch die produktive Lerndatenbank für den Test verwendet. Kein
+Live-Deployment; Freigabe und breitere Abnahme bleiben offen.
+
 Bei unbekannter Fachidentität bleibt die bisherige Automatik erhalten. Es gibt
 keinen Nachweis für jede Anzahl und jeden Fachplaner. Die [isolierte
 Anbieterprobe](SUBJECT_ROUND_COUNTS_PROVIDER_PROBE.md)
