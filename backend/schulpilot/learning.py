@@ -1,3 +1,4 @@
+import math
 import re
 import unicodedata
 from datetime import datetime, timedelta
@@ -517,6 +518,11 @@ def unit_source_projection(db, unit):
     return result
 
 
+def _public_attempt_time(value):
+    """JSON has no non-finite timestamps; preserve unknown time explicitly."""
+    return value if math.isfinite(value) else None
+
+
 def unit_data(db, unit, include_answers=False, *, include_progress=True):
     from . import adaptive_plan, coaching
     from .attempt_order import question_order
@@ -531,7 +537,7 @@ def unit_data(db, unit, include_answers=False, *, include_progress=True):
     for row in db.scalars(select(AttemptAssessment).where(AttemptAssessment.attempt_id.in_([a.id for a in attempts]))
                            .order_by(AttemptAssessment.created, AttemptAssessment.id)):
         history.setdefault(row.attempt_id, []).append({"previous_outcome": row.previous_outcome,
-            "outcome": row.outcome, "rules_version": row.rules_version, "created": row.created})
+            "outcome": row.outcome, "rules_version": row.rules_version, "created": _public_attempt_time(row.created)})
     session = session_projection(db, unit, include_draft=not include_answers)
     entry = session.get("learning_path")
     prior = next((step for step in (entry or {}).get("steps", []) if step["kind"] == "prior_check"), None)
@@ -562,7 +568,8 @@ def unit_data(db, unit, include_answers=False, *, include_progress=True):
                 value["options"] = [pair.split("|")[0] for pair in q["options"]]
                 value["choices"] = sorted(pair.split("|")[1] for pair in q["options"])
         value["attempts"] = [
-            {"id": a.id, "answer": a.answer, "outcome": a.outcome, "assisted": a.assisted, "created": a.created,
+            {"id": a.id, "answer": a.answer, "outcome": a.outcome, "assisted": a.assisted,
+             "created": _public_attempt_time(a.created),
              "evaluation": a.evaluation, "input_method": a.input_method, "assessment_history": history.get(a.id, [])}
             for a in sorted((a for a in attempts if a.question_id == q["id"]), key=question_order)
         ]

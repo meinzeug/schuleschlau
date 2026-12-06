@@ -1503,6 +1503,13 @@ Bei der Bestandsaufnahme vom 31.10. waren physische Android- und aktuelle sichtb
 
 - [ ] **P1 – Alle Kinderansichten sprachlich und in ihrer Bedienung entrümpeln**
 
+  - [x] **Alte Lernrunden trotz unbekannter gespeicherter Antwortzeit öffnen.**
+    Nicht endliche Zeiten von Antworten und Nachbewertungen erscheinen in
+    der Runde und in der ausführlichen Übersicht als unbekannt. Die
+    gespeicherten Antworten und Bewertungen bleiben unverändert, gültige
+    Zeitpunkte sichtbar. Mit künstlichen Daten in Kinder- und Elternzugang,
+    SQLite, PostgreSQL und relevanten Flutter-Ansichten geprüft.
+
   - [x] **Fotozugang bei einer Hausaufgaben-Rückfrage vereinfachen.** Ist ein
     bestätigtes Foto vorhanden, erscheint die Fotoaktion nur einmal direkt
     neben der Rückfrage. Öffnen und Schließen erhalten den eingegebenen Text;

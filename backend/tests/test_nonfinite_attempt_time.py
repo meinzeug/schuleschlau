@@ -2,7 +2,7 @@
 import math
 
 import pytest
-from schulpilot.db import DB, Attempt, LearningUnit
+from schulpilot.db import DB, Attempt, AttemptAssessment, LearningUnit
 from schulpilot.learning_progress import read_ledger, totals
 from sqlalchemy import select
 from test_learning import child_client, prepared
@@ -119,7 +119,6 @@ def test_today_remains_available_with_completed_unrelated_round_and_unknown_time
         assert response.json()['subject_progress'][0]['independent_tasks'] == 0
 
 
-@pytest.mark.xfail(strict=True, reason='Legacy overview still serializes the damaged raw timestamp')
 def test_uncompacted_overview_lists_other_rounds_without_fake_questions(api):
     import copy
 
@@ -140,14 +139,42 @@ def test_uncompacted_overview_lists_other_rounds_without_fake_questions(api):
             assert response.status_code == 200, response.text
             units = {item['id']: item for item in response.json()['units']}
             assert other_id in units and unit_id in units
+            marked = next(q for q in units[unit_id]['questions'] if q['id'] == 'sum')
+            assert marked['attempts'][0]['created'] is None
 
 
-@pytest.mark.xfail(strict=True, reason='Round serialization still emits non-finite attempt timestamps')
-def test_affected_round_should_not_return_an_internal_error(api):
+@pytest.mark.parametrize("stamp", [float("inf"), float("-inf"), float("nan")], ids=["inf", "-inf", "nan"])
+def test_affected_round_stays_readable_with_unknown_attempt_and_assessment_times(api, stamp):
     demo, unit_id = prepared(api)
     with DB.begin() as db:
-        db.add(Attempt(unit_id=unit_id, question_id='sum', answer='synthetic', outcome='correct', assisted=False,
-                       evaluation={'attempt_number': 1}, created=float('inf')))
+        if math.isnan(stamp) and db.bind.dialect.name == "sqlite":
+            pytest.skip("SQLite normalizes NaN to NULL; the column disallows NULL")
+        unknown = Attempt(unit_id=unit_id, question_id="sum", answer="synthetic", outcome="correct", assisted=False,
+                          evaluation={"attempt_number": 1}, created=stamp)
+        known = Attempt(unit_id=unit_id, question_id="sum", answer="second synthetic response",
+                        outcome="incorrect", assisted=True, evaluation={"attempt_number": 2}, created=123.25)
+        db.add_all((unknown, known))
+        db.flush()
+        revised = AttemptAssessment(attempt_id=known.id, rules_version="synthetic-v1",
+                                    previous_outcome="uncertain", outcome=known.outcome,
+                                    evaluation={}, created=stamp)
+        db.add(revised)
+        db.flush()
+        unknown_id, known_id, revised_id = unknown.id, known.id, revised.id
     with child_client(demo) as child:
-        response = child.get(f'/api/units/{unit_id}')
-        assert response.status_code != 500
+        for reader in (child, api):
+            response = reader.get(f"/api/units/{unit_id}")
+            assert response.status_code == 200
+            question = next(q for q in response.json()["questions"] if q["id"] == "sum")
+            entries = {item["id"]: item for item in question["attempts"]}
+            assert entries[unknown_id]["created"] is None
+            assert entries[unknown_id]["answer"] == "synthetic"
+            assert entries[unknown_id]["outcome"] == "correct"
+            assert entries[known_id]["created"] == 123.25
+            assert entries[known_id]["assessment_history"] == [{
+                "previous_outcome": "uncertain", "outcome": "incorrect",
+                "rules_version": "synthetic-v1", "created": None,
+            }]
+    with DB() as db:
+        for raw in (db.get(Attempt, unknown_id).created, db.get(AttemptAssessment, revised_id).created):
+            assert math.isnan(raw) if math.isnan(stamp) else raw == stamp

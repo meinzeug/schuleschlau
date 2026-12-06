@@ -127,6 +127,7 @@ jobs:
           backend/tests/test_grade_pdf_imports.py::test_parallel_preview_upload_rechecks_idempotency_after_unlocked_parsing
           backend/tests/test_recall_planning_journey.py
           backend/tests/test_restore_push_consent.py::test_postgresql_backup_0046_real_migration_and_restore
+          'backend/tests/test_nonfinite_attempt_time.py::test_affected_round_stays_readable_with_unknown_attempt_and_assessment_times[nan]'
           backend/tests/test_retention_family_call_race.py::test_page_retention_defers_newly_linked_unit_until_next_ordered_pass
           'backend/tests/test_fraction_practice_extended_worker.py::test_child_request_uses_exact_approved_plan_or_retains_two_task_path[three]'
           'backend/tests/test_fraction_practice_extended_worker.py::test_child_request_uses_exact_approved_plan_or_retains_two_task_path[four]'

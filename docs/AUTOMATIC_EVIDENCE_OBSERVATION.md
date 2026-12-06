@@ -208,9 +208,13 @@ Sortierpfaden jetzt durch typ- und wertegeprüfte Ausdrücke vermieden;
 beschädigte Belege werden konservativ eingeordnet und nicht verändert. Die
 reguläre Startprojektion wird vor dem Commit erstellt, sodass ihr Scheitern
 den Start zurückrollt. Dies sichert keine spätere HTTP-Serialisierung oder
-Netzwerkzustellung ab. Andere Kompetenzprojektionen sind separat zu prüfen;
-ein nicht endlicher Zeitstempel kann weitere Antwortpfade weiterhin
-unterbrechen. Der vollständige Evidenzversionszähler bleibt offen.
+Netzwerkzustellung ab. In der Rundenansicht und der älteren ausführlichen
+Übersicht werden nicht endliche Zeitstempel einer gespeicherten Antwort
+oder Nachbewertung nun als unbekannt ausgegeben, statt den ganzen Abruf
+scheitern zu lassen. Gültige Zeitpunkte und die gespeicherten Antworten
+und Bewertungen bleiben unverändert. Geprüft für Kinder und Eltern;
+andere Zeitvergleiche und der vollständige Evidenzversionszähler bleiben
+offen.
 
 Eine ausdrückliche Neuvorbereitung derselben bereits gespeicherten Etappe ist
 noch nicht verfügbar. Der bestehende Generator lehnt eine belegte `unit_id`
