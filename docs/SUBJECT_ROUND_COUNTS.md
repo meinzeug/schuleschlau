@@ -63,8 +63,12 @@ Doppelte JSON-Schlüssel und zusätzliche Felder werden nicht übernommen;
 Einführung und Tipps dürfen keine Ziffern enthalten. Der Speicherweg prüft
 den aktuellen Lernverlauf, die Quelle
 und alle Grafiken nochmals gegen den festen Plan. Künstliche Backendtests
-prüfen eine gespeicherte Fünferrunde, unveränderte vorherige Antworten und
-fehlende, doppelte oder veraltete Aufgaben. Die Flutter-Kinderansicht
+prüfen drei, vier und fünf Aufgaben über Kinder-API, Worker, Speicherung
+und erneutes Öffnen, einschließlich unveränderter vorheriger Antworten.
+Die geprüfte Aufgabenreihenfolge und die serverseitigen Lösungspaare
+bleiben beim Speichern erhalten; beim erneuten Öffnen werden die Lösungen
+nicht an Kinder ausgeliefert. Weitere Fälle prüfen fehlende, doppelte
+oder veraltete Aufgaben. Die Flutter-Kinderansicht
 wurde separat mit fünf gespeicherten Testaufgaben und erneutem Öffnen nach
 Aufgabe zwei geprüft. Eine Live-Freigabe oder allgemeine Freigabe für
 andere Fächer ergibt sich daraus nicht.

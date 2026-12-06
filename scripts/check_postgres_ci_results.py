@@ -38,6 +38,12 @@ REQUIRED_LIFECYCLE_TESTS = {
     ("backend.tests.test_learning_tips", "test_family_permission_change_during_tip_admission_does_not_save_rejection"),
     ("backend.tests.test_controller_media", "test_media_return_cannot_record_exposure_after_child_session_revocation"),
 } | {
+    (
+        "backend.tests.test_fraction_practice_extended_worker",
+        f"test_child_request_uses_exact_approved_plan_or_retains_two_task_path[{count}]",
+    )
+    for count in ("three", "four")
+} | {
     ("backend.tests.test_automatic_evidence_guard", f"test_grade_revision_during_automatic_preparation[{when}]")
     for when in ("building_payload", "provider_call")
 } | {

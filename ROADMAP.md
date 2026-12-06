@@ -25,10 +25,14 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
   fand fünf Aufgaben in der Mathematik-Einstiegsrunde und je zwei in der
   Biologie-Einstiegs- und Folgeetappe. Der Mathe-Testlauf endete formal mit
   einem Fehler: Der gespeicherte Plan hatte nur einen Block; eine Mathe-
-  Folgeetappe ist nicht geprüft. Weitere Fächer und die Verbindung dieses
-  Anbieterlaufs mit einer sichtbaren Geräteprüfung bleiben offen. Gezielte
-  Anschlussübungen nutzen weiterhin zwei gebundene Aufgaben; Klassenarbeiten
-  und Vokabeln besitzen eigene Pläne. Diese Ausnahmen sind in den
+  Folgeetappe aus diesem Paketlauf ist nicht geprüft. Gezielte Anschlussübungen
+  bleiben regulär beim Zweierpfad. Unter einer standardmäßig ausgeschalteten
+  Option wurden drei, vier und fünf Aufgaben für bestätigte unechte Brüche
+  in Kinder-API und Worker mit künstlichen Daten gespeichert und erneut
+  geöffnet; fünf Aufgaben wurden zusätzlich mit einem echten Anbieter
+  isoliert geprüft. Das ist keine Live-Freigabe. Weitere Fächer und die
+  gemeinsame Geräteabnahme bleiben offen. Klassenarbeiten und Vokabeln
+  besitzen eigene Pläne. Diese Ausnahmen sind in den
   [Lernvorgaben](docs/SUBJECT_ROUND_COUNTS.md) benannt; der Hauptpunkt bleibt offen.
 
 - [x] **Fuxnoten-Druckansicht für wiederholten Notenimport lesen.** Das aktuelle

@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from schulpilot import coaching, providers
 from schulpilot import unit_fraction_compositions as composition
 from schulpilot.config import settings
-from schulpilot.db import DB, Child, Job, LearningUnit, Material, SchoolDay, UnitCoaching, UnitSource, Usage
+from schulpilot.db import DB, Attempt, Child, Job, LearningUnit, Material, SchoolDay, UnitCoaching, UnitSource, Usage
 from schulpilot.main import app
 from sqlalchemy import select
 from test_coaching import process_next
@@ -20,12 +20,12 @@ from test_presentation_capability_paths import _config
 from test_unit_fraction_practice import setup_practice
 
 
-def seed_review(unit_id, *, separate_day=False):
+def seed_review(unit_id, *, separate_day=False, requested_count=5):
     with DB.begin() as db:
         unit = db.get(LearningUnit, unit_id)
         child = db.get(Child, unit.child_id)
         child.preferences = {**child.preferences, "weekdays": list(range(7)),
-                             "subject_question_counts": {unit.subject_id: 5}}
+                             "subject_question_counts": {unit.subject_id: requested_count}}
         child.preferences_revision += 1
         if separate_day:
             day = SchoolDay(child_id=child.id, school_date="2026-10-15", stage="ready")
@@ -43,17 +43,26 @@ def seed_review(unit_id, *, separate_day=False):
         return old_questions, old_review, original_source
 
 
-@pytest.mark.parametrize("scenario", ["five", "flag_off", "insufficient", "source_before", "source_during", "history_during"])
+@pytest.mark.parametrize("scenario", ["three", "four", "five", "flag_off", "insufficient", "source_before", "source_during", "history_during"])
 def test_child_request_uses_exact_approved_plan_or_retains_two_task_path(household, monkeypatch, scenario):
     content = LITERAL if scenario == "insufficient" else RULE
     unit_id, payload, old_binding, _ = setup_practice(household, two_focus=True, content=content)
     _config("openrouter")
     object.__setattr__(settings, "extended_fraction_practice_enabled", scenario != "flag_off")
-    old_questions, old_review, original_source = seed_review(unit_id, separate_day=scenario == "history_during")
+    requested = {"three": 3, "four": 4}.get(scenario, 5)
+    old_questions, old_review, original_source = seed_review(
+        unit_id, separate_day=scenario == "history_during", requested_count=requested
+    )
+    attempts = select(Attempt.id, Attempt.question_id, Attempt.answer, Attempt.outcome, Attempt.assisted).where(
+        Attempt.unit_id == unit_id
+    ).order_by(Attempt.id)
+    with DB() as db:
+        old_attempts = db.execute(attempts).all()
+        assert len(old_attempts) == 2
 
-    selected = 2 if scenario in ("flag_off", "insufficient") else 5
-    binding = composition.extended_binding(payload, count=5) if selected == 5 else old_binding
-    if selected == 5:
+    selected = 2 if scenario in ("flag_off", "insufficient") else requested
+    binding = composition.extended_binding(payload, count=selected) if selected > 2 else old_binding
+    if selected > 2:
         output = compact_wire(binding)
     else:
         output = wire(binding)
@@ -88,16 +97,16 @@ def test_child_request_uses_exact_approved_plan_or_retains_two_task_path(househo
         if scenario == "flag_off":
             assert "practice_question_count" not in projection
         else:
-            assert projection["practice_requested_count"] == 5
+            assert projection["practice_requested_count"] == requested
             assert projection["practice_question_count"] == selected
         assert "practice_plan" not in projection and "fingerprint" not in projection
         with DB.begin() as db:
             job = db.get(Job, job_id)
             plan = job.payload["practice_plan"]
-            assert plan["requested_count"] == 5
+            assert plan["requested_count"] == requested
             assert plan["effective_count"] == selected
-            assert plan["version"] == (2 if selected == 5 else 1)
-            assert ("fingerprint" in plan) == (selected == 5)
+            assert plan["version"] == (2 if selected > 2 else 1)
+            assert ("fingerprint" in plan) == (selected > 2)
             if scenario == "source_before":
                 db.get(Material, original_source).revision += 1
         assert process_next() == job_id
@@ -107,6 +116,7 @@ def test_child_request_uses_exact_approved_plan_or_retains_two_task_path(househo
             usage = db.scalar(select(Usage).where(Usage.job_id == job_id))
             item = db.get(UnitCoaching, unit_id)
             assert db.get(LearningUnit, unit_id).questions == old_questions
+            assert db.execute(attempts).all() == old_attempts
             if scenario.startswith("source_") or scenario == "history_during":
                 assert job.status == "failed"
                 if scenario == "history_during":
@@ -122,6 +132,12 @@ def test_child_request_uses_exact_approved_plan_or_retains_two_task_path(househo
                 assert reopened.status_code == 200
                 questions = reopened.json()["questions"]
                 assert len(questions) == selected and all("answer" not in q for q in questions)
+                if selected > 2:
+                    expected = [entry["question_core"] for entry in binding.candidates if entry.get("planned_practice")]
+                    assert [(q["id"], q["learning_goal_id"], q["answer"]) for q in persisted.questions] == [
+                        (q["id"], q["learning_goal_id"], q["answer"]) for q in expected
+                    ]
+                    assert [q["id"] for q in questions] == [q["id"] for q in expected]
                 assert usage.cost_micros == 1000
         assert len(current["questions"]) == len(old_questions)
     assert len(calls) == int(scenario != "source_before")
