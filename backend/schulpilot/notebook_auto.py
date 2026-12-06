@@ -188,18 +188,21 @@ def failed_source(db, job, child):
     """Return only the still-current source of this failed auto intent."""
     if job.kind != "unit" or job.status != "failed" or job.child_id != child.id:
         return None
-    row = db.execute(select(NotebookAutoIntent, Material).select_from(NotebookAutoIntent).join(
-        Material, Material.id == NotebookAutoIntent.material_id).where(
-        NotebookAutoIntent.job_id == job.id, NotebookAutoIntent.child_id == job.child_id,
-        NotebookAutoIntent.family_id == child.family_id,
-        NotebookAutoIntent.status.in_(("queued", "blocked")), Material.child_id == job.child_id,
-        Material.confirmed.is_(True), Material.purpose == "notebook",
-        Material.revision == NotebookAutoIntent.revision,
-    ).options(load_only(NotebookAutoIntent.id), load_only(Material.id, Material.revision))).first()
-    if row:
-        _, material = row
-        if _includes_source(job.payload, material):
-            return material.id
+    # Check every link before filtering by source; a hidden, stale or
+    # foreign second intent still makes the job's origin ambiguous.
+    intents = list(db.scalars(select(NotebookAutoIntent).where(
+        NotebookAutoIntent.job_id == job.id,
+    ).limit(2)))
+    if len(intents) != 1:
+        return None
+    intent = intents[0]
+    if intent.family_id != child.family_id or _bound_job_origin(
+            intent, job, allowed_status=("queued", "blocked")) is None:
+        return None
+    material = db.get(Material, intent.material_id)
+    if (material is not None and material.child_id == child.id and material.confirmed
+            and material.purpose == "notebook" and material.revision == intent.revision):
+        return material.id
     return None
 
 

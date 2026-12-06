@@ -94,12 +94,15 @@ def test_completed_job_with_invalid_unit_id_stays_readable_and_blocked(notebook,
     assert counts(notebook.child["id"]) == before
 
 
-def test_failed_job_exposes_only_current_source_and_explicit_manual_start(notebook):
+@pytest.mark.parametrize("legacy", [False, True])
+def test_failed_job_exposes_only_current_source_and_explicit_manual_start(notebook, legacy):
     intent_id, _ = prepare(notebook)
     notebook_auto.advance_one()
     with DB.begin() as db:
         intent = db.get(NotebookAutoIntent, intent_id)
         job = db.get(Job, intent.job_id)
+        if legacy:
+            job.payload = {key: value for key, value in job.payload.items() if key != "automatic_notebook_intent"}
         job.status = "failed"
         job_id = job.id
     notebook_auto.advance_one()
@@ -116,6 +119,31 @@ def test_failed_job_exposes_only_current_source_and_explicit_manual_start(notebo
     with DB.begin() as db:
         db.get(Material, notebook.refs[0]["id"]).revision += 1
     assert notebook.client.get(f"/api/jobs/{job_id}").json()["notebook_retry_material_id"] is None
+
+
+@pytest.mark.parametrize("inconsistency", ["origin", "idempotency", "duplicate"])
+def test_failed_job_with_unverified_origin_has_no_retry_link(notebook, inconsistency):
+    intent_id, _ = prepare(notebook)
+    notebook_auto.advance_one()
+    with DB.begin() as db:
+        intent = db.get(NotebookAutoIntent, intent_id)
+        job = db.get(Job, intent.job_id)
+        job.status = "failed"
+        job_id = job.id
+        if inconsistency == "origin":
+            job.payload = {**job.payload, "completion_origin": {}}
+        elif inconsistency == "idempotency":
+            job.idempotency = "inconsistent-notebook-job"
+        else:
+            db.add(NotebookAutoIntent(child_id=intent.child_id, material_id=notebook.refs[1]["id"],
+                revision=notebook.refs[1]["revision"], user_id=intent.user_id, session_id=intent.session_id,
+                family_id=intent.family_id, selection={}, status="blocked", job_id=job_id))
+    before = counts(notebook.child["id"])
+    assert item(notebook)["automatic_preparation"] == {"status": "blocked"}
+    response = notebook.client.get(f"/api/jobs/{job_id}")
+    assert response.status_code == 200
+    assert response.json()["notebook_retry_material_id"] is None
+    assert counts(notebook.child["id"]) == before
 
 
 def test_explicit_parent_assignment_not_blocked_by_pending_auto_intent(notebook):
