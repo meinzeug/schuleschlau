@@ -17,6 +17,21 @@ VOLUME_CONFIG = Path("/etc/schulpilot/backup-volume.uuid")
 BACKUP_DIRECTORY = Path("/var/backups/schulpilot")
 
 
+_ARCHIVE_ID_FIELDS = ("st_dev", "st_ino", "st_size", "st_mtime_ns", "st_ctime_ns")
+
+
+def archive_identity(info):
+    """Local identity of a particular protected backup, not its contents."""
+    return {key: getattr(info, key) for key in _ARCHIVE_ID_FIELDS}
+
+
+def valid_archive_identity(value):
+    return (isinstance(value, dict) and set(value) == set(_ARCHIVE_ID_FIELDS)
+            and all(type(value[key]) is int and value[key] >= 0 for key in _ARCHIVE_ID_FIELDS)
+            and value["st_ino"] > 0 and value["st_size"] > 32
+            and min(value["st_mtime_ns"], value["st_ctime_ns"]) > 0)
+
+
 @contextmanager
 def operation_lock(path: Path, *, exclusive: bool):
     flags = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC

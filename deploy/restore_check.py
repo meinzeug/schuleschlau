@@ -18,7 +18,7 @@ import uuid
 from pathlib import Path
 
 from backup import sync_directory
-from backup_storage import guarded_operation
+from backup_storage import archive_identity, guarded_operation
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from ledger_snapshot import backup_lock, locked_journal
 from monitor import environment
@@ -50,12 +50,9 @@ def synchronized_retention_time():
     return current
 
 
-def _archive_identity(info):
-    return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
-
-
 def _decrypt_stream(source, output, key):
-    if source.read(4) != b"SPB1":
+    header = source.read(4)
+    if header != b"SPB1":
         raise ValueError("Unsupported backup format")
     nonce = source.read(12)
     if len(nonce) != 12 or source.seek(0, os.SEEK_END) <= 32:
@@ -64,22 +61,26 @@ def _decrypt_stream(source, output, key):
     tag = source.read(16)
     if len(tag) != 16:
         raise ValueError("Incomplete backup authentication tag")
+    digest = hashlib.sha256(header + nonce)
     decryptor = Cipher(algorithms.AES(key), modes.GCM(nonce, tag)).decryptor()
-    decryptor.authenticate_additional_data(b"SPB1")
+    decryptor.authenticate_additional_data(header)
     source.seek(16)
     remaining = end - 16
     while remaining:
         chunk = source.read(min(1024 * 1024, remaining))
         if not chunk:
             raise ValueError("Backup ended before its authentication tag")
+        digest.update(chunk)
         output.write(decryptor.update(chunk))
         remaining -= len(chunk)
     output.write(decryptor.finalize())
+    digest.update(tag)
+    return digest.hexdigest()
 
 
 def decrypt(backup, destination):
     key = hashlib.sha256(Path("/etc/schulpilot/backup.key").read_bytes()).digest()
-    _decrypt_archive(backup, destination, key)
+    return _decrypt_archive(backup, destination, key)
 
 
 def _decrypt_archive(backup, destination, key):
@@ -93,10 +94,12 @@ def _decrypt_archive(backup, destination, key):
         try:
             with destination.open("xb") as output:
                 created = True
-                _decrypt_stream(source, output, key)
-            if (_archive_identity(before) != _archive_identity(os.fstat(source.fileno()))
-                    or _archive_identity(before) != _archive_identity(backup.lstat())):
+                checksum = _decrypt_stream(source, output, key)
+            identity = archive_identity(before)
+            if (identity != archive_identity(os.fstat(source.fileno()))
+                    or identity != archive_identity(backup.lstat())):
                 raise ValueError("Backup changed during authenticated read")
+            return identity, checksum
         except Exception:
             if created:
                 destination.unlink(missing_ok=True)
@@ -248,7 +251,8 @@ def restore():
         with tempfile.TemporaryDirectory(prefix="schulpilot-restore-") as directory:
             directory = Path(directory)
             archive = directory / "backup.tar"
-            decrypt(backup, archive)  # authenticate before reading/extracting tar
+            # Authenticate before extracting; record exactly the file we checked.
+            report["archive_identity"], report["archive_sha256"] = decrypt(backup, archive)
             unpack_rehearsal_bundle(archive, directory / "unpacked")
             command(["runuser", "-u", "postgres", "--", "createdb", "--owner=schulpilot", name])
             created = True

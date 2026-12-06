@@ -1,6 +1,7 @@
 """Retention checks operate only on synthetic files and temporary locks."""
 
 import fcntl
+import hashlib
 import importlib.util
 import json
 import os
@@ -71,6 +72,56 @@ def test_invalid_fresh_backup_or_restore_report_preserves_all_expired_copies(sna
     with retention.backup_lock(directory, exclusive=True), pytest.raises(RuntimeError):
         retention.prune(directory, NOW, report, dry_run=False)
     assert older.exists()
+
+
+def test_archive_binding_accepts_the_same_verified_file(snapshot):
+    directory, latest, older, report = snapshot
+    report["archive_identity"] = retention.archive_identity(latest.stat())
+    report["archive_sha256"] = hashlib.sha256(latest.read_bytes()).hexdigest()
+    with retention.backup_lock(directory, exclusive=True):
+        assert retention.prune(directory, NOW, report, dry_run=True) == 1
+    assert latest.exists() and older.exists()
+
+
+def test_archive_binding_does_not_read_whole_backup_when_nothing_can_be_pruned(snapshot, monkeypatch):
+    directory, latest, older, report = snapshot
+    report["archive_identity"] = retention.archive_identity(latest.stat())
+    report["archive_sha256"] = hashlib.sha256(latest.read_bytes()).hexdigest()
+    older.rename(directory / "synthetic-outside-retention")
+
+    def unexpected(*args):
+        pytest.fail("A no-op retention scan must not stream the archive")
+
+    monkeypatch.setattr(retention, "_verify_archive_bytes", unexpected)
+    with retention.backup_lock(directory, exclusive=True):
+        assert retention.prune(directory, NOW, report, dry_run=True) == 0
+
+
+@pytest.mark.parametrize("change", ["replaced", "rewritten", "invalid_metadata", "missing_checksum"])
+def test_archive_binding_rejects_changed_file_before_retention(snapshot, monkeypatch, change):
+    directory, latest, older, report = snapshot
+    original = latest.stat()
+    report["archive_identity"] = retention.archive_identity(original)
+    report["archive_sha256"] = hashlib.sha256(latest.read_bytes()).hexdigest()
+    if change == "replaced":
+        copy = directory / "synthetic-copy"
+        copy.write_bytes(latest.read_bytes())
+        os.utime(copy, ns=(original.st_atime_ns, original.st_mtime_ns))
+        copy.replace(latest)
+    elif change == "rewritten":
+        latest.write_bytes(b"SPB1" + b"y" * 32)
+        os.utime(latest, ns=(original.st_atime_ns, original.st_mtime_ns))
+        # Some filesystems give adjacent writes the same ctime and mtime.
+        monkeypatch.setattr(retention, "archive_identity", lambda info: dict(report["archive_identity"]))
+    elif change == "invalid_metadata":
+        report["archive_identity"]["st_ino"] = True
+    else:
+        report.pop("archive_sha256")
+    with retention.backup_lock(directory, exclusive=True), pytest.raises(
+        RuntimeError, match="restore archive.*(changed|binding)"
+    ):
+        retention.prune(directory, NOW, report, dry_run=True)
+    assert latest.exists() and older.exists()
 
 
 def test_new_file_time_or_newer_backup_name_fails_closed(snapshot):

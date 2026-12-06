@@ -123,6 +123,17 @@ und kein produktiver Rückweg wurden für diesen Bericht ausgeführt.
   Synchronisieren der Datei oder des Verzeichnisses führen nicht zu einer
   Erfolgsmeldung. Die Prüfung umfasst die Reihenfolge der Schreibvorgänge,
   nicht das Verhalten bei einem echten Stromausfall.
+- **Zuordnung zur geprüften lokalen Sicherungsdatei:** Neue Berichte
+  erfassen nach erfolgreicher Authentifizierung die lokale Dateikennung,
+  Größe, Zeitmerkmale und die SHA-256-Prüfsumme der verschlüsselten Datei.
+  Die Aufbewahrungsprüfung vergleicht die Dateimerkmale unter der vorhandenen
+  Sperre. Wenn alte Dateien als Löschkandidaten vorliegen, vergleicht sie
+  zusätzlich die verschlüsselten Bytes, weil Dateizeitmerkmale bei sehr nahen
+  Schreibvorgängen gleich bleiben können. Ohne Kandidaten findet kein
+  zusätzlicher vollständiger Lesevorgang statt. Ältere Berichte ohne
+  Zuordnung behalten die bisherige Prüfung, bis ein neuer Bericht vorliegt.
+  Das ist keine Entschlüsselung durch den Aufbewahrungsdienst und kein
+  Nachweis für eine Offsite-Kopie oder vollständige Löschhistorie.
 - **Älteres Schema als echte PostgreSQL-Sicherung:** Eine mit Alembic
   tatsächlich auf Stand `0046` angelegte Testdatenbank mit künstlichen
   Familien- und Push-Datensätzen wurde per `pg_dump` gesichert und separat

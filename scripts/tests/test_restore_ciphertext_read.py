@@ -39,7 +39,9 @@ def archive(path, *, ciphertext=None):
 def test_private_regular_ciphertext_can_be_authenticated(restore, tmp_path):
     source = archive(tmp_path / "fixture.enc")
     output = tmp_path / "isolated.tar"
-    restore._decrypt_archive(source, output, KEY)
+    proved, checksum = restore._decrypt_archive(source, output, KEY)
+    assert proved == restore.archive_identity(source.stat())
+    assert checksum == hashlib.sha256(source.read_bytes()).hexdigest()
     assert output.read_bytes() == PLAINTEXT
 
 

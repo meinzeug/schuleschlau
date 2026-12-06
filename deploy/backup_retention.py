@@ -4,6 +4,7 @@ A recent authenticated restore report and (when enabled) offsite acknowledgement
 are prerequisites for deletion. An outage can delay deletion: the monitor must
 alert instead of claiming that the 14-day maximum was met.
 """
+import hashlib
 import json
 import os
 import re
@@ -12,7 +13,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from backup_storage import guarded_operation
+from backup_storage import archive_identity, guarded_operation, valid_archive_identity
 from ledger_snapshot import backup_lock, status_path
 from monitor import validate_restore_report
 
@@ -75,7 +76,7 @@ def _inspect(path, now):
     return stamp, info.st_mtime
 
 
-def _valid_recovery_copy(path):
+def _valid_recovery_copy(path, binding=None):
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
         with os.fdopen(fd, 'rb') as source:
@@ -84,11 +85,29 @@ def _valid_recovery_copy(path):
                 raise RuntimeError('Untrusted recovery archive')
             if meta.st_size < 32 or source.read(4) != b'SPB1':
                 raise RuntimeError('Invalid recovery archive')
+            if binding is not None and (archive_identity(meta) != binding
+                                        or archive_identity(os.fstat(source.fileno())) != binding
+                                        or archive_identity(path.lstat()) != binding):
+                raise RuntimeError('Verified restore archive has changed')
         status = _json(status_path(path))
     except OSError as exc:
         raise RuntimeError('Missing recovery archive') from exc
     if status.get('backup') != path.name or status.get('journal') != 'present':
         raise RuntimeError('Missing recovery journal')
+
+
+def _verify_archive_bytes(path, binding, checksum):
+    """Verify the authenticated ciphertext again only before actual pruning."""
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+    with os.fdopen(fd, 'rb') as source:
+        before = os.fstat(source.fileno())
+        if (not stat.S_ISREG(before.st_mode) or before.st_uid != os.geteuid()
+                or before.st_nlink != 1 or archive_identity(before) != binding):
+            raise RuntimeError('Verified restore archive has changed')
+        digest = hashlib.file_digest(source, 'sha256').hexdigest()
+        if (digest != checksum or archive_identity(os.fstat(source.fileno())) != binding
+                or archive_identity(path.lstat()) != binding):
+            raise RuntimeError('Verified restore archive contents changed')
 
 
 def prune(directory, now, report, *, dry_run):
@@ -108,8 +127,15 @@ def prune(directory, now, report, *, dry_run):
             or now - inspected[verified_name][0] >= RETENTION_SECONDS - EARLY_SECONDS
             or inspected[verified_name][0] > report['checked_at']):
         raise RuntimeError('Recovery archive is stale')
-    _valid_recovery_copy(latest)
-    _valid_recovery_copy(verified)
+    binding = report.get("archive_identity")
+    checksum = report.get("archive_sha256")
+    if ("archive_identity" in report or "archive_sha256" in report) and (
+            not valid_archive_identity(binding) or not isinstance(checksum, str)
+            or not re.fullmatch(r"[a-f0-9]{64}", checksum)):
+        raise RuntimeError('Invalid restore archive binding')
+    if latest != verified:
+        _valid_recovery_copy(latest)
+    _valid_recovery_copy(verified, binding)
     cutoff = now - RETENTION_SECONDS + EARLY_SECONDS
     candidates = []
     for archive in archives:
@@ -126,6 +152,8 @@ def prune(directory, now, report, *, dry_run):
                 if not stat.S_ISREG(meta.st_mode) or meta.st_uid != os.geteuid() or meta.st_nlink != 1:
                     raise RuntimeError('Untrusted archive sidecar')
             candidates.append((archive, sidecar))
+    if candidates and binding is not None:
+        _verify_archive_bytes(verified, binding, checksum)
     if not dry_run:
         for archive, sidecar in candidates:
             archive.unlink()
