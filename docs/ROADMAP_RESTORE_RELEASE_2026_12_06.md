@@ -65,6 +65,19 @@ und kein produktiver Rückweg wurden für diesen Bericht ausgeführt.
 
 ## Lokale Prüfergebnisse zum Deployment
 
+- **Echte HTTPS-Proxyprobe mit zwei künstlichen Releases:** Der optionale
+  Test `scripts/tests/test_caddy_release_loopback.py` lief mit Ubuntu-Caddy
+  2.6.2 direkt aus dem entpackten Paket, ohne Installation. Ein ausdrücklich
+  gesetztes `SCHULPILOT_TEST_CADDY_BIN` wählt das Testprogramm. Die angepasste
+  Projektkonfiguration lauscht ausschließlich auf 127.0.0.1, hat keine
+  Verwaltungsschnittstelle und verwendet nur ein Testzertifikat. Beim
+  atomaren Wechsel alt → neu → alt wurden SPA-Direkteinstieg und CSP,
+  API-Weiterleitung inklusive 404-Grenze, Weiterleitung des alten Hosts
+  und Download-Bytes geprüft. Die Backend-Antwort stammt von einer
+  künstlichen API. Weder produktive TLS-Ausstellung und Signierung noch
+  wirkliche Dienstumschaltung, Datenbankmigration und Wiederanlauf sind
+  damit belegt.
+
 - `SCHULPILOT_TEST_REAL_SSH=1 python -m pytest -q scripts/tests/test_deploy_real_ssh.py`:
   **2 bestanden**. Eine echte Loopback-SSH-Verbindung wurde bei künstlichem
   Upload und pausierter Aktivierung getrennt. Staging und Lease überlebten

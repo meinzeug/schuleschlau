@@ -2841,6 +2841,13 @@ Bestandteil des bestehenden Buildvertrags.
   Toolchain-Warnungen sind dadurch nicht ersetzt.
 - [ ] **P0 – Deployment und Rückkehr belegen**
 
+  - [x] **HTTPS-Routen beim Release-Zeigerwechsel lokal prüfen.** Ein echter
+    Caddy-Prozess lieferte über eine auf Loopback angepasste Projektkonfiguration
+    die alte, neue und wieder alte künstliche Webversion und Download-Datei
+    aus. Direktlink, Header, alte Domain-Weiterleitung und API-Abgrenzung
+    wurden geprüft. Das ist kein systemd-/Datenbank-Rückweg und kein
+    Nachweis einer signierten APK oder öffentlicher TLS-Zertifikate.
+
   **27.11.2026, Release 1.38.167+322:** Der Quellstand `4654a9e` wurde
   nach gesicherter und koordinierter Umstellung des Restore-Readers und des
   Offsite-Clients aktiviert. API, Worker, Caddy und der öffentliche Health-

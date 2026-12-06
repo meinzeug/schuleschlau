@@ -1,0 +1,186 @@
+"""Opt-in real Caddy route/symlink rehearsal; no live service or data."""
+import hashlib
+import http.client
+import json
+import os
+import socket
+import ssl
+import subprocess
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+
+CONFIG = Path(__file__).resolve().parents[2] / "deploy/Caddyfile.schulpilot"
+NEW_HOST = "school-new.test"
+OLD_HOST = "school-old.test"
+
+
+def loopback_config(source, *, port, upstream, data):
+    sites = "schulpilot.dorfspy.de, schuleschlau.dorfspy.de {"
+    acme = """  tls {
+    issuer acme {
+      dir https://acme-v02.api.letsencrypt.org/directory
+    }
+  }"""
+    assert source.count(sites) == source.count(acme) == 1
+    return (
+        "{\n  admin off\n  auto_https off\n}\n"
+        + source.replace(sites, f"https://{OLD_HOST}:{port}, https://{NEW_HOST}:{port} {{")
+        .replace(acme, f"  bind 127.0.0.1\n  tls {data / 'cert.pem'} {data / 'key.pem'}")
+        .replace("schulpilot.dorfspy.de", OLD_HOST)
+        .replace("schuleschlau.dorfspy.de", NEW_HOST)
+        .replace(f"https://{NEW_HOST}{{uri}}", f"https://{NEW_HOST}:{port}{{uri}}")
+        .replace("127.0.0.1:3240", f"127.0.0.1:{upstream}")
+        .replace("/opt/schulpilot/current", str(data / "current"))
+    )
+
+
+@pytest.mark.skipif(not os.environ.get("SCHULPILOT_TEST_CADDY_BIN"), reason="explicit local Caddy binary required")
+def test_real_caddy_follows_checked_local_release_switch_and_back(tmp_path):
+    caddy = Path(os.environ["SCHULPILOT_TEST_CADDY_BIN"]).resolve(strict=True)
+    assert caddy.is_file() and os.access(caddy, os.X_OK)
+    for release in ("before", "after"):
+        root = tmp_path / release
+        (root / "web").mkdir(parents=True)
+        (root / "downloads").mkdir()
+        (root / "web/index.html").write_text(f"<h1>synthetic-{release}</h1>")
+        (root / "downloads/schulpilot-android.apk").write_bytes(f"fake-download-{release}".encode())
+
+    def switch(release):
+        transient = tmp_path / "next"
+        transient.symlink_to(tmp_path / release, target_is_directory=True)
+        transient.replace(tmp_path / "current")
+
+    class FixtureAPI(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path != "/api/health":
+                self.send_error(404)
+                return
+            release = (tmp_path / "current").resolve().name
+            content = json.dumps({"fixture_release": release}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(content)))
+            self.end_headers()
+            self.wfile.write(content)
+
+        def log_message(self, _format, *args):
+            pass
+
+    switch("before")
+    with socket.socket() as available:
+        available.bind(("127.0.0.1", 0))
+        port = available.getsockname()[1]
+
+    subprocess.run(
+        ["/usr/bin/openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+         "-subj", f"/CN={NEW_HOST}", "-addext", f"subjectAltName=DNS:{NEW_HOST},DNS:{OLD_HOST}",
+         "-keyout", str(tmp_path / "key.pem"), "-out", str(tmp_path / "cert.pem")],
+        check=True, capture_output=True, timeout=10,
+        env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path)},
+    )
+    tls = ssl.create_default_context(cafile=str(tmp_path / "cert.pem"))
+
+    class FixtureHTTPS(http.client.HTTPSConnection):
+        def connect(self):
+            raw = socket.create_connection(("127.0.0.1", self.port), timeout=self.timeout)
+            try:
+                self.sock = tls.wrap_socket(raw, server_hostname=self.host)
+            except BaseException:
+                raw.close()
+                raise
+
+    def get(path, host=NEW_HOST):
+        session = FixtureHTTPS(host, port, timeout=1)
+        try:
+            session.request("GET", path, headers={"Host": host})
+            response = session.getresponse()
+            return response.status, {key.lower(): val for key, val in response.getheaders()}, response.read()
+        finally:
+            session.close()
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), FixtureAPI) as backend:
+        cfg = tmp_path / "Caddyfile"
+        cfg.write_text(loopback_config(CONFIG.read_text(), port=port, upstream=backend.server_port, data=tmp_path))
+        env = {
+            "PATH": "/usr/bin:/bin", "HOME": str(tmp_path),
+            "XDG_DATA_HOME": str(tmp_path / "data"), "XDG_CONFIG_HOME": str(tmp_path / "config"),
+        }
+        decoded = subprocess.run(
+            [str(caddy), "adapt", "--adapter", "caddyfile", "--config", str(cfg)],
+            cwd=tmp_path, env=env, check=True, capture_output=True, timeout=10,
+        ).stdout
+        configuration = json.loads(decoded)
+        assert configuration["admin"]["disabled"] is True
+        servers = configuration["apps"]["http"]["servers"]
+        assert [addr for server in servers.values() for addr in server["listen"]] == [f"127.0.0.1:{port}"]
+        assert all(server["automatic_https"]["disable"] for server in servers.values())
+        assert not configuration["apps"]["tls"].get("automation")
+
+        def collect_upstreams(node):
+            if isinstance(node, dict):
+                if node.get("handler") == "reverse_proxy":
+                    for entry in node["upstreams"]:
+                        yield entry["dial"]
+                for value in node.values():
+                    yield from collect_upstreams(value)
+            elif isinstance(node, list):
+                for value in node:
+                    yield from collect_upstreams(value)
+
+        assert set(collect_upstreams(servers)) == {f"127.0.0.1:{backend.server_port}"}
+        runtime_cfg = tmp_path / "caddy.json"
+        runtime_cfg.write_bytes(decoded)
+        backend_thread = threading.Thread(target=backend.serve_forever, daemon=True)
+        backend_thread.start()
+        logfile = tmp_path / "caddy.log"
+        process = None
+        try:
+            with logfile.open("wb") as stream:
+                process = subprocess.Popen(
+                    [str(caddy), "run", "--config", str(runtime_cfg)],
+                    cwd=tmp_path, env=env, stdin=subprocess.DEVNULL, stdout=stream, stderr=stream,
+                )
+                deadline = time.monotonic() + 10
+                while time.monotonic() < deadline:
+                    assert process.poll() is None, logfile.read_text()
+                    try:
+                        get("/api/health")
+                    except OSError:
+                        time.sleep(0.05)
+                    else:
+                        break
+                else:
+                    pytest.fail("Local Caddy did not start")
+
+                for release in ("before", "after", "before"):
+                    switch(release)
+                    status, headers, body = get("/work/parent/direct")
+                    assert status == 200 and body == f"<h1>synthetic-{release}</h1>".encode()
+                    assert "connect-src 'self' blob:" in headers["content-security-policy"]
+                    assert headers["x-frame-options"] == "DENY"
+
+                    status, _, body = get("/api/health", OLD_HOST)
+                    assert status == 200 and json.loads(body) == {"fixture_release": release}
+                    status, _, _ = get("/api/private-fixture")
+                    assert status == 404  # No SPA fallback for API errors.
+
+                    status, headers, body = get("/downloads/schuleschlau-android.apk")
+                    assert status == 200 and headers["content-disposition"] == "attachment"
+                    assert hashlib.sha256(body).digest() == hashlib.sha256(f"fake-download-{release}".encode()).digest()
+
+                    status, headers, _ = get("/work/parent/direct", OLD_HOST)
+                    assert status == 308 and headers["location"] == f"https://{NEW_HOST}:{port}/work/parent/direct"
+        finally:
+            if process is not None and process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=5)
+            backend.shutdown()
+            backend_thread.join(timeout=5)
