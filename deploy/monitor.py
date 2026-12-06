@@ -88,13 +88,26 @@ def backup_journal_available(backup):
         return False
 
 
+def _read_restore_metadata(path, limit):
+    """Read bounded ordinary metadata, never follow links or wait on a pipe."""
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+    with os.fdopen(fd, "rb") as source:
+        metadata = os.fstat(source.fileno())
+        if not stat.S_ISREG(metadata.st_mode) or metadata.st_nlink != 1:
+            raise ValueError("Invalid restore metadata file")
+        data = source.read(limit + 1)
+        if len(data) > limit:
+            raise ValueError("Oversized restore metadata")
+        return data
+
+
 def restore_status(report_path, setup_path, now):
     """Return a neutral failure code and whether initial setup is still pending."""
     try:
-        report = json.loads(report_path.read_text())
+        report = json.loads(_read_restore_metadata(report_path, 8192).decode("utf-8"))
     except FileNotFoundError:
         try:
-            started = int(setup_path.read_text().strip())
+            started = int(_read_restore_metadata(setup_path, 64).strip())
             if 0 < started <= now and now - started <= RESTORE_MAX_AGE:
                 return None, True
         except (OSError, UnicodeError, ValueError):

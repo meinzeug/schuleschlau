@@ -198,6 +198,38 @@ class RestoreMonitorTest(unittest.TestCase):
             with self.subTest(key=key, value=value):
                 self.assertEqual(self.status(), ("restore_rehearsal_invalid", False))
 
+    def test_restore_report_must_be_bounded_and_not_aliased(self):
+        target = self.root / "other-metadata.json"
+        target.write_text(json.dumps(valid_report()))
+        self.setup.write_text(str(NOW))  # Invalid reports never get setup grace.
+        for kind in ("symlink", "dangling", "hardlink", "fifo", "oversized"):
+            with self.subTest(kind=kind):
+                if kind == "symlink":
+                    self.report.symlink_to(target)
+                elif kind == "dangling":
+                    self.report.symlink_to(self.root / "missing")
+                elif kind == "hardlink":
+                    os.link(target, self.report)
+                elif kind == "fifo":
+                    os.mkfifo(self.report, 0o600)
+                else:
+                    self.report.write_text(json.dumps(valid_report()) + " " * 8192)
+                self.assertEqual(self.status(), ("restore_rehearsal_invalid", False))
+                self.report.unlink()
+        self.assertEqual(json.loads(target.read_text()), valid_report())
+
+    def test_setup_marker_must_be_bounded_and_not_follow_links(self):
+        target = self.root / "other-setup"
+        target.write_text(str(NOW))
+        self.setup.symlink_to(target)
+        self.assertEqual(self.status(), ("restore_rehearsal_missing", False))
+        self.setup.unlink()
+        os.mkfifo(self.setup, 0o600)
+        self.assertEqual(self.status(), ("restore_rehearsal_missing", False))
+        self.setup.unlink()
+        self.setup.write_text(str(NOW) + " " * 64)
+        self.assertEqual(self.status(), ("restore_rehearsal_missing", False))
+
     def test_failed_service_and_corrupt_report_reach_neutral_alarm(self):
         monitor_dir = self.root / "var/backups/schulpilot-monitor"
         monitor_dir.mkdir(parents=True)

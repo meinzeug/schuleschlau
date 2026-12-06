@@ -7,6 +7,7 @@ import json
 import os
 import stat
 import tarfile
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -43,6 +44,45 @@ def test_private_regular_ciphertext_can_be_authenticated(restore, tmp_path):
     assert proved == restore.archive_identity(source.stat())
     assert checksum == hashlib.sha256(source.read_bytes()).hexdigest()
     assert output.read_bytes() == PLAINTEXT
+
+
+def test_authenticated_receipt_passes_monitor_and_binds_retention(restore, tmp_path):
+    import backup_retention as retention
+    import monitor
+
+    now = int(datetime(2027, 1, 2, tzinfo=timezone.utc).timestamp())
+    directory = tmp_path / "synthetic-backups"
+    directory.mkdir()
+    (directory / ".backup.lock").touch()
+    recent = archive(directory / "20270101T230000Z.tar.enc")
+    expired = archive(directory / "20261218T000000Z.tar.enc")
+    os.utime(recent, (now - 3600, now - 3600))
+    os.utime(expired, (now - 15 * 86400, now - 15 * 86400))
+    for path in (recent, expired):
+        retention.status_path(path).write_text(json.dumps({"backup": path.name, "journal": "present"}))
+
+    identity, digest = restore._decrypt_archive(recent, tmp_path / "isolated.tar", KEY)
+    report = {
+        "backup": recent.name, "checked_at": now, "schema": "test",
+        "production_overwritten": False, "authenticated_restore": True,
+        "erasure_journal_present": True, "sessions_revoked": True, "ai_emergency_stop": True,
+        "before": dict.fromkeys(monitor.RESTORE_TABLES, 0), "after": dict.fromkeys(monitor.RESTORE_TABLES, 0),
+        "verified_erasure_records": 0, "orphan_images_removed": 0, "erasure_images_removed": 0,
+        "archive_identity": identity, "archive_sha256": digest,
+    }
+    receipt = tmp_path / "monitor" / "restore-check.json"
+    restore.publish_report(report, receipt)
+    assert monitor.restore_status(receipt, receipt.parent / "restore-setup-started", now) == (
+        "restore_journal_completeness_unverified", False,
+    )
+    with retention.backup_lock(directory, exclusive=True):
+        assert retention.prune(directory, now, retention._json(receipt), dry_run=True) == 1
+        replacement = archive(directory / "other-synthetic-copy")
+        os.utime(replacement, (now - 3600, now - 3600))
+        replacement.replace(recent)
+        with pytest.raises(RuntimeError, match="Verified restore archive has changed"):
+            retention.prune(directory, now, retention._json(receipt), dry_run=True)
+    assert expired.exists() and retention.status_path(expired).exists()
 
 
 @pytest.mark.parametrize("kind", ["short", "bad_tag", "existing_destination"])

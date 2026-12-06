@@ -134,6 +134,14 @@ und kein produktiver Rückweg wurden für diesen Bericht ausgeführt.
   Zuordnung behalten die bisherige Prüfung, bis ein neuer Bericht vorliegt.
   Das ist keine Entschlüsselung durch den Aufbewahrungsdienst und kein
   Nachweis für eine Offsite-Kopie oder vollständige Löschhistorie.
+- **Bericht bis zur Aufbewahrungsentscheidung:** Der Monitor liest Berichte
+  und Erstprüfmarker größenbegrenzt als reguläre Dateien. Verweise, mehrfach
+  verlinkte Dateien und Pipes gelten nicht als gültige Meldung. Ungültige
+  Berichte erhalten auch mit vorhandenem Erstprüfmarker keine Schonfrist.
+  Ein synthetischer gemeinsamer Test prüft Authentifizierung, Schreiben,
+  Monitor und Aufbewahrung im Trockenlauf: Eine ausgetauschte Datei wird
+  selbst bei gleichen verschlüsselten Bytes nicht als das geprüfte Archiv
+  akzeptiert. Die Löschhistorie bleibt ausdrücklich ungeprüft.
 - **Älteres Schema als echte PostgreSQL-Sicherung:** Eine mit Alembic
   tatsächlich auf Stand `0046` angelegte Testdatenbank mit künstlichen
   Familien- und Push-Datensätzen wurde per `pg_dump` gesichert und separat

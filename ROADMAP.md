@@ -2577,6 +2577,15 @@ Die folgenden Punkte beschreiben ausstehende, wiederholbare Betriebs- und Freiga
   ungeprüften externen Aufbewahrungsfristen nicht.
 - [ ] **P0 – Wiederherstellung praktisch üben**
 
+  - [x] **Wiederherstellungsberichte und Archivbindung gemeinsam prüfen.**
+    Der Monitor begrenzt gelesene Statusdateien und behandelt Dateiverweise,
+    Pipes und zu große Berichte als ungültig. Eine künstliche verschlüsselte
+    Sicherung wurde authentifiziert, ihr Bericht zum Monitor übernommen und
+    die Aufbewahrung im Trockenlauf geprüft. Ein Austausch gegen dieselben
+    verschlüsselten Bytes blockiert den Löschplan. Kein Nachweis historischer
+    Vollständigkeit oder eines produktiven Rückwegs.
+    [Prüfung und Grenzen](docs/ROADMAP_RESTORE_RELEASE_2026_12_06.md).
+
   - [x] **Offsite-ACK an den übertragenen Journalstand binden.** Export und
     Bestätigung verwenden einen serverseitig authentifizierten Beleg über
     Journalinhalt und verschlüsselte Datei. Ein synthetischer Ablauf prüft
