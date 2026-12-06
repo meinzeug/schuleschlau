@@ -110,30 +110,45 @@ def test_hydration_rejects_mismatched_tasks_or_graphic_bindings(change):
         binding.hydrate(output)
 
 
-@pytest.mark.parametrize("change", ["none", "duplicate", "stale", "graphic"])
+def compact_wire(binding):
+    complete = wire(binding)
+    return {"explanation": complete["explanation"], "questions": {
+        q["id"]: {key: q[key] for key in ("hints", "explanation")} for q in complete["questions"]
+    }}
+
+
+@pytest.mark.parametrize("change", ["none", "extra", "stale", "graphic"])
 def test_actual_native_request_for_five_has_exact_contract_or_never_sends(household, monkeypatch, change):
     from test_fraction_practice_prompt_binding import mock_http
     from test_presentation_capability_paths import _config
     from test_unit_fraction_practice import setup_practice
 
     _, payload, _, _ = setup_practice(household, two_focus=True, content=RULE)
+    payload["unneeded_private_input"] = "Darf nicht übertragen werden."
     schema = providers.strict_schema(schemas.ExtendedFractionPracticeUnitOutput, preserve_limits=True)
     providers.indexed_choice_schema(schema, bounded_matches=True)
     binding = composition.bind_extended_schema(schema, payload, count=5)
     assert binding
-    output = wire(binding)
-    output["topic"] = payload["required_topic"]
-    if change == "duplicate":
-        output["questions"][-1] = copy.deepcopy(output["questions"][0])
+    output = compact_wire(binding)
+    if change == "extra":
+        output["questions"]["q6"] = output["questions"].pop("q5")
     elif change == "stale":
         payload["visual_context"]["sources"][0]["revision"] += 1
     elif change == "graphic":
-        output["questions"][0]["explanation_steps"] = copy.deepcopy(output["questions"][1]["explanation_steps"])
+        output["questions"]["q1"]["graphic"] = "another graphic"
     calls = []
     mock_http(monkeypatch, output, calls)
     config = _config("openrouter")
     if change == "none":
+        # Conservative recorded text-rate fixture; still no outside request.
+        config.reserve_micros = 100_000
+        config.max_output_tokens = 3_000
+        config.input_per_million_micros = 4_000_000
+        config.output_per_million_micros = 15_000_000
         result = providers.request_provider(config, "unit", payload, extended_fraction_count=5)
+        projection = result.request_receipt["cost_preflight"]
+        assert projection["projected_micros"] < 100_000
+        assert projection["guaranteed_invoice_ceiling"] is False
         assert len(result.data["questions"]) == 5
         assert [q["id"] for q in result.data["questions"]] == ["q1", "q2", "q3", "q4", "q5"]
         assert [q["learning_goal_id"] for q in result.data["questions"]] == ["g1", "g2", "g1", "g2", "g1"]
@@ -141,10 +156,10 @@ def test_actual_native_request_for_five_has_exact_contract_or_never_sends(househ
         assert len(calls) == 1
         outbound = calls[0]["response_format"]["json_schema"]["schema"]
         subset_record(outbound)
-        assert outbound["properties"]["questions"]["minItems"] == outbound["properties"]["questions"]["maxItems"] == 5
-        assert outbound["properties"]["subject"]["enum"] == ["Mathematik"]
-        assert outbound["properties"]["topic"]["enum"] == [payload["required_topic"]]
-        assert composition.REVISION in calls[0]["messages"][0]["content"]
+        assert set(outbound["properties"]["questions"]["properties"]) == {"q1", "q2", "q3", "q4", "q5"}
+        assert "unneeded_private_input" not in calls[0]["messages"][-1]["content"]
+        assert "presentation" not in str(outbound)
+        assert len(str(outbound)) < len(str(schema)) // 3
     else:
         with pytest.raises(providers.ProviderError) as error:
             providers.request_provider(config, "unit", payload, extended_fraction_count=5)
@@ -241,3 +256,24 @@ def test_privately_verified_round_saves_five_without_rewriting_old_answers_or_so
         assert [(s.material_id, s.revision) for s in db.scalars(select(UnitSource).where(UnitSource.unit_id == next_id))] == [
             (sources[0]["id"], sources[0]["revision"])
         ]
+
+
+def test_compact_text_response_rejects_duplicate_json_keys():
+    from schulpilot.fraction_practice_transport import Transport
+
+    with pytest.raises(ValueError, match="nicht vollständig"):
+        Transport.load('{"questions":{"q1":{},"q1":{}}}')
+
+
+@pytest.mark.parametrize("target", ["intro", "hint"])
+def test_compact_text_cannot_show_a_numeric_solution_before_answer(target):
+    from schulpilot.fraction_practice_transport import Transport
+
+    payload, _, binding, _ = prepared()
+    output = compact_wire(binding)
+    if target == "intro":
+        output["explanation"] = "Die Lösung lautet 2 1/2."
+    else:
+        output["questions"]["q1"]["hints"][0] = "Die Lösung lautet 2½."
+    with pytest.raises(ValueError, match="nicht vollständig"):
+        Transport(binding, payload).decode(output)

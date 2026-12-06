@@ -1244,6 +1244,9 @@ def request_provider(config, function, payload, image_bytes=None, *, synthetic_f
             raise ProviderError(EXTENDED_PRACTICE_ERROR, code="invalid_output",
                 billing_result=Result({}, 0, 0, 0, telemetry={"pre_dispatch": True}, cost_source="cancelled"))
         model_type = s.ExtendedFractionPracticeUnitOutput
+        # The confirmed subject/goal binding is already decided. Do not send
+        # catalogue candidates for the prose-only specialist request.
+        payload = {key: value for key, value in payload.items() if key != "catalog_context"}
     tasks = practice_tasks(payload) if model_type is s.PracticeUnitOutput and payload.get("focus_goal_ids") else None
     if tasks:
         payload = {**payload, "practice_tasks": tasks}
@@ -2254,6 +2257,17 @@ def request_provider(config, function, payload, image_bytes=None, *, synthetic_f
         extended_unit_wire = study_wire or route_reason in {
             "material_graphic_teaching", "notebook_graphic_teaching",
         }
+    fraction_text_transport = None
+    if extended_fraction_count is not None:
+        from .fraction_practice_transport import RULES as FRACTION_TEXT_RULES
+        from .fraction_practice_transport import Transport as FractionTextTransport
+
+        fraction_text_transport = FractionTextTransport(unit_composition, payload)
+        wire_schema = fraction_text_transport.wire_schema
+        instructions = FRACTION_TEXT_RULES
+        outgoing_payload = fraction_text_transport.input
+        unit_graphics = graphic_table = None
+        extended_unit_wire = True
     if unit_composition is not None or extended_unit_wire:
         from .package_transport import schema_projection
 
@@ -2277,7 +2291,8 @@ def request_provider(config, function, payload, image_bytes=None, *, synthetic_f
                 NOTEBOOK_EXPANSION_HISTORY, NOTEBOOK_COMPARISON_HISTORY, MULTIPLES_HISTORY, DECIMAL_HISTORY, SEQUENCE_HISTORY)}
     from .explanation_guidance import rules as explanation_rules
 
-    instructions += explanation_rules(function, payload)
+    if fraction_text_transport is None:
+        instructions += explanation_rules(function, payload)
     user_text = json.dumps(outgoing_payload, ensure_ascii=False, separators=(",", ":"))
     schema_text = (json.dumps(wire_schema, ensure_ascii=False, separators=(",", ":"))
                    if function in ("package", "learning_asset") or extended_unit_wire else json.dumps(wire_schema))
@@ -2578,7 +2593,7 @@ def request_provider(config, function, payload, image_bytes=None, *, synthetic_f
         indexed_excerpts = config.provider == "openrouter" and excerpt_candidates is not None
         if graphic_table is not None or package_output is not None or unit_graphics is not None or unit_composition is not None or indexed_choices or omit_review_unit or indexed_excerpts or homework_quotes is not None or text_only_plain_unit or entry_slots is not None:
             validation_phase = "json"
-            decoded = json.loads(text)
+            decoded = fraction_text_transport.load(text) if fraction_text_transport is not None else json.loads(text)
             if package_output is not None:
                 validation_phase = "transport"
                 try:
@@ -2599,6 +2614,9 @@ def request_provider(config, function, payload, image_bytes=None, *, synthetic_f
             if unit_graphics is not None:
                 validation_phase = "transport"
                 decoded = unit_graphics.decode(decoded)
+            if fraction_text_transport is not None:
+                validation_phase = "transport"
+                decoded = fraction_text_transport.decode(decoded)
             if unit_composition is not None:
                 validation_phase = "prepared_graphics"
                 decoded = unit_composition.hydrate(decoded)

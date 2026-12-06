@@ -14,7 +14,7 @@ from sqlalchemy import select
 from test_coaching import process_next
 from test_coaching_stages import ask_practice
 from test_fraction_practice_extended_plan import LITERAL, RULE
-from test_fraction_practice_extended_transport import wire
+from test_fraction_practice_extended_transport import compact_wire, wire
 from test_fraction_practice_prompt_binding import mock_http
 from test_presentation_capability_paths import _config
 from test_unit_fraction_practice import setup_practice
@@ -53,8 +53,11 @@ def test_child_request_uses_exact_approved_plan_or_retains_two_task_path(househo
 
     selected = 2 if scenario in ("flag_off", "insufficient") else 5
     binding = composition.extended_binding(payload, count=5) if selected == 5 else old_binding
-    output = wire(binding)
-    output["topic"] = payload["required_topic"]
+    if selected == 5:
+        output = compact_wire(binding)
+    else:
+        output = wire(binding)
+        output["topic"] = payload["required_topic"]
     calls = []
     mock_http(monkeypatch, output, calls)
     verified_count = []

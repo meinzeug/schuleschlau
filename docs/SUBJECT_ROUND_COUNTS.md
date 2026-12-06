@@ -56,7 +56,12 @@ Kinderanforderung den längeren Plan nur, wenn der konkret reservierte
 Anbieter OpenRouter ist und die Quelle genügend belegte Werte hat. Sonst
 bleibt der Zweierpfad bestehen. Der separate Ausgabevertrag bindet Länge,
 Aufgabenreihenfolge und geprüfte Grafiken; bei veralteten Quellen läuft kein
-Anbieteraufruf. Der Speicherweg prüft den aktuellen Lernverlauf, die Quelle
+Anbieteraufruf. Beim schmalen Anbieterformat kommen nur Einführung,
+Hinweise und Erklärtexte vom Modell zurück. Fragen, Antworten, Reihenfolge
+und Grafiken stammen unverändert aus dem verifizierten Serverplan.
+Doppelte JSON-Schlüssel und zusätzliche Felder werden nicht übernommen;
+Einführung und Tipps dürfen keine Ziffern enthalten. Der Speicherweg prüft
+den aktuellen Lernverlauf, die Quelle
 und alle Grafiken nochmals gegen den festen Plan. Künstliche Backendtests
 prüfen eine gespeicherte Fünferrunde, unveränderte vorherige Antworten und
 fehlende, doppelte oder veraltete Aufgaben. Die Flutter-Kinderansicht
