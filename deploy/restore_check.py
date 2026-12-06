@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import subprocess
 import tarfile
 import tempfile
@@ -48,22 +49,57 @@ def synchronized_retention_time():
     return current
 
 
+def _archive_identity(info):
+    return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
+def _decrypt_stream(source, output, key):
+    if source.read(4) != b"SPB1":
+        raise ValueError("Unsupported backup format")
+    nonce = source.read(12)
+    if len(nonce) != 12 or source.seek(0, os.SEEK_END) <= 32:
+        raise ValueError("Incomplete backup envelope")
+    end = source.seek(-16, os.SEEK_END)
+    tag = source.read(16)
+    if len(tag) != 16:
+        raise ValueError("Incomplete backup authentication tag")
+    decryptor = Cipher(algorithms.AES(key), modes.GCM(nonce, tag)).decryptor()
+    decryptor.authenticate_additional_data(b"SPB1")
+    source.seek(16)
+    remaining = end - 16
+    while remaining:
+        chunk = source.read(min(1024 * 1024, remaining))
+        if not chunk:
+            raise ValueError("Backup ended before its authentication tag")
+        output.write(decryptor.update(chunk))
+        remaining -= len(chunk)
+    output.write(decryptor.finalize())
+
+
 def decrypt(backup, destination):
     key = hashlib.sha256(Path("/etc/schulpilot/backup.key").read_bytes()).digest()
-    with backup.open("rb") as source:
-        if source.read(4) != b"SPB1":
-            raise ValueError("Unsupported backup format")
-        nonce = source.read(12)
-        source.seek(-16, 2)
-        end = source.tell()
-        tag = source.read(16)
-        decryptor = Cipher(algorithms.AES(key), modes.GCM(nonce, tag)).decryptor()
-        decryptor.authenticate_additional_data(b"SPB1")
-        source.seek(16)
-        with destination.open("xb") as output:
-            while source.tell() < end:
-                output.write(decryptor.update(source.read(min(1024 * 1024, end - source.tell()))))
-            output.write(decryptor.finalize())
+    _decrypt_archive(backup, destination, key)
+
+
+def _decrypt_archive(backup, destination, key):
+    fd = os.open(backup, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as source:
+        before = os.fstat(source.fileno())
+        if (not stat.S_ISREG(before.st_mode) or before.st_uid != os.geteuid()
+                or before.st_mode & 0o077 or before.st_nlink != 1):
+            raise ValueError("Backup is not a private regular file")
+        created = False
+        try:
+            with destination.open("xb") as output:
+                created = True
+                _decrypt_stream(source, output, key)
+            if (_archive_identity(before) != _archive_identity(os.fstat(source.fileno()))
+                    or _archive_identity(before) != _archive_identity(backup.lstat())):
+                raise ValueError("Backup changed during authenticated read")
+        except Exception:
+            if created:
+                destination.unlink(missing_ok=True)
+            raise
 
 
 def cleanup_images(directory, retained, paths):

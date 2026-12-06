@@ -85,6 +85,14 @@ und kein produktiver Rückweg wurden für diesen Bericht ausgeführt.
   mit eigenem Prüfbericht aus; ein fehlender oder übersprungener Fall darf
   nicht als bestanden zählen. Diese Probe ist kein echter Installations-,
   Aktivierungs- oder Rückrolltest.
+- **Isolierte Prüfung der verschlüsselten Eingabedatei:** Die
+  Wiederherstellungsprobe prüft eine private reguläre Datei per offenem
+  Dateideskriptor. Ein unerwartetes Dateiende bricht ab, statt die
+  Leseoperation zu wiederholen. Links, nicht private Dateien und ein
+  Wechsel der Archivdatei während des Lesens werden abgelehnt. Nach
+  Authentifizierungsfehlern bleibt kein teilweise entschlüsseltes Archiv
+  zurück. 24 künstliche Fälle und 34 Untertests zu Archivprüfung und
+  Monitor bestanden; keine reale Sicherung wurde gelesen.
 - `python -m pytest -q scripts/tests/test_deploy_coordination.py
   scripts/tests/test_stage_release.py scripts/tests/test_deploy_repair_state.py
   scripts/tests/test_rollback_snapshot_feasibility.py
@@ -100,3 +108,9 @@ und kein produktiver Rückweg wurden für diesen Bericht ausgeführt.
   Der Vergleich zeigt eine Abhängigkeit von der Testumgebung, erklärt aber
   nicht abschließend die Ursache und belegt keine Persistenz auf echter
   Platte. Keine Frist oder Produktlogik wurde geändert.
+
+Beim erneuten isolierten Lauf auf dem lokalen ext-Dateisystem bestand der
+zuvor zeitüberschrittene Offsite-Handoff-Test in 3,37 Sekunden. Die künstlichen
+Archiv- und Journalbytes sowie der Erfolgsmarker waren vorhanden. Damit ist
+der frühere Timeout nicht erklärt; weder Zeitgrenzen noch Produktlogik
+wurden für diesen Wiederholungsversuch geändert.
