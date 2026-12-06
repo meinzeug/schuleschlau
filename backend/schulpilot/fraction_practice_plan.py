@@ -1,7 +1,7 @@
-"""Finite new mixed-number questions from actual prepared source literals.
+"""Finite new mixed-number questions from approved literal or rule proofs.
 
-No new input number is invented and no model answer is repaired. Full private
-history becomes only candidate-value exclusions, never learner answer data.
+Inputs are selected from the compiled pool and no model answer is repaired.
+Private history becomes only candidate-value exclusions, never learner answers.
 """
 import copy
 import hashlib
@@ -11,6 +11,7 @@ import unicodedata
 from fractions import Fraction
 
 REVISION = "fraction-practice-plan-1"
+EXTENDED_REVISION = "fraction-practice-plan-2"
 ERROR = "Hier sind keine zwei neuen Umwandlungsaufgaben aus den bestätigten Originalbrüchen mehr verfügbar. Wähle eine andere bestätigte Heftseite zum Weiterlernen. Es wurde keine KI-Anfrage gesendet."
 INVALID = "Der feste Umwandlungsauftrag ist nicht vollständig an Quellen und Lernziele gebunden. Es wurde keine KI-Anfrage gesendet."
 CURRENT_ERROR = "Eine Umwandlungsaufgabe wurde inzwischen bereits verwendet. Die neue Runde wurde nicht übernommen. Deine bisherigen Antworten bleiben gespeichert. Wähle eine andere bestätigte Heftseite zum Weiterlernen."
@@ -60,30 +61,65 @@ def history(candidates, prompts):
         "used_values": sorted(used), "unknown_conversion": unknown}
 
 
-def plan(candidates, tasks, exclusion):
-    if (not isinstance(tasks, list) or len(tasks) != 2 or any(not isinstance(t, dict) for t in tasks)
-            or len({t.get("id") for t in tasks}) != 2
-            or any(t.get("id") not in ("q1", "q2")
-                   or t.get("learning_goal_id") not in ("g1", "g2", "g3", "g4") for t in tasks)
-            or not isinstance(exclusion, dict) or set(exclusion) != {"version", "revision", "pool_digest", "used_values", "unknown_conversion"}
+def _available(candidates, exclusion):
+    if (not isinstance(exclusion, dict)
+            or set(exclusion) != {"version", "revision", "pool_digest", "used_values", "unknown_conversion"}
             or type(exclusion.get("version")) is not int or exclusion["version"] != 1
             or exclusion.get("revision") != REVISION or type(exclusion.get("unknown_conversion")) is not bool
             or not isinstance(exclusion.get("used_values"), list)
             or any(not isinstance(value, str) for value in exclusion["used_values"])
             or exclusion.get("pool_digest") != _pool_digest(candidates)):
         raise ValueError(INVALID)
-    available = [candidate for candidate in _bases(candidates)
-                 if _value(candidate["proof"]["input"]) not in exclusion["used_values"]]
-    if exclusion["unknown_conversion"] or len(available) < 2:
-        raise ValueError(ERROR)
+    used = set(exclusion["used_values"])
+    if exclusion["unknown_conversion"]:
+        return []
+    return [candidate for candidate in _bases(candidates)
+            if _value(candidate["proof"]["input"]) not in used]
+
+
+def _bind(tasks, available, revision):
     result = []
-    for task, original in zip(tasks, available[:2], strict=True):
+    for task, original in zip(tasks, available[:len(tasks)], strict=True):
         candidate = copy.deepcopy(original)
         n, d = candidate["proof"]["input"]
         whole, remainder = candidate["proof"]["whole"], candidate["proof"]["remainder"]
         candidate["question_core"] = {"id": task["id"], "learning_goal_id": task["learning_goal_id"], "type": "short",
             "prompt": f"Schreibe {n}/{d} als gemischte Zahl.", "answer": f"{whole} {remainder}/{d}",
             "options": [], "accepted": []}
-        candidate["planned_practice"] = REVISION
+        candidate["planned_practice"] = revision
         result.append(candidate)
     return result
+
+
+def plan(candidates, tasks, exclusion):
+    if (not isinstance(tasks, list) or len(tasks) != 2 or any(not isinstance(t, dict) for t in tasks)
+            or len({t.get("id") for t in tasks}) != 2
+            or any(t.get("id") not in ("q1", "q2")
+                   or t.get("learning_goal_id") not in ("g1", "g2", "g3", "g4") for t in tasks)):
+        raise ValueError(INVALID)
+    available = _available(candidates, exclusion)
+    if len(available) < 2:
+        raise ValueError(ERROR)
+    return _bind(tasks, available, REVISION)
+
+
+def plan_extended(candidates, *, count, focus_goal_ids, exclusion):
+    """Plan a bounded expansion from a trusted compiled pool, without fallback.
+
+    Only the mixed-number specialist's rule-backed solutions qualify. Return
+    None for insufficient evidence so the caller may offer the unchanged
+    two-task route, but reject inconsistent plan input. Not a dispatch API:
+    the caller must establish the specialist, goal and source ownership,
+    bind the result to the job and recheck it before publication.
+    """
+    if (type(count) is not int or not 3 <= count <= 5
+            or not isinstance(focus_goal_ids, list) or not 1 <= len(focus_goal_ids) <= 2
+            or any(goal not in ("g1", "g2", "g3", "g4") for goal in focus_goal_ids)
+            or len(set(focus_goal_ids)) != len(focus_goal_ids)):
+        raise ValueError(INVALID)
+    available = [row for row in _available(candidates, exclusion) if row["proof"].get("rule")]
+    if len(available) < count:
+        return None
+    tasks = [{"id": f"q{index + 1}", "learning_goal_id": focus_goal_ids[index % len(focus_goal_ids)]}
+             for index in range(count)]
+    return _bind(tasks, available, EXTENDED_REVISION)

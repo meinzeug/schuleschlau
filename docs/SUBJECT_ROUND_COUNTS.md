@@ -42,6 +42,18 @@ Anschlussrunden frei. Dafür müssen die jeweiligen Fachplaner drei bis fünf
 eigenständige, belegte Aufgabenkerne liefern und die exakten Aufgaben-/Ziel-
 Paare auch bei der Ausgabe und beim Speichern prüfen.
 
+Für den Spezialfall „unechte Brüche in gemischte Zahlen umwandeln“ ist die
+lokale Planung vorbereitet: Eine bestätigte Quelle muss das Verfahren
+„Zähler durch Nenner“ mit einem rechnerisch passenden Beispiel belegen.
+Dann kann der Planer drei bis fünf verschiedene Aufgabenkerne in der
+vorgegebenen Lernzielreihenfolge bilden. Gleichwertige Brüche zählen als
+derselbe Wert; zweifelhafter Verlauf oder zu wenig belegte Werte ergeben
+kein erweitertes Angebot. Bei bloßen Beispielen bleibt der bisherige
+Zweierplan nutzbar, soweit zwei neue Werte vorliegen. Die neue Planung
+wird noch nicht von der API aufgerufen: Die Bindung von exakter Länge,
+Grafiken und vollständiger Ausgabe bis zur Speicherung ist separat
+abzunehmen.
+
 Bei unbekannter Fachidentität bleibt die bisherige Automatik erhalten. Es gibt
 keinen Nachweis für jede Anzahl und jeden Fachplaner. Die [isolierte
 Anbieterprobe](SUBJECT_ROUND_COUNTS_PROVIDER_PROBE.md)
