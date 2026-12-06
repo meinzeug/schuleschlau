@@ -20,19 +20,14 @@ from test_presentation_capability_paths import _config
 from test_unit_fraction_practice import setup_practice
 
 
-@pytest.mark.parametrize("scenario", ["five", "flag_off", "insufficient", "source_before", "source_during", "history_during"])
-def test_child_request_uses_exact_approved_plan_or_retains_two_task_path(household, monkeypatch, scenario):
-    content = LITERAL if scenario == "insufficient" else RULE
-    unit_id, payload, old_binding, _ = setup_practice(household, two_focus=True, content=content)
-    _config("openrouter")
-    object.__setattr__(settings, "extended_fraction_practice_enabled", scenario != "flag_off")
+def seed_review(unit_id, *, separate_day=False):
     with DB.begin() as db:
         unit = db.get(LearningUnit, unit_id)
         child = db.get(Child, unit.child_id)
         child.preferences = {**child.preferences, "weekdays": list(range(7)),
                              "subject_question_counts": {unit.subject_id: 5}}
         child.preferences_revision += 1
-        if scenario == "history_during":
+        if separate_day:
             day = SchoolDay(child_id=child.id, school_date="2026-10-15", stage="ready")
             db.add(day)
             db.flush()
@@ -45,6 +40,16 @@ def test_child_request_uses_exact_approved_plan_or_retains_two_task_path(househo
         old_questions = copy.deepcopy(unit.questions)
         old_review = copy.deepcopy(item.report)
         original_source = unit.material_id
+        return old_questions, old_review, original_source
+
+
+@pytest.mark.parametrize("scenario", ["five", "flag_off", "insufficient", "source_before", "source_during", "history_during"])
+def test_child_request_uses_exact_approved_plan_or_retains_two_task_path(household, monkeypatch, scenario):
+    content = LITERAL if scenario == "insufficient" else RULE
+    unit_id, payload, old_binding, _ = setup_practice(household, two_focus=True, content=content)
+    _config("openrouter")
+    object.__setattr__(settings, "extended_fraction_practice_enabled", scenario != "flag_off")
+    old_questions, old_review, original_source = seed_review(unit_id, separate_day=scenario == "history_during")
 
     selected = 2 if scenario in ("flag_off", "insufficient") else 5
     binding = composition.extended_binding(payload, count=5) if selected == 5 else old_binding
