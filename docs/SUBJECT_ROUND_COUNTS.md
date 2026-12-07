@@ -42,6 +42,14 @@ Anschlussrunden frei. Dafür müssen die jeweiligen Fachplaner drei bis fünf
 eigenständige, belegte Aufgabenkerne liefern und die exakten Aufgaben-/Ziel-
 Paare auch bei der Ausgabe und beim Speichern prüfen.
 
+Die Fotosynthese-Folgerunde besitzt außerdem einen isoliert geprüften
+Planer für drei bis fünf Aufgaben nach dem bekannten Einstieg. Er verlangt
+dieselbe bestätigte Seitenrevision und eine wörtlich belegte, eigenständige
+Aussage je Aufgabe. Andere Seiten oder wiederholte Aussagen füllen fehlende
+Belege nicht auf. Dieser Teil ist noch nicht mit dem Anbieter, mit Grafiken
+oder mit dem Speichern einer Runde verbunden. Kinder sehen weiterhin nur
+den bestehenden Ablauf; eine Fachfreigabe folgt daraus nicht.
+
 Für den Spezialfall „unechte Brüche in gemischte Zahlen umwandeln“ ist die
 lokale Planung vorbereitet: Eine bestätigte Quelle muss das Verfahren
 „Zähler durch Nenner“ mit einem rechnerisch passenden Beispiel belegen.

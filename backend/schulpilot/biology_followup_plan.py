@@ -65,6 +65,64 @@ def prepare(payload, previous, *, prior_sources):
 
 
 
+LONGER_REVISION = "photosynthesis-followup-longer-1"
+_LONGER_EXTRAS = (
+    ("carbon_leaves", "Welcher Pflanzenteil nimmt Kohlenstoffdioxid aus der Luft auf?",
+     ("Die Wurzeln", "Der Stängel", "Die Blätter"), 2,
+     "Suche im Heft den Satz über Kohlenstoffdioxid aus der Luft."),
+    ("light_needed", "Was passiert mit der Fotosynthese, wenn der Pflanze Licht fehlt?",
+     ("Sie läuft nicht ab.", "Sie läuft unverändert weiter.", "Sie läuft schneller ab."), 0,
+     "Suche im Heft den Satz, der mit „Ohne Licht“ beginnt."),
+    ("inputs", "Welche beiden Stoffe braucht die Pflanze als Ausgangsstoffe für die Fotosynthese?",
+     ("Zucker und Wasser", "Wasser und Kohlenstoffdioxid", "Zucker und Sauerstoff"), 1,
+     "Suche im Heft nach dem Wort „Ausgangsstoffe“."),
+)
+
+
+def longer_plan(payload, previous, *, prior_sources):
+    """Plan a longer round without changing dispatch, graphics or saved rounds.
+
+    A longer plan is only a local candidate. It cannot replace a two-task
+    request or use a different page to complete the selected revision.
+    """
+    block = payload.get("study_block") or {}
+    count = block.get("question_count")
+    if type(count) is not int or count not in (3, 4, 5):
+        return None
+    scoped = {**payload, "study_block": {**block, "question_count": 2}}
+    entry = prepare(scoped, previous, prior_sources=prior_sources)
+    if entry is scoped:
+        return None
+    plan = entry["biology_followup_plan"]
+    context = payload["visual_context"]
+    matches = [row for row in context.get("sources", []) if row.get("ref") == plan["source_ref"]]
+    if len(matches) != 1 or not isinstance(plan["source_ref"], str) or not plan["source_ref"]:
+        return None
+    source = matches[0]
+    material, revision = source.get("material_id"), source.get("revision")
+    if not isinstance(material, str) or not material or type(revision) is not int or revision < 1:
+        return None
+    needed = count - 2
+    for base in bases(source["content"]):
+        facts = {}
+        for fact in source_facts(source["content"], base["source_excerpt"]):
+            facts.setdefault(fact["id"], fact["quote"])
+        if not {"water_roots", "sugar_use", "water_stem", "light_pigment"} <= facts.keys():
+            continue
+        extras = [extra for extra in _LONGER_EXTRAS if extra[0] in facts][:needed]
+        if len(extras) != needed:
+            continue
+        tasks = [{**task, "fact_id": key, "source_excerpt": facts[key]}
+                 for task, key in zip(plan["tasks"], ("light_pigment", "water_stem"), strict=True)]
+        for fact_id, prompt, options, correct, hint in extras:
+            tasks.append({"id": f"q{len(tasks) + 1}", "type": "choice", "prompt": prompt,
+                          "answer": options[correct], "options": list(options), "accepted": [],
+                          "hints": [hint], "fact_id": fact_id, "source_excerpt": facts[fact_id]})
+        return {"revision": LONGER_REVISION, "entry_revision": ENTRY_REVISION,
+                "source_ref": source["ref"], "source_revision": revision, "tasks": tasks}
+    return None
+
+
 def bind_schema(schema, plan, *, indexed):
     """Bind two fixed choice questions without weakening reasoning-stage rules."""
     definition = schema["$defs"].get("PracticeQuestion") or schema["$defs"]["Question"]

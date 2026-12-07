@@ -35,6 +35,15 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
   besitzen eigene Pläne. Diese Ausnahmen sind in den
   [Lernvorgaben](docs/SUBJECT_ROUND_COUNTS.md) benannt; der Hauptpunkt bleibt offen.
 
+  - [x] **Längere Fotosynthese-Folgerunden aus Einzelbelegen planen.**
+    Der isolierte Planer findet je nach bestätigter Seite genau drei, vier
+    oder fünf Aufgaben zu unterschiedlichen Aussagen: Lichtaufnahme,
+    Wassertransport, Kohlendioxidaufnahme, Lichtbedarf und Ausgangsstoffe.
+    Er ergänzt keine fehlenden Belege aus anderen Seiten und keine bereits
+    gestellten Einstiegsfragen. Der Zweierpfad bleibt unverändert. Transport,
+    Grafiken, Speichern und Wiederöffnen längerer Biologie-Runden sind noch
+    nicht angebunden; es gibt keine Freigabe und keinen Anbieteraufruf.
+
   - [x] **Tatsächliche Aufgabenzahl vor dem Öffnen einer Anschlussrunde zeigen.**
     Die Kindersicht zeigt die bestätigte Zahl der gespeicherten Runde und
     nennt einen vorgesehenen Zweier-Ersatz ausdrücklich. Die API lässt die
