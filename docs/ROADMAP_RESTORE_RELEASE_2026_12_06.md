@@ -286,6 +286,17 @@ aufbauen. Dafür einen kurzen, privaten `--basetemp`-Pfad angeben.
 Der produktive Release-Installer, die eigentlichen Systemdienste und
 der Rückweg auf einem zweiten Host sind damit nicht abgenommen.
 
+### Stopp der bisherigen Schreibdienste prüfen
+
+Vor der letzten Sicherung, vor dem Austausch des Release-Zeigers und vor
+Migration oder kompatiblem Rückweg verlangt der Aktivierer einen aktuellen
+systemd-Schnappschuss. Beide bekannten Dienste müssen geladen, inaktiv und
+ohne Hauptprozess, Kontrollprozess, aktive Kontrollgruppe oder ausstehenden
+Job sein. Ein Fehler oder mehrdeutige Ausgabe bricht ab. Die Prüfung deckt
+keine externen Neustarts nach dem Schnappschuss und keine fremden
+Datenbankverbindungen ab. Getestet wurden künstliche Statusmeldungen und
+Fehler, nicht der Stopp der Installation.
+
 ### Release-Zeiger ohne Lücke aktualisieren
 
 Die Aktivierung legt neue Verweise zunächst separat im geöffneten

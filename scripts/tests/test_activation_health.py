@@ -140,3 +140,59 @@ def test_healthy_api_cannot_confirm_missing_or_wrong_worker(tmp_path, monkeypatc
     monkeypatch.setattr(activation_health.time, "sleep", lambda _: None)
     with pytest.raises(RuntimeError, match="API and worker"):
         activation_health.wait_for_release(tmp_path, RELEASE, COMMIT)
+
+
+def stopped_units(*identities):
+    return "\n\n".join(
+        "\n".join(f"{key}={value}" for key, value in {
+            "MainPID": 0, "ControlPID": 0, "ControlGroup": "", "Id": identity,
+            "LoadState": "loaded", "ActiveState": "inactive", "SubState": "dead", "Job": "",
+        }.items()) for identity in identities
+    ) + "\n"
+
+
+_WRITERS = ("schulpilot-api.service", "schulpilot-worker.service")
+
+
+def test_stopped_writers_require_both_in_same_systemd_read(monkeypatch):
+    queries = []
+    def run(argv, **kwargs):
+        queries.append((argv, kwargs))
+        return SimpleNamespace(stdout=stopped_units(*reversed(_WRITERS)))
+    monkeypatch.setattr(activation_health.subprocess, "run", run)
+    activation_health.require_stopped_writers()
+    assert len(queries) == 1
+    argv, options = queries[0]
+    assert argv[:2] == ["/usr/bin/systemctl", "show"] and tuple(argv[-2:]) == _WRITERS
+    assert options == {"check": True, "capture_output": True, "text": True, "timeout": 5}
+
+
+@pytest.mark.parametrize(("target", "replacement"), [
+    ("ActiveState=inactive", "ActiveState=activating"),
+    ("SubState=dead", "SubState=dead-before-auto-restart"),
+    ("MainPID=0", "MainPID=88"), ("ControlPID=0", "ControlPID=99"),
+    ("ControlGroup=", "ControlGroup=/system.slice/active.scope"),
+    ("Job=", "Job=341"), ("Job=", "Job=\nJob="),
+    ("LoadState=loaded", "LoadState=not-found"),
+    ("Id=schulpilot-worker.service", "Id=schulpilot-api.service"),
+    ("Id=schulpilot-worker.service", "Id=unrelated.service"),
+    ("ControlPID=0\n", ""),
+])
+def test_ambiguous_stopped_writer_snapshot_is_rejected(monkeypatch, target, replacement):
+    malformed = stopped_units(*_WRITERS).replace(target, replacement, 1)
+    monkeypatch.setattr(activation_health.subprocess, "run", lambda *_, **__: SimpleNamespace(stdout=malformed))
+    with pytest.raises(RuntimeError, match="not confirmed inactive"):
+        activation_health.require_stopped_writers()
+
+
+def test_stopped_writers_refuses_missing_output_and_command_error(monkeypatch):
+    monkeypatch.setattr(activation_health.subprocess, "run",
+                        lambda *_, **__: SimpleNamespace(stdout=stopped_units(_WRITERS[0])))
+    with pytest.raises(RuntimeError, match="not confirmed inactive"):
+        activation_health.require_stopped_writers()
+    def timeout(*_args, **_kwargs):
+        raise subprocess.TimeoutExpired(cmd=["systemctl", "show"], timeout=5)
+    monkeypatch.setattr(activation_health.subprocess, "run", timeout)
+    with pytest.raises(RuntimeError, match="not confirmed inactive") as error:
+        activation_health.require_stopped_writers()
+    assert error.value.__suppress_context__

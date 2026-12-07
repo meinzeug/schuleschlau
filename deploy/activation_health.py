@@ -12,6 +12,16 @@ import time
 from pathlib import Path
 
 _MAX_HEALTH_BYTES = 16_384
+_WRITER_UNITS = ("schulpilot-api.service", "schulpilot-worker.service")
+_STOPPED_PROPERTIES = {
+    "LoadState": "loaded",
+    "ActiveState": "inactive",
+    "SubState": "dead",
+    "MainPID": "0",
+    "ControlPID": "0",
+    "ControlGroup": "",
+    "Job": "",
+}
 
 
 def _object(raw: bytes) -> dict:
@@ -71,8 +81,37 @@ def running_release_pid(release: Path, service: str) -> int | None:
         return None
 
 
+def require_stopped_writers() -> None:
+    """Fail closed on an uncertain systemd snapshot, not a drain guarantee."""
+    message = "API and worker are not confirmed inactive; release transition refused"
+    try:
+        shown = subprocess.run(
+            ["/usr/bin/systemctl", "show", "--property=Id," + ",".join(_STOPPED_PROPERTIES), *_WRITER_UNITS],
+            check=True, capture_output=True, text=True, timeout=5,
+        ).stdout
+    except (OSError, ValueError, subprocess.SubprocessError):
+        raise RuntimeError(message) from None
+    if len(shown) > _MAX_HEALTH_BYTES:
+        raise RuntimeError(message)
+    blocks = shown.strip().split("\n\n")
+    identities = set()
+    for block in blocks:
+        fields = {}
+        for line in block.splitlines():
+            key, separator, value = line.partition("=")
+            if not separator or key in fields:
+                raise RuntimeError(message)
+            fields[key] = value
+        unit = fields.pop("Id", None)
+        if unit not in _WRITER_UNITS or unit in identities or fields != _STOPPED_PROPERTIES:
+            raise RuntimeError(message)
+        identities.add(unit)
+    if identities != set(_WRITER_UNITS):
+        raise RuntimeError(message)
+
+
 def wait_for_release(release: Path, release_id: str, commit: str) -> None:
-    services = ("schulpilot-api.service", "schulpilot-worker.service")
+    services = _WRITER_UNITS
     for attempt in range(30):
         before = tuple(running_release_pid(release, service) for service in services)
         if (all(before) and before[0] != before[1] and healthy_release(release_id, commit)

@@ -2982,6 +2982,14 @@ Bestandteil des bestehenden Buildvertrags.
     Phase als eigener Benutzerdienst; der lokale Port wird nach dem Stopp
     wieder frei. Der produktive Aktivierer wurde nicht ausgeführt.
 
+  - [x] **Stopp der laufenden Schreibdienste vor dem Versionswechsel prüfen.**
+    Der Aktivierer verlangt vor der letzten Sicherung, vor dem Zeigerwechsel
+    und vor der Migration oder dem kompatiblen Rückweg einen eindeutigen
+    systemd-Status für API und Worker. Aktive Prozesse, ausstehende Aufträge,
+    unerwartete Dienste oder fehlende Angaben stoppen den Ablauf. Das ist
+    keine Garantie gegen einen späteren externen Neustart oder bestehende
+    Datenbanksitzungen. Der produktive Aktivierer wurde nicht aufgerufen.
+
   - [x] **Release-Zeiger in einem Schritt ersetzen und das Verzeichnis sichern.**
     Der bisherige Rückkehr-Zeiger bleibt vorhanden, wenn Vorbereitung oder
     Ersetzen fehlschlagen. Aktueller und vorheriger Zeiger werden im gleichen
