@@ -234,3 +234,27 @@ def test_only_the_open_switch_task_can_receive_its_exact_solution_visual():
     payload["visual_context"]["sources"][0]["revision"] += 1
     with pytest.raises(ValueError, match="nicht mehr"):
         open_switch_solution(plan, payload, PREVIOUS, question, prior_sources=PRIOR)
+
+
+def test_each_additional_circuit_fact_has_one_source_bound_solution_scene():
+    from schulpilot.physics_circuit_followup_output import render
+    from schulpilot.physics_circuit_followup_visuals import fact_scene
+
+    payload = _payload()
+    plan = longer_plan(payload, PREVIOUS, prior_sources=PRIOR)
+    data = render(plan, payload, PREVIOUS, prior_sources=PRIOR)
+    facts = list(zip(plan["tasks"][1:], data["questions"][1:], strict=True))
+    for task, question in facts:
+        scene = fact_scene(plan, payload, PREVIOUS, question, prior_sources=PRIOR)
+        assert scene["fact_id"] == task["fact_id"] and scene["question_id"] == task["id"]
+        assert scene["source_digest"] == plan["source_digest"]
+        assert scene["block"]["source_excerpt"] == task["source_excerpt"]
+        assert scene["block"]["disclosure"] == "solution"
+        assert not scene["block"]["scene"]["steps"][0]["edges"]
+        assert len(scene["block"]["scene"]["steps"][-1]["edges"]) == len(scene["block"]["labels"]) - 1
+        assert all(row["source_excerpt"] == task["source_excerpt"] for row in scene["block"]["scene"]["steps"])
+    swapped = {**facts[1][1], "id": facts[0][1]["id"]}
+    with pytest.raises(ValueError, match="passt nicht"):
+        fact_scene(plan, payload, PREVIOUS, swapped, prior_sources=PRIOR)
+    with pytest.raises(ValueError, match="passt nicht"):
+        fact_scene(plan, payload, PREVIOUS, data["questions"][0], prior_sources=PRIOR)
