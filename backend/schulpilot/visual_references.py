@@ -5,7 +5,7 @@ import re
 import unicodedata
 from pathlib import Path
 
-from sqlalchemy import or_, select
+from sqlalchemy import select
 
 from .subject_content import PROFILES, canonical_profile, public_presentation, validate_question
 from .visual_reference_models import UnitVisualSnapshot, VisualReference
@@ -55,10 +55,12 @@ def candidates(db, subject, text="", *, package_prepared=False, decimal_prepared
     if subject not in PROFILES:
         return []
     result = []
-    for row in db.scalars(select(VisualReference).where(or_(VisualReference.recipe["scope"].as_string().is_(None), VisualReference.recipe["scope"].as_string() != "exploration_only")).order_by(VisualReference.id, VisualReference.version)):
+    for row in db.scalars(select(VisualReference).where(
+            VisualReference.recipe["scope"].as_string().is_(None)
+    ).order_by(VisualReference.id, VisualReference.version)):
         recipe = row.recipe
-        # Corrupted stored recipes cannot be offered as validated templates.
-        if not isinstance(recipe, dict) or digest(recipe) != row.digest:
+        # Corrupt or dedicated recipes are never generic templates.
+        if not isinstance(recipe, dict) or recipe.get("scope") is not None or digest(recipe) != row.digest:
             continue
         if row.id == "math.decimal.number_line_midpoint":
             from .package_prepared_midpoints import bases
@@ -72,12 +74,11 @@ def candidates(db, subject, text="", *, package_prepared=False, decimal_prepared
                 continue
         if row.id in ("math.fraction.wholes_remainder", "math.fraction.expansion", "math.fraction.integer_product", "math.fraction.reduction", "math.fraction.comparison", "math.multiples.common", "math.multiples.verified_sequence", "math.divisibility.verified_product", "math.divisibility.verified_set", "biology.photosynthesis.light_capture", "biology.photosynthesis.stem_water", "biology.photosynthesis.root_water", "biology.photosynthesis.sugar_use"):
             continue  # Only the dedicated Unit proof binder may offer this recipe.
-        # These recipes require their dedicated selection, not a generic prompt.
-        if recipe.get("scope") in ("exploration_only", "longer_biology_only"):
+        subjects, kind = recipe.get("subjects"), recipe.get("kind")
+        if (not isinstance(subjects, list) or not all(isinstance(value, str) for value in subjects)
+                or (canonical_profile(subject) not in subjects and "*" not in subjects)):
             continue
-        if canonical_profile(subject) not in recipe["subjects"] and "*" not in recipe["subjects"]:
-            continue
-        if recipe["kind"] not in PROFILES[subject]:
+        if not isinstance(kind, str) or kind not in PROFILES[subject]:
             continue
         if row.id == "biology.plant.structure":
             # This fixed picture has four fixed organ positions, not arbitrary
@@ -436,6 +437,8 @@ def validate_steps(db, steps, subject, context, *, question=None, group_id=None,
             raise ValueError("Die ausgewählte Grafikreferenz wurde geändert oder ist beschädigt.")
         if stored.recipe.get("scope") == "longer_biology_only":
             raise ValueError("Diese Fotosynthese-Grafik benötigt ihren eigenen geprüften Plan.")
+        if stored.recipe.get("scope") not in (None, "unit_composition_only"):
+            raise ValueError("Diese Grafik gehört nicht zum gewählten Lernweg.")
         texts = [refs[ref]["content"] for ref in step.source_refs]
         # The generated prose never serves as new source evidence for its graphic.
         fake = question or {"prompt": "", "type": "short", "answer": "", "accepted": []}

@@ -4281,6 +4281,13 @@ Bestandteil des bestehenden Buildvertrags.
 
 - [ ] **P1 – Erklärgrafiken und Animationen fachlich und technisch abnehmen**
 
+  - [x] **Quellgebundene Vorlagen aus dem allgemeinen Schaubildkatalog fernhalten.**
+    Spezielle Unterrichtsvorlagen, unbekannte Geltungsbereiche und
+    unvollständige Einträge erscheinen weder in der allgemeinen Auswahl
+    noch direkt in Suche oder Erstellung. Berechtigte allgemeine Vorlagen
+    bleiben verfügbar. Künstliche SQLite- und PostgreSQL-Fälle prüfen,
+    dass die Ablehnung keinen Auftrag und keine Kosten auslöst.
+
   - [x] **Lokale Voraussetzungen der Bildprüfung eindeutig abrechnen.**
     Ungültige Anbieter- und Routenkonfigurationen, eine ungültige öffentliche
     Prüfgrundlage und eine vor Versand entzogene Freigabe werden als nicht

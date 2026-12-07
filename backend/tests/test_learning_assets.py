@@ -876,3 +876,40 @@ def test_actual_adapter_rejects_injected_private_payload_before_http(api, prepar
         REAL_ADAPTER(config, "learning_asset", {"public_spec": public,
             "required_subject": public["subject"], "private_unit_text": "must never be sent"})
     assert not requests
+
+
+def test_private_lesson_recipes_never_enter_the_public_asset_catalogue(api, prepared):
+    _, child, calls = prepared
+    with DB.begin() as db:
+        biology = list(db.scalars(select(VisualReference).where(
+            VisualReference.recipe["scope"].as_string() == "longer_biology_only")))
+        assert len(biology) == 4
+        protected = {row.id: "Biologie" for row in biology}
+        existing = db.get(VisualReference, ("general.source_relation.phases", 1))
+        body = {**existing.recipe, "subjects": ["Physik"], "scope": "future_lesson_only"}
+        db.add(VisualReference(id="physics.artificial.protected_scene", version=1, recipe=body, digest=digest(body)))
+        protected["physics.artificial.protected_scene"] = "Physik"
+        unregistered = {"kind": "scene"}
+        db.add(VisualReference(id="physics.artificial.incomplete_scene", version=1,
+                               recipe=unregistered, digest=digest(unregistered)))
+        protected["physics.artificial.incomplete_scene"] = "Physik"
+        db.flush()
+        generic = {row["id"] for row in candidates(db, "Physik", "Stromkreis", package_prepared=True)}
+        assert not {"physics.artificial.protected_scene", "physics.artificial.incomplete_scene"} & generic
+    catalogue = api.get("/api/learning-assets/catalogue")
+    assert catalogue.status_code == 200, catalogue.text
+    listed = {row["id"] for row in catalogue.json()["recipes"]}
+    assert "general.source_relation.phases" in listed
+    for recipe_id, subject in protected.items():
+        assert recipe_id not in listed
+        selector = {**spec(subject), "recipe_id": recipe_id}
+        rejected = start(api, child["id"], selector)
+        assert rejected.status_code == 422, rejected.text
+        looked_up = api.get("/api/learning-assets/lookup", params={
+            key: selector[key] for key in ("subject", "recipe_id", "recipe_version", "level_band", "catalog_topic_id")
+        })
+        assert looked_up.status_code == 422, looked_up.text
+    assert calls == []
+    with DB() as db:
+        assert not db.scalar(select(LearningAssetBuild.build_key))
+        assert not db.scalar(select(Usage.id))

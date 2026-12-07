@@ -7,7 +7,7 @@ import copy
 import re
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
-from sqlalchemy import delete, or_, select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy import text as sql_text
 
 from .db import DB, Child, Family, Job, Session, Subject, Usage, User, get_db, now
@@ -224,6 +224,20 @@ def prepare_missing_unit_visual(job_id):
         return result["build"]["status"]
 
 
+def _public_recipe(row):
+    # Scoped teaching recipes are opt-in to their dedicated planner only.
+    # An unfamiliar scope must not become a reusable public template.
+    if not row or not isinstance(row.recipe, dict) or row.recipe.get("scope") is not None:
+        return False
+    recipe = row.recipe
+    kind, subjects = recipe.get("kind"), recipe.get("subjects")
+    return (isinstance(kind, str) and kind != "lab"
+            and any(kind in profile for profile in PROFILES.values())
+            and isinstance(subjects, list) and bool(subjects)
+            and all(isinstance(subject, str) for subject in subjects)
+            and digest(recipe) == row.digest)
+
+
 def public_spec(db, raw, *, builder_version=BUILDER_VERSION):
     """Resolve IDs before hashing. No client title, alias, text or source claims."""
     from .catalog_models import CatalogContent, CatalogMembership, CatalogSnapshot, CatalogState, CatalogTopic
@@ -239,9 +253,7 @@ def public_spec(db, raw, *, builder_version=BUILDER_VERSION):
         raise HTTPException(422, "Für dieses Fach ist kein Darstellungsprofil vorhanden.")
     subject = profile_subjects(db).get(spec.subject)
     recipe = db.get(VisualReference, (spec.recipe_id, spec.recipe_version))
-    if (not subject or not recipe or digest(recipe.recipe) != recipe.digest
-            or recipe.recipe.get("scope") in ("exploration_only", "unit_composition_only")
-            or recipe.recipe.get("kind") == "lab"
+    if (not subject or not _public_recipe(recipe)
             or (spec.subject not in recipe.recipe["subjects"] and "*" not in recipe.recipe["subjects"])
             or recipe.recipe["kind"] not in PROFILES[spec.subject]):
         raise HTTPException(422, "Darstellungsrezept und öffentliches Fach passen nicht zusammen.")
@@ -482,8 +494,9 @@ def catalogue(topic_subject: str | None = None, page: int = Query(default=1, ge=
             "pagination": {"page": page, "page_size": 100, "total": total, "has_more": page * 100 < total},
             "level_bands": ["primary", "lower_secondary", "upper_secondary"],
             "recipes": [{"id": row.id, "version": row.version, "digest": row.digest, **row.recipe}
-                        for row in db.scalars(select(VisualReference).where(or_(VisualReference.recipe["scope"].as_string().is_(None), VisualReference.recipe["scope"].as_string() != "exploration_only"), VisualReference.recipe["kind"].as_string() != "lab").order_by(VisualReference.id, VisualReference.version))
-                        if row.recipe.get("scope") not in ("exploration_only", "unit_composition_only")],
+                        for row in db.scalars(select(VisualReference).where(
+                            VisualReference.recipe["scope"].as_string().is_(None)
+                        ).order_by(VisualReference.id, VisualReference.version)) if _public_recipe(row)],
             "foundations": foundations,
             "notice": NOTICE}
 
