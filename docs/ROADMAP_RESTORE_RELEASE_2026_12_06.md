@@ -255,3 +255,29 @@ TMPDIR=/dev/shm SCHULPILOT_TEST_CADDY_DB=1 SCHULPILOT_TEST_MIGRATED_WORKER=1 \
 
 Auch dieser Nachweis ersetzt nicht die gemeinsame Abnahme über echten
 Release-Installer, systemd und Caddy in einem getrennten System.
+
+### Gemeinsamer lokaler HTTPS-Zugriffsweg
+
+Diese Probe startet hinter einem durchlaufenden, auf Loopback begrenzten
+Caddy nacheinander echte alte, neue und erneut alte Uvicorn-Prozesse.
+Die Web-Testseite folgt der Release-Umschaltung. In jeder Phase verarbeitet
+der zugehörige echte Worker genau einen künstlichen Auftrag. Über das
+lokale TLS kann das Testkind alle bis dahin gespeicherten Runden öffnen;
+ohne Anmeldung antwortet dieselbe Route mit HTTP 401. Die migrierte
+PostgreSQL-Datenbank bleibt nach Rückkehr auf dem neuen Schema. Es gibt
+weder eine Verbindung zu echten Familien noch einen externen Anbieteraufruf.
+
+Der genaue Testname und eine neue leere Socket-Datenbank sind erforderlich:
+
+```bash
+TMPDIR=/dev/shm SCHULPILOT_TEST_CADDY_DB=1 SCHULPILOT_TEST_CADDY_REAL_API=1 \
+  SCHULPILOT_TEST_CADDY_BIN=/pfad/zum/lokal-geprüften/caddy \
+  python scripts/test_postgres.py \
+  scripts/tests/test_caddy_release_loopback.py::test_real_caddy_reaches_actual_api_and_worker_rounds_through_release_reversal
+```
+
+Mit `SCHULPILOT_TEST_CADDY_SYSTEMD=1` läuft nur Caddy in einer separaten
+temporären systemd-Benutzereinheit; API und Worker bleiben isolierte
+Testprozesse. Dafür einen kurzen, privaten `--basetemp`-Pfad angeben.
+Der produktive Release-Installer und der Rückweg auf einem zweiten Host
+sind damit weiterhin nicht abgenommen.

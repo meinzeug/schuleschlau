@@ -42,7 +42,7 @@ def loopback_config(source, *, port, upstream, data):
 
 
 @contextmanager
-def run_proxy(command, *, root, env, logfile):
+def run_proxy(command, *, root, env, logfile, runtime_seconds=45):
     systemd = os.environ.get("SCHULPILOT_TEST_CADDY_SYSTEMD") == "1"
     command_env = env
     unit = None
@@ -57,7 +57,7 @@ def run_proxy(command, *, root, env, logfile):
         unit = f"schuleschlau-caddy-fixture-{uuid.uuid4().hex}.service"
         command = [
             "/usr/bin/systemd-run", "--user", "--quiet", "--wait", "--collect", f"--unit={unit}",
-            "--property=RuntimeMaxSec=45s", "--property=TimeoutStopSec=5s", f"--property=WorkingDirectory={root}",
+            f"--property=RuntimeMaxSec={runtime_seconds}s", "--property=TimeoutStopSec=5s", f"--property=WorkingDirectory={root}",
             f"--property=StandardOutput=append:{logfile}", "--property=StandardError=inherit",
             "--", "/usr/bin/env", "-i", *(f"{key}={value}" for key, value in env.items()), *command,
         ]
@@ -195,7 +195,7 @@ def test_real_older_worker_processes_jobs_after_forward_migration(tmp_path, fixt
     _rehearse_older_api(tmp_path, fixture_migration, run_worker=True)
 
 
-def _rehearse_older_api(tmp_path, fixture_migration, *, run_worker):
+def _rehearse_older_api(tmp_path, fixture_migration, *, run_worker, probe=None):
     import io
     import tarfile
 
@@ -324,33 +324,122 @@ with TestClient(main.app, base_url="https://school-old.test",
     for phase, root in enumerate((old, repo, old)):
         if phase == 1:
             fixture_migration.after_migration()
+        environment = {
+            "PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "DATA_DIR": str(tmp_path),
+            "ENVIRONMENT": "production", "MASTER_KEY": master,
+            "PUBLIC_URL": "https://school-old.test", "DATABASE_URL": fixture_migration.url,
+        }
         run = subprocess.run(
             [sys.executable, "-IB", "-c", program, str(root), str(phase),
              MIGRATED_WORKER_PROGRAM if run_worker else ""],
-            cwd=tmp_path, env={
-                "PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "DATA_DIR": str(tmp_path),
-                "ENVIRONMENT": "production", "MASTER_KEY": master,
-                "PUBLIC_URL": "https://school-old.test", "DATABASE_URL": fixture_migration.url,
-            },
-            capture_output=True, text=True, timeout=45,
+            cwd=tmp_path, env=environment, capture_output=True, text=True, timeout=45,
         )
         assert run.returncode == 0, run.stderr
+        saved_ids = []
         if run_worker:
             with fixture_migration.engine.connect() as db:
                 jobs = db.exec_driver_sql(
-                    "SELECT id, status, attempts FROM jobs WHERE kind = 'unit' ORDER BY id"
+                    "SELECT id, status, attempts, result FROM jobs WHERE kind = 'unit' ORDER BY id"
                 ).all()
-            assert jobs == [(str(number) * 32, "completed", 1) for number in range(2, phase + 3)]
+            assert [tuple(row)[:3] for row in jobs] == [
+                (str(number) * 32, "completed", 1) for number in range(2, phase + 3)
+            ]
+            saved_ids = [row.result["unit_id"] for row in jobs]
+        if probe:
+            probe(root, phase, environment, saved_ids)
         assert fixture_migration.status() == {
             "revision": "0071" if phase == 0 else "0072", "has_new_index": phase > 0,
             "rows": ["committed-before"] if phase == 0 else ["committed-after", "committed-before"],
         }
 
 
-@pytest.mark.skipif(not os.environ.get("SCHULPILOT_TEST_CADDY_BIN"), reason="explicit local Caddy binary required")
-def test_real_caddy_follows_checked_local_release_switch_and_back(tmp_path, fixture_migration):
+@contextmanager
+def local_https_proxy(tmp_path, upstream, *, runtime_seconds=45):
+    """Start the actual Caddy configuration confined to a local TLS listener."""
     caddy = Path(os.environ["SCHULPILOT_TEST_CADDY_BIN"]).resolve(strict=True)
     assert caddy.is_file() and os.access(caddy, os.X_OK)
+    with socket.socket() as available:
+        available.bind(("127.0.0.1", 0))
+        port = available.getsockname()[1]
+
+    subprocess.run(
+        ["/usr/bin/openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+         "-subj", f"/CN={NEW_HOST}", "-addext", f"subjectAltName=DNS:{NEW_HOST},DNS:{OLD_HOST}",
+         "-keyout", str(tmp_path / "key.pem"), "-out", str(tmp_path / "cert.pem")],
+        check=True, capture_output=True, timeout=10,
+        env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path)},
+    )
+    tls = ssl.create_default_context(cafile=str(tmp_path / "cert.pem"))
+
+    class FixtureHTTPS(http.client.HTTPSConnection):
+        def connect(self):
+            raw = socket.create_connection(("127.0.0.1", self.port), timeout=self.timeout)
+            try:
+                self.sock = tls.wrap_socket(raw, server_hostname=self.host)
+            except BaseException:
+                raw.close()
+                raise
+
+    def request(path, host=NEW_HOST, *, method="GET", data=None, headers=None):
+        session = FixtureHTTPS(host, port, timeout=1)
+        try:
+            session.request(method, path, body=data, headers={"Host": host, **(headers or {})})
+            response = session.getresponse()
+            return response.status, {key.lower(): val for key, val in response.getheaders()}, response.read()
+        finally:
+            session.close()
+
+    cfg = tmp_path / "Caddyfile"
+    cfg.write_text(loopback_config(CONFIG.read_text(), port=port, upstream=upstream, data=tmp_path))
+    env = {
+        "PATH": "/usr/bin:/bin", "HOME": str(tmp_path),
+        "XDG_DATA_HOME": str(tmp_path / "data"), "XDG_CONFIG_HOME": str(tmp_path / "config"),
+    }
+    decoded = subprocess.run(
+        [str(caddy), "adapt", "--adapter", "caddyfile", "--config", str(cfg)],
+        cwd=tmp_path, env=env, check=True, capture_output=True, timeout=10,
+    ).stdout
+    configuration = json.loads(decoded)
+    assert configuration["admin"]["disabled"] is True
+    servers = configuration["apps"]["http"]["servers"]
+    assert [addr for server in servers.values() for addr in server["listen"]] == [f"127.0.0.1:{port}"]
+    assert all(server["automatic_https"]["disable"] for server in servers.values())
+    assert not configuration["apps"]["tls"].get("automation")
+
+    def collect_upstreams(node):
+        if isinstance(node, dict):
+            if node.get("handler") == "reverse_proxy":
+                for entry in node["upstreams"]:
+                    yield entry["dial"]
+            for value in node.values():
+                yield from collect_upstreams(value)
+        elif isinstance(node, list):
+            for value in node:
+                yield from collect_upstreams(value)
+
+    assert set(collect_upstreams(servers)) == {f"127.0.0.1:{upstream}"}
+    runtime_cfg = tmp_path / "caddy.json"
+    runtime_cfg.write_bytes(decoded)
+
+    logfile = tmp_path / "caddy.log"
+    with run_proxy([str(caddy), "run", "--config", str(runtime_cfg)], root=tmp_path, env=env,
+                   logfile=logfile, runtime_seconds=runtime_seconds) as process:
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            assert process.poll() is None, logfile.read_text()
+            try:
+                request("/api/health")
+            except OSError:
+                time.sleep(0.05)
+            else:
+                break
+        else:
+            pytest.fail("Local Caddy did not start")
+        yield request, port
+
+
+@pytest.mark.skipif(not os.environ.get("SCHULPILOT_TEST_CADDY_BIN"), reason="explicit local Caddy binary required")
+def test_real_caddy_follows_checked_local_release_switch_and_back(tmp_path, fixture_migration):
     for release in ("before", "after"):
         root = tmp_path / release
         (root / "web").mkdir(parents=True)
@@ -383,87 +472,11 @@ def test_real_caddy_follows_checked_local_release_switch_and_back(tmp_path, fixt
             pass
 
     switch("before")
-    with socket.socket() as available:
-        available.bind(("127.0.0.1", 0))
-        port = available.getsockname()[1]
-
-    subprocess.run(
-        ["/usr/bin/openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
-         "-subj", f"/CN={NEW_HOST}", "-addext", f"subjectAltName=DNS:{NEW_HOST},DNS:{OLD_HOST}",
-         "-keyout", str(tmp_path / "key.pem"), "-out", str(tmp_path / "cert.pem")],
-        check=True, capture_output=True, timeout=10,
-        env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path)},
-    )
-    tls = ssl.create_default_context(cafile=str(tmp_path / "cert.pem"))
-
-    class FixtureHTTPS(http.client.HTTPSConnection):
-        def connect(self):
-            raw = socket.create_connection(("127.0.0.1", self.port), timeout=self.timeout)
-            try:
-                self.sock = tls.wrap_socket(raw, server_hostname=self.host)
-            except BaseException:
-                raw.close()
-                raise
-
-    def get(path, host=NEW_HOST):
-        session = FixtureHTTPS(host, port, timeout=1)
-        try:
-            session.request("GET", path, headers={"Host": host})
-            response = session.getresponse()
-            return response.status, {key.lower(): val for key, val in response.getheaders()}, response.read()
-        finally:
-            session.close()
-
     with ThreadingHTTPServer(("127.0.0.1", 0), FixtureAPI) as backend:
-        cfg = tmp_path / "Caddyfile"
-        cfg.write_text(loopback_config(CONFIG.read_text(), port=port, upstream=backend.server_port, data=tmp_path))
-        env = {
-            "PATH": "/usr/bin:/bin", "HOME": str(tmp_path),
-            "XDG_DATA_HOME": str(tmp_path / "data"), "XDG_CONFIG_HOME": str(tmp_path / "config"),
-        }
-        decoded = subprocess.run(
-            [str(caddy), "adapt", "--adapter", "caddyfile", "--config", str(cfg)],
-            cwd=tmp_path, env=env, check=True, capture_output=True, timeout=10,
-        ).stdout
-        configuration = json.loads(decoded)
-        assert configuration["admin"]["disabled"] is True
-        servers = configuration["apps"]["http"]["servers"]
-        assert [addr for server in servers.values() for addr in server["listen"]] == [f"127.0.0.1:{port}"]
-        assert all(server["automatic_https"]["disable"] for server in servers.values())
-        assert not configuration["apps"]["tls"].get("automation")
-
-        def collect_upstreams(node):
-            if isinstance(node, dict):
-                if node.get("handler") == "reverse_proxy":
-                    for entry in node["upstreams"]:
-                        yield entry["dial"]
-                for value in node.values():
-                    yield from collect_upstreams(value)
-            elif isinstance(node, list):
-                for value in node:
-                    yield from collect_upstreams(value)
-
-        assert set(collect_upstreams(servers)) == {f"127.0.0.1:{backend.server_port}"}
-        runtime_cfg = tmp_path / "caddy.json"
-        runtime_cfg.write_bytes(decoded)
         backend_thread = threading.Thread(target=backend.serve_forever, daemon=True)
         backend_thread.start()
-        logfile = tmp_path / "caddy.log"
         try:
-            with run_proxy([str(caddy), "run", "--config", str(runtime_cfg)], root=tmp_path, env=env,
-                           logfile=logfile) as process:
-                deadline = time.monotonic() + 10
-                while time.monotonic() < deadline:
-                    assert process.poll() is None, logfile.read_text()
-                    try:
-                        get("/api/health")
-                    except OSError:
-                        time.sleep(0.05)
-                    else:
-                        break
-                else:
-                    pytest.fail("Local Caddy did not start")
-
+            with local_https_proxy(tmp_path, backend.server_port) as (get, port):
                 for phase, release in enumerate(("before", "after", "before")):
                     if phase == 1 and fixture_migration is not None:
                         fixture_migration.after_migration()
@@ -493,3 +506,96 @@ def test_real_caddy_follows_checked_local_release_switch_and_back(tmp_path, fixt
         finally:
             backend.shutdown()
             backend_thread.join(timeout=5)
+
+
+REAL_API_PROGRAM = """
+import socket
+import sys
+from pathlib import Path
+
+import uvicorn
+
+backend, fd = Path(sys.argv[1]) / "backend", int(sys.argv[2])
+sys.path.insert(0, str(backend))
+
+def unix_only(event, args):
+    if event == "socket.connect" and args[0].family != socket.AF_UNIX:
+        raise RuntimeError("Only Unix sockets allowed for API connections in this fixture")
+
+sys.addaudithook(unix_only)
+from schulpilot import main
+
+assert Path(main.__file__).resolve().is_relative_to(backend)
+config = uvicorn.Config(main.app, access_log=False, proxy_headers=True,
+                        forwarded_allow_ips="127.0.0.1")
+uvicorn.Server(config).run(sockets=[socket.socket(fileno=fd)])
+"""
+
+
+@pytest.mark.skipif(os.environ.get("SCHULPILOT_TEST_CADDY_REAL_API") != "1", reason="explicit combined local release rehearsal required")
+def test_real_caddy_reaches_actual_api_and_worker_rounds_through_release_reversal(tmp_path, fixture_migration):
+    """Keep TLS up while real old/new/old APIs read persisted synthetic rounds."""
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        port = listener.getsockname()[1]
+        with local_https_proxy(tmp_path, port, runtime_seconds=180) as (request, _):
+            def through_caddy(root, phase, environment, saved_ids):
+                release = tmp_path / ("web-before" if phase in (0, 2) else "web-after")
+                (release / "web").mkdir(parents=True, exist_ok=True)
+                release.joinpath("web", "index.html").write_text(f"<h1>{release.name}</h1>")
+                candidate = tmp_path / "next"
+                candidate.symlink_to(release, target_is_directory=True)
+                candidate.replace(tmp_path / "current")
+
+                with (tmp_path / f"uvicorn-{phase}.log").open("w+b") as log:
+                    fd = listener.fileno()
+                    process = subprocess.Popen(
+                        [sys.executable, "-IB", "-c", REAL_API_PROGRAM, str(root), str(fd)],
+                        pass_fds=(fd,), env=environment, cwd=root / "backend", stdin=subprocess.DEVNULL,
+                        stdout=log, stderr=log,
+                    )
+                    try:
+                        deadline = time.monotonic() + 15
+                        while time.monotonic() < deadline:
+                            try:
+                                status, _, health = request("/api/health", OLD_HOST)
+                            except OSError:
+                                pass
+                            else:
+                                if status == 200 and json.loads(health)["status"] == "ok":
+                                    break
+                            assert process.poll() is None, os.pread(log.fileno(), 16_384, 0).decode(errors="replace")
+                            time.sleep(0.1)
+                        else:
+                            pytest.fail("The selected API version did not start behind local Caddy")
+                        status, _, web = request("/work/parent/direct")
+                        assert status == 200 and web == f"<h1>{release.name}</h1>".encode()
+                        status, _, login = request(
+                            "/api/auth/login", OLD_HOST, method="POST",
+                            data=json.dumps({"username": "isolated-child", "password": "local-disposable-fixture-password"}),
+                            headers={"Content-Type": "application/json", "X-Schulpilot-Request": "1",
+                                     "X-Client-Platform": "native"},
+                        )
+                        assert status == 200
+                        auth = {"Authorization": "Bearer " + json.loads(login)["token"]}
+                        assert len(saved_ids) == phase + 1
+                        for identifier in ["1" * 32, *saved_ids]:
+                            path = f"/api/units/{identifier}"
+                            assert request(path, OLD_HOST)[0] == 401
+                            status, _, body = request(path, OLD_HOST, headers=auth)
+                            assert status == 200
+                            assert json.loads(body)["id"] == identifier
+                            if identifier == "1" * 32:
+                                assert json.loads(body)["topic"] == (
+                                    "Künstlicher Altstand" if phase == 0 else "Künstlicher neuer Stand"
+                                )
+                    finally:
+                        process.terminate()
+                        try:
+                            process.wait(timeout=10)
+                        except subprocess.TimeoutExpired:
+                            process.kill()
+                            process.wait(timeout=5)
+                            raise
+
+            _rehearse_older_api(tmp_path, fixture_migration, run_worker=True, probe=through_caddy)

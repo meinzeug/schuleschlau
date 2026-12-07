@@ -2968,6 +2968,13 @@ Bestandteil des bestehenden Buildvertrags.
     Kinderzugang lesbar und ohne Anmeldung gesperrt. Kein externer
     KI-Aufruf, kein echter systemd-Dienst, kein öffentlicher Versionswechsel.
 
+  - [x] **Zugriffsweg durch Caddy beim lokalen Versionswechsel prüfen.**
+    Echte alte, neue und erneut alte APIs liefen nacheinander hinter demselben
+    lokalen TLS-Proxy. Die richtige Anwendungsausgabe und die künstlichen
+    Worker-Runden waren nach Login erreichbar; ohne Anmeldung blieben die
+    Runden gesperrt. Der öffentliche Release-Installer, die Live-Dienste
+    und ein zweiter Host waren nicht beteiligt.
+
   **27.11.2026, Release 1.38.167+322:** Der Quellstand `4654a9e` wurde
   nach gesicherter und koordinierter Umstellung des Restore-Readers und des
   Offsite-Clients aktiviert. API, Worker, Caddy und der öffentliche Health-
