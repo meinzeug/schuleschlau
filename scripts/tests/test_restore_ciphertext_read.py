@@ -392,3 +392,20 @@ def test_rehearsal_migration_gets_explicit_local_target_without_live_libpq_defau
     assert not any(key.startswith("PG") for key in env)
     with pytest.raises(ValueError, match="Invalid rehearsal database name"):
         restore.rehearsal_environment({}, "schulpilot", 12)
+
+
+def test_restore_digest_check_distinguishes_legacy_and_conflicting_records(restore, tmp_path):
+    (tmp_path / PHOTO).write_bytes(b"synthetic notebook photo")
+    (tmp_path / AVATAR).write_bytes(b"synthetic older image")
+    (tmp_path / ORPHAN).write_bytes(b"synthetic orphan")
+    stamp = hashlib.sha256((tmp_path / PHOTO).read_bytes()).hexdigest()
+    rows = [[PHOTO, stamp], [AVATAR, None]]
+    retained = {PHOTO, AVATAR}
+    assert restore.verify_image_digests(tmp_path, retained, rows) == 1
+    with pytest.raises(RuntimeError, match="Conflicting"):
+        restore.verify_image_digests(tmp_path, retained, [*rows, [PHOTO, "0" * 64]])
+    with pytest.raises(RuntimeError, match="Incomplete"):
+        restore.verify_image_digests(tmp_path, retained, [[PHOTO, stamp]])
+    with pytest.raises(RuntimeError, match="Invalid"):
+        restore.verify_image_digests(tmp_path, retained, [[PHOTO, "not-a-digest"], [AVATAR, None]])
+    assert (tmp_path / ORPHAN).exists()

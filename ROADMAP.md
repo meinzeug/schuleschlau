@@ -2638,6 +2638,13 @@ Die folgenden Punkte beschreiben ausstehende, wiederholbare Betriebs- und Freiga
     der Abgleich durch. Ein produktiver Rückweg und historische
     Vollständigkeit bleiben ungeprüft.
 
+  - [x] **Wiederhergestellte Fotos mit gespeicherten Prüfsummen abgleichen.**
+    Die Probe prüft bekannte Bild-Prüfsummen vor dem Bereinigen der isolierten
+    Wiederherstellung. Zwei vertauschte, nichtleere Testbilder wurden erkannt.
+    Alte Dateien ohne Prüfsumme zählen getrennt; bei ihnen ist nur das
+    Vorhandensein geprüft. Der Bericht enthält nur Summen, keine Bildpfade
+    oder Prüfsummen.
+
   - [x] **Mehrdeutige Sicherungsarchive vor dem Entpacken ablehnen.**
     Die Wiederherstellungsprobe prüft das gesamte Layout: doppelte Einträge,
     Dateiverweise und nicht zum Sicherungsformat gehörende Inhalte werden

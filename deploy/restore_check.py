@@ -45,6 +45,8 @@ REHEARSAL_RECONCILE_CODE = """import json,os,sys
 from sqlalchemy import select,func,text,update
 from schulpilot.db import DB,Family,Child,Material,LearningUnit,Attempt,UnitCoaching,Session,Token,ProviderConfig
 from schulpilot.erasure import verify,reconcile,retained_image_names
+from schulpilot.db import UserAvatar
+from schulpilot.profile_images import filename
 from schulpilot.conversation_retention import purge_expired as purge_expired_conversations
 from schulpilot.message_retention import purge_expired as purge_expired_messages
 from schulpilot.restore_push import clear_restored_push
@@ -65,7 +67,11 @@ with DB.begin() as db:
  after={m.__tablename__:db.scalar(select(func.count()).select_from(m)) for m in models}
  version=db.scalar(text('SELECT version_num FROM alembic_version'))
  retained=list(retained_image_names(db))
-print(json.dumps({'schema':version,'before':before,'after':after,'paths':paths,'retained_images':retained,'verified_erasure_records':len(records)}))
+ digests=[list(row) for row in db.execute(select(Material.path,Material.image_digest).where(Material.path.is_not(None)))]
+ digests.extend([filename(user_id,revision),digest] for user_id,revision,digest in db.execute(
+  select(UserAvatar.user_id,UserAvatar.revision,UserAvatar.image_digest).where(UserAvatar.image_digest.is_not(None))))
+print(json.dumps({'schema':version,'before':before,'after':after,'paths':paths,'retained_images':retained,
+ 'retained_image_digests':digests,'verified_erasure_records':len(records)}))
 """
 
 
@@ -211,6 +217,38 @@ def unpack_rehearsal_bundle(archive, destination):
             if dump.read(5) != b"PGDMP":
                 raise ValueError("Restore archive has no custom-format PostgreSQL dump")
         source.extractall(destination, members=members, filter="data")
+
+
+def verify_image_digests(directory, retained, records):
+    """Check all recorded image hashes before cleaning the isolated snapshot."""
+    digests = {}
+    seen = set()
+    for name, digest in records:
+        if not isinstance(name, str) or name not in retained or not re.fullmatch(
+                r"(?:[a-f0-9]{32}|avatar-[a-f0-9]{64}-[a-f0-9]{32})\.jpg", name):
+            raise RuntimeError("Unexpected retained private image digest")
+        seen.add(name)
+        if digest in (None, ""):  # Older uploads lacked an image digest.
+            continue
+        if not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest):
+            raise RuntimeError("Invalid retained private image digest")
+        if digests.setdefault(name, digest) != digest:
+            raise RuntimeError("Conflicting retained private image digests")
+    if seen != retained:
+        raise RuntimeError("Incomplete retained private image digest inventory")
+    for name, expected in digests.items():
+        try:
+            fd = os.open(directory / name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+        except OSError:
+            raise RuntimeError("A retained private image cannot be read") from None
+        with os.fdopen(fd, "rb") as stream:
+            info = os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not 0 < info.st_size <= 10 * 1024 * 1024:
+                raise RuntimeError("A retained private image is not a bounded regular file")
+            data = stream.read(info.st_size + 1)
+            if len(data) != info.st_size or hashlib.sha256(data).hexdigest() != expected:
+                raise RuntimeError("A retained private image does not match its saved digest")
+    return len(digests)
 
 
 def cleanup_images(directory, retained, paths):
@@ -360,6 +398,9 @@ def restore():
             )
             data = json.loads(result.stdout)
             retained = set(data.pop("retained_images"))
+            verified_images = verify_image_digests(directory / "unpacked/uploads", retained, data.pop("retained_image_digests"))
+            data["retained_image_digests_verified"] = verified_images
+            data["retained_images_without_digest"] = len(retained) - verified_images
             erased_images, orphans = cleanup_images(directory / "unpacked/uploads", retained, data.pop("paths"))
             data["orphan_images_removed"] = orphans
             data["erasure_images_removed"] = erased_images

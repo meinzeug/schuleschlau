@@ -334,6 +334,16 @@ def test_postgresql_backup_0046_real_migration_and_restore(tmp_path, household, 
         report = json.loads(result.stdout)
         retained = set(report["retained_images"])
         assert retained == {upload, avatar}
+        checksums = report["retained_image_digests"]
+        assert dict(checksums) == digests
+        assert rehearsal.verify_image_digests(uploads, retained, checksums) == 2
+        (uploads / upload).write_bytes(originals[avatar])
+        (uploads / avatar).write_bytes(originals[upload])
+        with pytest.raises(RuntimeError, match="does not match its saved digest"):
+            rehearsal.verify_image_digests(uploads, retained, checksums)
+        assert (uploads / stray).exists()
+        for name, value in originals.items():
+            (uploads / name).write_bytes(value)
         assert rehearsal.cleanup_images(uploads, retained, report["paths"]) == (0, 1)
         assert not (uploads / stray).exists()
         assert {name: sha256((uploads / name).read_bytes()).hexdigest() for name in retained} == digests
