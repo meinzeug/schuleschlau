@@ -134,33 +134,42 @@ def test_closed_lamp_pair_roundtrips_in_exact_private_part_receipt():
         package_partitions.validated_parts(state, compiled)
 
 
+def _actual_entry(db, child):
+    from schulpilot import learning_entry, visual_references
+    from schulpilot.db import Material
+    from schulpilot.source_lineage import learning_source
+    from test_package_partitions import group, plan
+
+    child_id = child.id
+    page = Material(child_id=child_id, subject="Physik", topic="Stromkreis",
+                    title="Künstliche Stromkreisseite", content=CONTENT,
+                    confirmed=True, status="confirmed", revision=2)
+    db.add(page)
+    db.flush()
+    safe = {**learning_source(db, page, revision=2), "id": page.id, "subject": page.subject, "topic": page.topic}
+    selected = group([safe])
+    reserved = plan([safe], [selected], child_id=child_id)
+    payload = {"function": "package", "package_partition": 0, "package_plan_digest": reserved["digest"],
+               "selected_groups": [selected]}
+    payload = visual_references.with_visual_context(db, child, payload, [page], groups=[selected])
+    payload = learning_entry.with_learning_entry(db, child, payload, [page], groups=[selected], enabled=True)
+    payload = learning_entry.limit_partition_probes(payload)
+    saved = entry_plan(payload, [])
+    assert saved is not None, payload["learning_entry"]
+    return page, safe, selected, reserved, payload, saved
+
+
 @pytest.mark.parametrize("change", ("none", "revision", "recipe", "history", "ownership"))
 def test_checked_private_entry_rederives_current_child_source_and_recipe(household, change):
-    from schulpilot import learning_entry, visual_references
-    from schulpilot.db import DB, Child, LearningUnit, Material
+    from schulpilot.db import DB, Child, LearningUnit
     from schulpilot.physics_circuit_entry_plan import checked_partition
-    from schulpilot.source_lineage import learning_source
     from schulpilot.visual_reference_models import VisualReference
-    from test_package_partitions import group, plan
+    from test_package_partitions import plan
 
     child_id = household[1]["id"]
     with DB.begin() as db:
         child = db.get(Child, child_id)
-        page = Material(child_id=child_id, subject="Physik", topic="Stromkreis",
-                        title="Künstliche Stromkreisseite", content=CONTENT,
-                        confirmed=True, status="confirmed", revision=2)
-        db.add(page)
-        db.flush()
-        safe = {**learning_source(db, page, revision=2), "id": page.id, "subject": page.subject, "topic": page.topic}
-        selected = group([safe])
-        reserved = plan([safe], [selected], child_id=child_id)
-        payload = {"function": "package", "package_partition": 0, "package_plan_digest": reserved["digest"],
-                   "selected_groups": [selected]}
-        payload = visual_references.with_visual_context(db, child, payload, [page], groups=[selected])
-        payload = learning_entry.with_learning_entry(db, child, payload, [page], groups=[selected], enabled=True)
-        payload = learning_entry.limit_partition_probes(payload)
-        saved = entry_plan(payload, [])
-        assert saved is not None, payload["learning_entry"]
+        page, safe, selected, reserved, payload, saved = _actual_entry(db, child)
         data, proof = checked_partition(db, child, saved, payload, [], reserved)
         assert proof["question_id"] == data["units"][0]["questions"][1]["id"]
         assert proof["block"]["variant"] == "closed"
@@ -180,3 +189,71 @@ def test_checked_private_entry_rederives_current_child_source_and_recipe(househo
         db.flush()
         with pytest.raises(ValueError):
             checked_partition(db, child, saved, payload, [], reserved)
+
+
+@pytest.mark.parametrize("invalidate", ("page", "swapped_scene"))
+def test_entry_lamp_snapshot_shows_only_after_correct_answer(household, invalidate):
+    from conftest import HEADERS
+    from fastapi.testclient import TestClient
+    from schulpilot.db import DB, Attempt, Child, LearningUnit, Material, UnitSource
+    from schulpilot.main import app
+    from schulpilot.physics_circuit_entry_plan import checked_partition
+    from schulpilot.physics_circuit_entry_snapshot import remember
+    from schulpilot.visual_reference_models import UnitVisualSnapshot
+    from sqlalchemy import select
+
+    child_id = household[1]["id"]
+    with DB.begin() as db:
+        child = db.get(Child, child_id)
+        page, _, _, reserved, payload, saved = _actual_entry(db, child)
+        data, proof = checked_partition(db, child, saved, payload, [], reserved)
+        value = data["units"][0]
+        unit = LearningUnit(**{key: value[key] for key in ("subject", "topic", "explanation", "questions")},
+            child_id=child_id, material_id=page.id, provider="local", synthetic=True, status="active",
+            introduction_seen=True)
+        db.add(unit)
+        db.flush()
+        uid, page_id = unit.id, page.id
+        db.add(UnitSource(unit_id=uid, material_id=page_id, revision=page.revision))
+        with pytest.raises(ValueError):
+            remember(db, unit, saved, payload, [], {**proof, "block": {**proof["block"], "variant": "open"}})
+        remember(db, unit, saved, payload, [], proof)
+        first, second = unit.questions
+
+    with TestClient(app, headers=HEADERS) as client:
+        login = client.post("/api/auth/login", json={"username": "test-child", "password": "secure-child-pass-123"})
+        assert login.status_code == 200
+        client.headers["Authorization"] = "Bearer " + login.json()["token"]
+        url = f"/api/units/{uid}"
+
+        def read():
+            result = client.get(url)
+            assert result.status_code == 200, result.text
+            return result.json()
+
+        initial = read()
+        assert initial["explanation_visual_status"] == "ready" and not initial["explanation_steps"]
+        assert all(not question["explanation_steps"] for question in initial["questions"])
+        for task, answer in ((first, first["answer"]), (second, second["options"][0])):
+            response = client.post(f"{url}/questions/{task['id']}/answer", json={"answer": answer})
+            assert response.status_code == 200, response.text
+        assert all(not question["explanation_steps"] for question in read()["questions"])
+        response = client.post(f"{url}/questions/{second['id']}/answer", json={"answer": second["answer"]})
+        assert response.status_code == 200, response.text
+        shown = read()["questions"]
+        assert not shown[0]["explanation_steps"]
+        block, = shown[1]["explanation_steps"][0]["presentation"]["blocks"]
+        assert block["variant"] == "closed" and block["disclosure"] == "solution"
+        with DB.begin() as db:
+            if invalidate == "page":
+                db.get(Material, page_id).revision += 1
+            else:
+                row = db.get(UnitVisualSnapshot, uid)
+                stored = copy.deepcopy(row.question_steps)
+                stored[second["id"]][0]["presentation"]["blocks"][0]["variant"] = "open"
+                row.question_steps = stored
+        assert all(not question["explanation_steps"] for question in read()["questions"])
+    with DB() as db:
+        attempts = list(db.scalars(select(Attempt).where(Attempt.unit_id == uid)))
+        assert sorted((attempt.question_id, attempt.outcome) for attempt in attempts) == sorted([
+            (first["id"], "correct"), (second["id"], "incorrect"), (second["id"], "correct")])

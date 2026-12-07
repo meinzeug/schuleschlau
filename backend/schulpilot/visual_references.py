@@ -841,7 +841,11 @@ def projection(db, unit, *, show_introduction=True):
         and step["source_refs"] and all(isinstance(ref, dict) for ref in step["source_refs"]) for step in all_steps)
     valid_source = source_bindings_current(db, unit) and (not valid_shape or all(_binding_current(db, unit, ref)
         for step in all_steps for ref in step["source_refs"]))
-    valid_graphics = valid_shape and (row.status != "ready" or bool(row.steps) and visual_references_current(db, all_steps))
+    from .physics_circuit_entry_snapshot import REASON as CIRCUIT_ENTRY_REASON
+    from .physics_circuit_entry_snapshot import solution_only_shape
+
+    intro_shape = (solution_only_shape(unit, row) if valid_shape and row.reason == CIRCUIT_ENTRY_REASON else bool(row.steps))
+    valid_graphics = valid_shape and (row.status != "ready" or intro_shape and visual_references_current(db, all_steps))
     valid = valid_source and valid_graphics
     clipped_intro = valid and any(visibly_cut_off(step) for step in row.steps)
     readable = readable_single_step(row.steps, unit.explanation,

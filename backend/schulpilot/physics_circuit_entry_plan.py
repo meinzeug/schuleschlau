@@ -146,8 +146,7 @@ def checked_partition(db, child, saved, payload, previous_prompts, partition_pla
 
     from .db import LearningUnit, Material
     from .learning_entry import guard_entry_context
-    from .visual_reference_models import VisualReference
-    from .visual_references import digest, guard_context
+    from .visual_references import guard_context
 
     if (child is None or child.id != partition_plan.get("child_id")
             or any(unit.questions for unit in db.scalars(select(LearningUnit).where(LearningUnit.child_id == child.id)))):
@@ -156,8 +155,14 @@ def checked_partition(db, child, saved, payload, previous_prompts, partition_pla
     page = db.get(Material, saved["source_material_id"], populate_existing=True)
     guard_context(db, child.id, payload["visual_context"])
     guard_entry_context(db, child, payload, [page])
-    ref = saved["reference"]
+    guard_recipe(db, saved["reference"])
+    return data, closed_lamp_solution(saved, payload, previous_prompts, data["units"][0]["questions"][1])
+
+
+def guard_recipe(db, ref):
+    from .visual_reference_models import VisualReference
+    from .visual_references import digest
+
     stored = db.get(VisualReference, (ref["id"], ref["version"]), populate_existing=True)
     if stored is None or ref["digest"] != stored.digest or digest(stored.recipe) != stored.digest:
         raise ValueError(ERROR)
-    return data, closed_lamp_solution(saved, payload, previous_prompts, data["units"][0]["questions"][1])
