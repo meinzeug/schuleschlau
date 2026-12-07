@@ -1258,6 +1258,39 @@ def _expire_learning_evidence(cutoff):
             log.warning("Learning evidence retention deferred due to concurrent database activity")
 
 
+def _reminder_day_start(preferences):
+    prefs = s.Preferences(**preferences)
+    if not prefs.reminders:
+        return None
+    current = datetime.now(ZoneInfo(prefs.timezone))
+    quiet = (prefs.quiet_start <= current.hour or current.hour < prefs.quiet_end
+             if prefs.quiet_start > prefs.quiet_end
+             else prefs.quiet_start <= current.hour < prefs.quiet_end)
+    if quiet or current.weekday() not in prefs.weekdays or (prefs.pause_until and current.date() <= prefs.pause_until):
+        return None
+    return current.replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+
+
+def _prepare_learning_reminders():
+    """Do not couple a busy child's in-app reminder to unrelated retention."""
+    with DB() as db:
+        candidates = [child_id for child_id, prefs in db.execute(select(Child.id, Child.preferences))
+                      if _reminder_day_start(prefs) is not None]
+    for child_id in candidates:
+        try:
+            with _retention_transaction() as db:
+                row = db.scalar(select(Child).where(Child.id == child_id).with_for_update(nowait=True))
+                start = _reminder_day_start(row.preferences) if row is not None else None
+                if start is None or db.scalar(select(Message.id).where(
+                        Message.child_id == child_id, Message.kind == "reminder", Message.created >= start)):
+                    continue
+                # Bundled, in-app reminders only; no sensitive lock-screen messages.
+                db.add(Message(child_id=child_id, sender_id=None, kind="reminder",
+                               body="Dein Lernplan ist bereit. Öffne ihn, wenn es für dich passt."))
+        except _MaintenanceDeferred:
+            log.debug("In-app learning reminder deferred due to concurrent database activity")
+
+
 def maintenance():
     try:
         return _maintenance()
@@ -1428,34 +1461,6 @@ def _maintenance():
         from .preparation_retention import purge as purge_preparation_receipts
 
         purge_preparation_receipts(db, int(now()))
-        # Bundled, in-app reminders only; no sensitive lock-screen messages.
-        for child in db.scalars(select(Child)):
-            prefs = s.Preferences(**child.preferences)
-            if not prefs.reminders:
-                continue
-            current = datetime.now(ZoneInfo(prefs.timezone))
-            if (
-                (prefs.quiet_start <= current.hour or current.hour < prefs.quiet_end)
-                if prefs.quiet_start > prefs.quiet_end
-                else (prefs.quiet_start <= current.hour < prefs.quiet_end)
-            ):
-                continue
-            if current.weekday() not in prefs.weekdays or (prefs.pause_until and current.date() <= prefs.pause_until):
-                continue
-            start = current.replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
-            if not db.scalar(
-                select(Message.id).where(
-                    Message.child_id == child.id, Message.kind == "reminder", Message.created >= start
-                )
-            ):
-                db.add(
-                    Message(
-                        child_id=child.id,
-                        sender_id=None,
-                        kind="reminder",
-                        body="Dein Lernplan ist bereit. Öffne ihn, wenn es für dich passt.",
-                    )
-                )
     from .erasure import flush_journal, prune_journal, prune_orphan_images
 
     flush_journal()
@@ -1476,6 +1481,7 @@ def _maintenance():
     # transactions so a busy child does not block unrelated families.
     _expire_learning_evidence(int(now()) - 365 * 86400)
     flush_journal()
+    _prepare_learning_reminders()
     # Only our fixed flat patch namespace, never an arbitrary stored path.
     repair_root = (settings.data_dir / "operator-repairs").resolve()
     for value in repair_paths:

@@ -148,6 +148,14 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     regulär fehlgeschlagene Aufträge behalten ihren ausdrücklichen Weg.
     91 bestehende und 17 neue künstliche PostgreSQL-Fälle bestanden.
 
+  - [x] **Fällige Lern-Erinnerungen von der Aufbewahrung trennen.**
+    Ist ein Kind gleichzeitig aktiv, wartet nur seine eigene Erinnerung
+    bis zum nächsten Lauf. Andere Kinder behalten ihre Erinnerungen, und
+    abgelaufene Lernrunden werden weiterhin unabhängig bereinigt.
+    Zwei künstliche PostgreSQL-Fälle halten eine Kinder- oder Rundensperre,
+    prüfen die Löschbelege und stellen sicher, dass beim Wiederholen keine
+    doppelten Erinnerungen entstehen.
+
   - [x] **Aufbewahrung bei gleichzeitig neu verknüpfter Heftrunde absichern.**
     Die Heftseitenbereinigung überspringt dieses Kind im laufenden
     Durchgang, wenn eine neue Rundenverknüpfung erst nach dem Sperren der

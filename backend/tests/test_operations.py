@@ -128,19 +128,34 @@ def test_expired_learning_unit_is_journaled_and_not_resurrected_by_restore(api, 
 
 
 @pytest.mark.parametrize("lock_kind", ["child", "unit"])
-def test_expired_evidence_waits_for_child_without_blocking_another_child(api, household, lock_kind):
+def test_expired_evidence_waits_for_child_without_blocking_another_child(api, household, lock_kind, monkeypatch):
     """A publication or answer lock must defer only that child's evidence."""
+    from datetime import datetime
+
     from conftest import create_child
-    from schulpilot.db import Activity
-    from schulpilot.worker import maintenance
+    from schulpilot import worker
+    from schulpilot.db import Activity, Message
 
     if DB.kw["bind"].dialect.name != "postgresql":
         pytest.skip("requires PostgreSQL row-level locks")
 
     parent, child = household
     other_id = create_child(api, parent, username="retention-other-child")["id"]
+    # Reproduce a second, unrelated write competing for the child row:
+    # a due in-app reminder inserts a foreign key during the shared pass.
+    class ReminderClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return super().now(tz).replace(hour=12, minute=0)
+
+    monkeypatch.setattr(worker, "datetime", ReminderClock)
     cutoff = int(now()) - 366 * 86400
     with DB.begin() as db:
+        busy_child = db.get(Child, child["id"])
+        active = {"reminders": True, "weekdays": list(range(7))}
+        busy_child.preferences = {**busy_child.preferences, **active}
+        other = db.get(Child, other_id)
+        other.preferences = {**other.preferences, **active}
         rows = {}
         for child_id in (child["id"], other_id):
             unit = LearningUnit(child_id=child_id, subject="Mathematik", topic="Künstliche Runde",
@@ -156,7 +171,7 @@ def test_expired_evidence_waits_for_child_without_blocking_another_child(api, ho
         lock = (select(Child.id).where(Child.id == child["id"]) if lock_kind == "child" else
                 select(LearningUnit.id).where(LearningUnit.id == held_unit))
         assert publication.scalar(lock.with_for_update())
-        maintenance()
+        worker.maintenance()
         with DB() as db:
             other_unit, other_activity, other_fresh = rows[other_id]
             assert db.get(LearningUnit, held_unit) is not None
@@ -166,8 +181,10 @@ def test_expired_evidence_waits_for_child_without_blocking_another_child(api, ho
             assert db.get(Activity, other_activity) is None
             assert db.get(Activity, other_fresh) is not None
             assert db.scalar(select(ErasureRequest.id).where(ErasureRequest.target == held_unit)) is None
+            expected = {other_id} if lock_kind == "child" else {other_id, child["id"]}
+            assert set(db.scalars(select(Message.child_id).where(Message.kind == "reminder"))) == expected
 
-    maintenance()
+    worker.maintenance()
     with DB() as db:
         for unit_id, activity_id, fresh_id in rows.values():
             assert db.get(LearningUnit, unit_id) is None
@@ -176,6 +193,10 @@ def test_expired_evidence_waits_for_child_without_blocking_another_child(api, ho
             receipts = list(db.scalars(select(ErasureRequest).where(
                 ErasureRequest.scope == "unit", ErasureRequest.target == unit_id)))
             assert len(receipts) == 1 and receipts[0].published
+    worker.maintenance()
+    with DB() as db:
+        reminders = list(db.scalars(select(Message.child_id).where(Message.kind == "reminder")))
+        assert sorted(reminders) == sorted(rows)
 
 
 def test_operational_metrics_are_private_and_contain_no_child_content(api, household):
