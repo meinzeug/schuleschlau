@@ -116,6 +116,23 @@ def unpack_rehearsal_bundle(archive, destination):
             raise ValueError("Restore archive must contain one database dump")
         if len(uploads) != 1 or not uploads[0].isdir():
             raise ValueError("Restore archive must contain one upload directory")
+        seen = {}
+        metadata = {"database.dump", "erasure-ledger.jsonl", "erasure-journal-status.json"}
+        for entry in members:
+            parts = entry.name.split("/")
+            if any(part in ("", ".", "..") for part in parts) or entry.name in seen:
+                raise ValueError("Restore archive contains a repeated or noncanonical member")
+            if parts[0] == "uploads":
+                if not (entry.isfile() or entry.isdir()):
+                    raise ValueError("Restore uploads must contain only regular files and directories")
+            elif len(parts) != 1 or parts[0] not in metadata or not entry.isfile():
+                raise ValueError("Restore archive contains an unsupported member")
+            seen[entry.name] = entry
+        for name in seen:
+            if "/" in name:
+                parent = seen.get(name.rsplit("/", 1)[0])
+                if parent is None or not parent.isdir():
+                    raise ValueError("Restore upload parent directory is missing or not a directory")
         # This is only a format preflight. pg_restore still checks the dump,
         # and the upload directory's presence does not prove completeness.
         with source.extractfile(dumps[0]) as dump:

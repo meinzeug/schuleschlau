@@ -2629,6 +2629,14 @@ Die folgenden Punkte beschreiben ausstehende, wiederholbare Betriebs- und Freiga
   ungeprüften externen Aufbewahrungsfristen nicht.
 - [ ] **P0 – Wiederherstellung praktisch üben**
 
+  - [x] **Mehrdeutige Sicherungsarchive vor dem Entpacken ablehnen.**
+    Die Wiederherstellungsprobe prüft das gesamte Layout: doppelte Einträge,
+    Dateiverweise und nicht zum Sicherungsformat gehörende Inhalte werden
+    vor dem ersten Entpacken abgewiesen. Der aktuelle Schreiber und ein
+    echter isolierter PostgreSQL-Dump aus Schema `0046` mit künstlichen
+    Anlagen blieben wiederherstellbar. Das belegt keine historische
+    Vollständigkeit des Löschjournals.
+
   - [x] **Wiederherstellungsberichte und Archivbindung gemeinsam prüfen.**
     Der Monitor begrenzt gelesene Statusdateien und behandelt Dateiverweise,
     Pipes und zu große Berichte als ungültig. Eine künstliche verschlüsselte

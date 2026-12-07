@@ -208,6 +208,43 @@ def test_incomplete_rehearsal_bundle_is_rejected_before_extraction(
     assert not destination.exists()
 
 
+@pytest.mark.parametrize(
+    ("case", "message"),
+    [("duplicate", "repeated or noncanonical"), ("linked_upload", "only regular files"),
+     ("missing_parent", "parent directory"), ("unexpected", "unsupported member")],
+)
+def test_rehearsal_preflights_every_member_before_extraction(restore, tmp_path, case, message):
+    archive = tmp_path / "synthetic-layout.tar"
+
+    def regular(bundle, name, data):
+        entry = tarfile.TarInfo(name)
+        entry.size = len(data)
+        bundle.addfile(entry, io.BytesIO(data))
+
+    with tarfile.open(archive, "w") as bundle:
+        regular(bundle, "database.dump", b"PGDMPsynthetic body")
+        uploads = tarfile.TarInfo("uploads")
+        uploads.type = tarfile.DIRTYPE
+        bundle.addfile(uploads)
+        regular(bundle, "uploads/" + PHOTO, b"synthetic upload")
+        if case == "duplicate":
+            regular(bundle, "uploads/" + PHOTO, b"different fixture bytes")
+        elif case == "linked_upload":
+            linked = tarfile.TarInfo("uploads/" + AVATAR)
+            linked.type = tarfile.LNKTYPE
+            linked.linkname = "uploads/" + PHOTO
+            bundle.addfile(linked)
+        elif case == "missing_parent":
+            regular(bundle, "uploads/folder/" + AVATAR, b"synthetic upload")
+        else:
+            regular(bundle, "operator-note.txt", b"not part of the backup format")
+
+    destination = tmp_path / "unpacked"
+    with pytest.raises(ValueError, match=message):
+        restore.unpack_rehearsal_bundle(archive, destination)
+    assert not destination.exists()
+
+
 def test_rehearsal_preserves_reconciled_photos_and_avatars(restore, tmp_path):
     for name in (PHOTO, AVATAR, ERASED, ORPHAN):
         (tmp_path / name).write_bytes(b"synthetic-image")
