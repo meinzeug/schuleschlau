@@ -74,20 +74,23 @@ def test_first_confirmed_circuit_package_uses_only_the_opt_in_local_path(api, ho
     assert "package_outputs" not in public["preparation"] and "circuit_entry_local" not in str(public)
 
 
-def test_real_circuit_package_answers_unlock_exact_local_followup(api, household, monkeypatch):
+@pytest.mark.parametrize("mode", ("manual", "auto", "switched_off", "stale", "late"))
+def test_real_circuit_package_answers_unlock_exact_local_followup(api, household, monkeypatch, mode):
     from conftest import HEADERS
     from fastapi.testclient import TestClient
-    from schulpilot import coaching, study_path
-    from schulpilot.db import Attempt
+    from schulpilot import coaching, providers, study_path
+    from schulpilot.db import Attempt, Session, User
     from schulpilot.main import app
     from schulpilot.physics_circuit_entry_snapshot import confirmed_followup_entry
+    from schulpilot.security import Principal
     from test_study_path import create, finish, generate
 
     day_id, _, package_calls = prepare_circuit_package(api, household, monkeypatch, enabled=True, for_followup=True)
     state = snapshot(day_id)
     assert package_calls == [] and state["status"] == "ready", state
     uid = state["package_publications"]["0"]["unit_id"]
-    monkeypatch.setattr(study_path, "settings", replace(study_path.settings, extended_physics_study_enabled=True))
+    monkeypatch.setattr(study_path, "settings", replace(study_path.settings,
+        extended_physics_study_enabled=mode == "manual", extended_physics_auto_study_enabled=mode != "manual"))
 
     def unexpected_provider(*args, **kwargs):
         pytest.fail("The verified follow-up must not send a provider request")
@@ -150,14 +153,56 @@ def test_real_circuit_package_answers_unlock_exact_local_followup(api, household
         plan = create(study)
         block = next(value for value in plan["blocks"] if value["id"] == plan["next_block_id"])
         assert block["phase"] == "understand" and block["question_count"] == 5
-        queued = generate(study, block["id"], "actual-circuit-continuity")
-        assert queued.status_code == 202, queued.text
-        assert finish() == queued.json()["id"]
+        if mode == "manual":
+            queued = generate(study, block["id"], "actual-circuit-continuity")
+            assert queued.status_code == 202, queued.text
+            identifier = queued.json()["id"]
+        else:
+            with DB() as db:
+                entry = db.get(LearningUnit, uid)
+                user = db.get(User, db.get(Child, entry.child_id).user_id)
+                session = db.scalar(select(Session).where(Session.user_id == user.id, Session.revoked.is_(False)))
+                assert session is not None
+                queued = study_path.enqueue_block(db, Principal(user, session), day_id, block["id"],
+                    "internal-circuit-continuity", automatic=True, circuit_entry_id=uid)
+                identifier = queued["id"]
+        if mode == "switched_off":
+            monkeypatch.setattr(study_path, "settings", replace(study_path.settings, extended_physics_auto_study_enabled=False))
+        elif mode == "stale":
+            with DB.begin() as db:
+                db.get(Material, material_id).content += "Geänderter Text vor der Vorbereitung."
+        elif mode == "late":
+            validate = providers.validate_choice_variety
+
+            def change_after_render(questions):
+                validate(questions)
+                with DB.begin() as db:
+                    question = db.scalar(select(Attempt).where(Attempt.unit_id == uid,
+                        Attempt.question_id == db.get(LearningUnit, uid).questions[0]["id"]))
+                    db.add(Attempt(unit_id=uid, question_id=question.question_id, answer="Neu und falsch",
+                                   outcome="incorrect", created=question.created + 1))
+
+            monkeypatch.setattr(providers, "validate_choice_variety", change_after_render)
+        assert finish() == identifier
 
     with DB() as db:
-        job = db.get(Job, queued.json()["id"])
+        job = db.get(Job, identifier)
+        usage = db.scalar(select(Usage).where(Usage.job_id == identifier))
+        assert usage.cost_micros == 0
+        if mode not in ("manual", "auto"):
+            assert job.status == "failed" and not job.result
+            assert usage.status == "failed_not_sent"
+            day = db.get(SchoolDay, day_id)
+            planned = next(value for value in day.learning_plan["blocks"] if value["id"] == block["id"])
+            assert planned.get("unit_id") is None
+            return
         assert job.status == "completed", job.error
         followup = db.get(LearningUnit, job.result["unit_id"])
         assert followup.provider == "local" and len(followup.questions) == 5
         assert {value["prompt"] for value in followup.questions}.isdisjoint(ENTRY_PROMPTS)
         assert [row.outcome for row in db.scalars(select(Attempt).where(Attempt.unit_id == uid))] == ["correct"] * 2
+        if mode == "auto":
+            assert job.payload["circuit_followup_entry_id"] == uid
+            assert job.payload["automatic_evidence_observation"]["consistency"] == "best_effort"
+            assert followup.status == "not_started" and not followup.introduction_seen
+            assert not db.scalar(select(Attempt.id).where(Attempt.unit_id == followup.id))

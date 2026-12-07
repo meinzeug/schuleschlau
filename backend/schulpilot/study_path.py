@@ -616,7 +616,20 @@ def generate(
     return enqueue_block(db, p, day_id, block_id, idempotency)
 
 
-def enqueue_block(db, p, day_id, block_id, idempotency, *, automatic=False):
+def automatic_circuit_entry(db, day, block):
+    """Match only the first longer stage following the published circuit entry."""
+    from .physics_circuit_entry_snapshot import confirmed_followup_entry
+
+    pages = block.get("material_ids")
+    if (not settings.extended_physics_auto_study_enabled or block.get("subject") != "Physik"
+            or block.get("phase") != "understand" or type(block.get("question_count")) is not int
+            or block["question_count"] not in (3, 4, 5)
+            or not isinstance(pages, list) or len(pages) != 1 or not isinstance(pages[0], str)):
+        return None
+    return confirmed_followup_entry(db, day, pages[0])
+
+
+def enqueue_block(db, p, day_id, block_id, idempotency, *, automatic=False, circuit_entry_id=None):
     """Reserve one block; automatic is exclusively for the internal worker.
 
     The public route never accepts this flag. Automatic preparation can work
@@ -637,6 +650,8 @@ def enqueue_block(db, p, day_id, block_id, idempotency, *, automatic=False):
     block = next((b for b in value.get("blocks", []) if b["id"] == block_id), None)
     if not block:
         raise HTTPException(404, "Etappe nicht gefunden.")
+    if circuit_entry_id is not None and (not automatic or automatic_circuit_entry(db, day, block) != circuit_entry_id):
+        raise HTTPException(409, "Die Stromkreis-Einstiegsrunde ist nicht mehr sicher belegt.")
     previous = db.scalar(select(Job).where(Job.idempotency == p.user.id + ":" + idempotency))
     if previous:
         if (
@@ -644,6 +659,7 @@ def enqueue_block(db, p, day_id, block_id, idempotency, *, automatic=False):
             or previous.child_id != child.id
             or previous.payload.get("block_id") != block_id
             or previous.payload.get("day_id") != day.id
+            or previous.payload.get("circuit_followup_entry_id") != circuit_entry_id
         ):
             raise HTTPException(409, "Dieser Anfrageschlüssel gehört zu einer anderen Etappe.")
         return {"id": previous.id, "status": previous.status}
@@ -701,6 +717,7 @@ def enqueue_block(db, p, day_id, block_id, idempotency, *, automatic=False):
             "study_authority": authority,
             "completion_origin": authority,
             **({"automatic_study_stage": True} if automatic else {}),
+            **({"circuit_followup_entry_id": circuit_entry_id} if circuit_entry_id is not None else {}),
         },
     )
     db.add(job)
@@ -802,6 +819,10 @@ def process(job_id):
                 return
             day, child, block, items = job_context(db, job)
             automatic = job.payload.get("automatic_study_stage") is True
+            local_circuit = "circuit_followup_entry_id" in job.payload
+            if local_circuit and (not automatic or not isinstance(job.payload["circuit_followup_entry_id"], str)
+                    or automatic_circuit_entry(db, day, block) != job.payload["circuit_followup_entry_id"]):
+                raise ProviderError("Die Stromkreis-Einstiegsrunde ist nicht mehr sicher belegt.")
             evidence_marker = None
             if automatic:
                 from .learning_evidence_marker import snapshot
@@ -865,7 +886,7 @@ def process(job_id):
                     local_plan = None
                 if local_plan is not None:
                     local_kind = "biology"
-            if (local_plan is None and settings.extended_physics_study_enabled and not automatic
+            if (local_plan is None and (local_circuit or settings.extended_physics_study_enabled and not automatic)
                     and len(items) == 1 and block["subject"] == "Physik"):
                 from .physics_circuit_followup_plan import longer_plan as circuit_plan
                 from .physics_circuit_followup_plan import study_context
@@ -876,6 +897,10 @@ def process(job_id):
                     local_plan = None
                 if local_plan is not None:
                     local_kind = "physics"
+            if local_circuit and local_kind != "physics":
+                # A separately scheduled local circuit stage must never
+                # dispatch learner content or bill a provider as fallback.
+                raise ProviderError("Für diese Stromkreis-Runde reicht der aktuelle Heftbeleg nicht aus.")
             local_context = None
             if local_plan is not None:
                 from .providers import external_allowed
@@ -983,8 +1008,12 @@ def process(job_id):
             visual_payload = payload
             visual_validation = None
             if local_plan is not None:
-                enabled = (_longer_biology_enabled(automatic) if local_kind == "biology"
-                           else settings.extended_physics_study_enabled and not automatic)
+                if local_kind == "biology":
+                    enabled = _longer_biology_enabled(automatic)
+                elif local_circuit:
+                    enabled = (automatic_circuit_entry(db, day, block) == job.payload["circuit_followup_entry_id"])
+                else:
+                    enabled = settings.extended_physics_study_enabled and not automatic
                 if (not enabled or len(items) != 1
                         or ((automatic or local_kind == "physics") and not _longer_entry_answered(db, day, child))):
                     raise ProviderError("Die längere Etappe ist nicht mehr verfügbar.")
