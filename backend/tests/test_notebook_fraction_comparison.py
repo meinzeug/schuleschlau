@@ -367,7 +367,8 @@ def test_previous_history_version_stays_valid_for_an_already_bound_plan(househol
         comparison.validate_history(bound, data, [task["prompt"]])
 
 
-def test_worker_holds_late_equivalent_comparison_without_changing_the_previous_answer(notebook, monkeypatch):
+@pytest.mark.parametrize("notation", ["/", "∕"], ids=["ascii", "typographic"])
+def test_worker_holds_late_equivalent_comparison_without_changing_the_previous_answer(notebook, monkeypatch, notation):
     identifier = notebook.refs[0]["id"]
     with DB.begin() as db:
         page = db.get(Material, identifier)
@@ -388,7 +389,7 @@ def test_worker_holds_late_equivalent_comparison_without_changing_the_previous_a
         output = real_provider(config, function, payload, *args, **kwargs)
         task = payload[comparison.KEY]["tasks"][0]["comparison"]
         left, right = task["left"], task["right"]
-        older_prompt = f"Vergleiche {2 * right[0]}/{2 * right[1]} und {3 * left[0]}/{3 * left[1]}."
+        older_prompt = f"Vergleiche {2 * right[0]}{notation}{2 * right[1]} und {3 * left[0]}{notation}{3 * left[1]}."
         with DB.begin() as db:
             page = db.get(Material, identifier)
             old = LearningUnit(child_id=page.child_id, material_id=page.id, subject=page.subject,
@@ -418,3 +419,46 @@ def test_worker_holds_late_equivalent_comparison_without_changing_the_previous_a
         charges = list(db.scalars(select(Usage).where(Usage.job_id == job_id)))
         assert len(charges) == 1 and charges[0].cost_micros == 1000 and charges[0].status == "failed_billed"
     assert len(calls) == 1
+
+
+def test_typographic_history_counts_same_values_and_keeps_option_text_local(household):
+    _, payload = prepared(household, entry=False)
+    clean = {key: value for key, value in payload.items() if key not in (comparison.KEY, comparison.HISTORY)}
+    old = ["Vergleiche ½ und 6∕8.",
+           {"prompt": "Welcher Bruch ist größer?", "options": ["A) ¹⁄₂", "B) ¾"], "answer": "PRIVATE_NOT_NEEDED"}]
+    bound = comparison.prepare(comparison.with_history(clean, old))
+    assert bound[comparison.HISTORY]["pairs"] == [[["1", "2"], ["3", "4"]]]
+    assert "PRIVATE_NOT_NEEDED" not in str(bound)
+    assert "¹⁄₂" not in str(bound)
+    assert [[1, 2], [3, 4]] not in [
+        sorted([list(Fraction(*task["comparison"][key]).as_integer_ratio()) for key in ("left", "right")])
+        for task in bound[comparison.KEY]["tasks"]
+    ]
+
+
+@pytest.mark.parametrize("old", ["Vergleiche 1½ und ¾.", "Vergleiche 1 1⁄2 und ¾.",
+                                 "Vergleiche − 1⁄2 und ¾.", "Vergleiche 0,1⁄2 und ¾."])
+def test_new_comparison_history_never_guesses_mixed_signed_or_decimal_values(household, old):
+    _, payload = prepared(household, entry=False)
+    clean = {key: value for key, value in payload.items() if key not in (comparison.KEY, comparison.HISTORY)}
+    with pytest.raises(ValueError, match="keine neuen passenden Vergleichsaufgaben"):
+        comparison.with_history(clean, [old])
+
+
+def test_late_typographic_history_is_held_but_bound_version_two_is_unchanged(household):
+    _, payload = prepared(household, entry=False)
+    binding, wire = binding_and_wire(payload)
+    task = payload[comparison.KEY]["tasks"][0]["comparison"]
+    a, b = task["left"]
+    c, d = task["right"]
+    old = f"Vergleiche {2 * c}∕{2 * d} und {3 * a}⁄{3 * b}."
+    with pytest.raises(ValueError, match="inzwischen bereits verwendet"):
+        comparison.validate_history(payload, binding.hydrate(wire), [old])
+
+    root = {key: copy.deepcopy(value) for key, value in payload.items() if key != comparison.KEY}
+    root[comparison.HISTORY]["version"] = 2
+    legacy = comparison.prepare(root)
+    assert comparison.prepare(legacy) == legacy
+    assert comparison.with_history(legacy, [])[comparison.HISTORY]["version"] == 2
+    with pytest.raises(ValueError, match="keine neuen passenden Vergleichsaufgaben"):
+        comparison.with_history(legacy, [old])

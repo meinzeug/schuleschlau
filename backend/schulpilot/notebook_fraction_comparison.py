@@ -7,6 +7,7 @@ cannot change the computed questions, answers, sources, or disclosure stages.
 import copy
 import itertools
 import re
+import unicodedata
 from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
@@ -25,7 +26,8 @@ VERSION = 1
 REVISION = "notebook-fraction-comparison-1"
 KEY = "notebook_comparison_plan"
 HISTORY = "notebook_comparison_exclusions"
-VALUE_HISTORY_VERSION = 2
+REDUCED_HISTORY_VERSION = 2
+VALUE_HISTORY_VERSION = 3
 ERROR = "Der Bruchvergleich kann nicht sicher an Regel, Aufgabe und Grafik gebunden werden. Es wurde keine KI-Anfrage gesendet."
 EXHAUSTED = "Für diese Regel gibt es gerade keine neuen passenden Vergleichsaufgaben. Es wurde keine KI-Anfrage gesendet."
 CURRENT_ERROR = "Eine Vergleichsaufgabe wurde inzwischen bereits verwendet. Die neue Runde wurde nicht übernommen."
@@ -66,7 +68,22 @@ def add_reference(db, payload):
     return {**payload, "visual_context": {**context, "references": [*context["references"], ref]}}
 
 
-def _signatures(prompts, *, equivalent):
+_COMPARISON_WORD = re.compile(r"vergleich|gr(?:ö|oe|o)ss?er|kleiner", re.I)
+_FRACTION_SLASHES = str.maketrans({"⁄": "/", "∕": "/"})
+_MIXED_GLYPH = re.compile(r"\d\s*[¼-¾⅐-⅞]")
+_AMBIGUOUS_RATIO = re.compile(r"(?:[+−–-]\s*|\d[.,]\s*|\d\s+)\d+\s*/\s*\d")
+
+
+def _history_notation(text, *, option=False):
+    """Normalize standalone typeset fractions, never guess mixed or signed values."""
+    normalized = unicodedata.normalize("NFKC", text).translate(_FRACTION_SLASHES)
+    if (option or _COMPARISON_WORD.search(normalized)) and (
+            _MIXED_GLYPH.search(text) or _AMBIGUOUS_RATIO.search(normalized)):
+        raise ValueError(EXHAUSTED)
+    return normalized
+
+
+def _signatures(prompts, *, equivalent, normalize_notation=False):
     if not isinstance(prompts, list):
         raise ValueError(ERROR)
     pairs = set()
@@ -77,6 +94,8 @@ def _signatures(prompts, *, equivalent):
             prompt, options = item["prompt"], item.get("options")
         else:
             raise ValueError(ERROR)
+        if normalize_notation:
+            prompt = _history_notation(prompt)
         signature = comparison_signature(prompt, equivalent=equivalent)
         if signature and signature[0] == "compare":
             pairs.add(signature[1])
@@ -92,6 +111,8 @@ def _signatures(prompts, *, equivalent):
                 raise ValueError(EXHAUSTED)
             values = []
             for option in options:
+                if normalize_notation:
+                    option = _history_notation(option, option=True)
                 match = re.fullmatch(r"\s*(?:\(?[A-Ha-h]\)?[).:]?\s+)?(\d{1,4})\s*/\s*([1-9]\d{0,3})\s*", option)
                 if match is None:
                     raise ValueError(EXHAUSTED)
@@ -114,7 +135,8 @@ def with_history(payload, prompts):
     if KEY in payload:
         # Keep the exact novelty semantics of a job that already has a plan.
         _, version = _history(payload)
-    signatures = _signatures(prompts, equivalent=version == VALUE_HISTORY_VERSION)
+    signatures = _signatures(prompts, equivalent=version >= REDUCED_HISTORY_VERSION,
+                             normalize_notation=version >= VALUE_HISTORY_VERSION)
     return {**payload, HISTORY: {"version": version, "source_digest": _digest(_sources(payload)),
         "pairs": [[list(pair) for pair in signature] for signature in signatures]}}
 
@@ -122,7 +144,7 @@ def with_history(payload, prompts):
 def _history(payload):
     data = payload.get(HISTORY)
     if (not isinstance(data, dict) or set(data) != {"version", "source_digest", "pairs"}
-            or type(data["version"]) is not int or data["version"] not in (1, VALUE_HISTORY_VERSION)
+            or type(data["version"]) is not int or data["version"] not in (1, REDUCED_HISTORY_VERSION, VALUE_HISTORY_VERSION)
             or data["source_digest"] != _digest(_sources(payload)) or not isinstance(data["pairs"], list)):
         raise ValueError(ERROR)
     result = []
@@ -173,7 +195,7 @@ def prepare(payload):
     all_content = selected["content"] + "\n" + "\n".join(source["content"] for source in sources if source is not selected)
     practice = [slot for slot in slots if slot["role"] == "practice"]
     tasks = plan_comparisons(all_content, previous, len(practice), _digest([REVISION, context, slots, previous]),
-                             equivalent=history_version == VALUE_HISTORY_VERSION)
+                             equivalent=history_version >= REDUCED_HISTORY_VERSION)
     if len(tasks) != len(practice):
         raise ValueError(EXHAUSTED)
     for task, slot in zip(tasks, practice, strict=True):
@@ -381,9 +403,11 @@ def validate_history(payload, data, prompts):
     if KEY not in payload:
         return
     validate_output(payload, data)
-    equivalent = payload[HISTORY]["version"] == VALUE_HISTORY_VERSION
+    version = payload[HISTORY]["version"]
+    equivalent = version >= REDUCED_HISTORY_VERSION
     try:
-        current = set(_signatures(prompts, equivalent=equivalent))
+        current = set(_signatures(prompts, equivalent=equivalent,
+                                  normalize_notation=version >= VALUE_HISTORY_VERSION))
     except ValueError:
         raise ValueError(CURRENT_ERROR) from None
     if equivalent:

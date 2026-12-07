@@ -103,7 +103,10 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     Taucht ein solches Paar erst während der Vorbereitung auf, wird
     die neue Runde nicht gespeichert. Der alte Lernstand bleibt erhalten,
     bereits angefallene Kosten werden nur einmal erfasst. Ältere gebundene
-    Pläne behalten ihr bisheriges Format. Dies erweitert nicht die
+    Pläne behalten ihr bisheriges Format. Bei neuen Plänen erkennt der
+    Verlauf einfache typografische Schreibweisen wie ½, ¹⁄₂ und 1∕2
+    als denselben Wert. Mehrdeutige gemischte, vorzeichenbehaftete oder
+    dezimale Angaben werden nicht umgedeutet. Dies erweitert nicht die
     allgemeine Stoff- oder Geräteabdeckung.
 
   - [x] **Erklärung und Beispiel im Lernablauf mit der Vorbereitung abgleichen.**
