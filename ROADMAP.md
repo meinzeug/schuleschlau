@@ -112,6 +112,13 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     ausdrücklich öffnen. Bei diesem lokalen Einstieg erhält die manuelle
     Runde Vorrang vor automatisch erzeugten Anschlussfragen. Korrigierte
     oder fehlende Einstiegsantworten geben keine Lösung vorzeitig frei.
+    Eine weitere, standardmäßig ausgeschaltete Option kann genau eine
+    längere Runde lokal vorbereiten, sobald beide Einstiegsfragen richtig
+    abgeschlossen sind. Die Vorbereitung startet keine Lernrunde, speichert
+    keine Antwort und ruft keinen KI-Anbieter auf. Ist die passende Etappe
+    bereits manuell belegt, bleibt sie unverändert. Quelle, Grafik und
+    Antworten werden bei der Vorbereitung und vor dem Speichern erneut
+    geprüft; entfallene Belege erlauben keinen Anbieterersatz.
     Im 390-Pixel-Browser wurde das echte Paket mit künstlichem Material
     geöffnet: Nach Fehlversuch und Neuladen blieb die Grafik verborgen.
     Erst nach richtiger Antwort war sie über die Lösung sichtbar, mit

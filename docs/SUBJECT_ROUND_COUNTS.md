@@ -83,8 +83,15 @@ enthält genau die beiden vorgesehenen Einstiegsfragen und ist an dieselbe
 Heftseite gebunden. Der reguläre Start übernimmt händisch die ausgewählte
 Etappe mit drei bis fünf Aufgaben und Speichern der geprüften Schaubilder,
 ohne einen Anbieter aufzurufen. Neue Einstiegsrunden werden nicht durch
-diese Option erzeugt. Automatische Vorbereitung nutzt unverändert den
-bestehenden Pfad; unpassende Quellen wechseln nicht in den lokalen Plan.
+diese Option erzeugt. Ohne weitere Option bleibt die automatische
+Vorbereitung unverändert. In einer isolierten Installation kann die
+separate, standardmäßig ausgeschaltete Option
+`EXTENDED_PHYSICS_AUTO_STUDY_ENABLED=true` nach dem bestätigten lokalen
+Stromkreis-Einstieg genau eine passende Lerneinheit mit drei bis fünf
+Aufgaben vorbereiten. Beide Einstiegsfragen müssen bereits richtig gelöst
+sein. Die Einheit bleibt ungestartet, bereits manuell vorbereitete Arbeit
+bleibt erhalten. Fehlende, geänderte oder widerrufene Belege dürfen weder
+eine neue Runde noch einen Ersatzaufruf beim KI-Anbieter auslösen.
 
 Für den Spezialfall „unechte Brüche in gemischte Zahlen umwandeln“ ist die
 lokale Planung vorbereitet: Eine bestätigte Quelle muss das Verfahren

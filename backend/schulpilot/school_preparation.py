@@ -96,17 +96,10 @@ def _arm_rounds(db, day, child, state):
     # A verified circuit entry deliberately uses the explicit follow-up path.
     # Do not let the generic automatic worker reserve the same Physics stage
     # before the child attempts the two entry questions.
-    from .db import LearningUnit
-    from .physics_circuit_entry_plan import REVISION as CIRCUIT_ENTRY_REVISION
-
-    publications = state.get("package_publications")
-    first = publications.get("0") if isinstance(publications, dict) and set(publications) == {"0"} else None
-    entry_id = first.get("unit_id") if isinstance(first, dict) and not first.get("deleted") else None
-    entry = db.get(LearningUnit, entry_id) if isinstance(entry_id, str) else None
-    if (entry is not None and entry.school_day_id == day.id and entry.child_id == child.id
-            and entry.subject == "Physik" and entry.provider == "local" and entry.model == CIRCUIT_ENTRY_REVISION):
+    entry = _published_circuit_entry(db, day, state)
+    if entry is not None:
         pending = [b["id"] for b in plan.get("blocks", []) if b["id"] in pending
-                   and not (b.get("subject") == "Physik" and b.get("material_ids") == [entry.material_id])]
+                   and not _circuit_block(b, entry)]
     state["auto_rounds"] = {
         "version": 1,
         "run_id": state["run_id"],
@@ -117,6 +110,59 @@ def _arm_rounds(db, day, child, state):
         "status": "pending" if pending else "complete",
         "error": None,
     }
+
+
+def _published_circuit_entry(db, day, state):
+    # This identifies protected blocks, not sufficient evidence to queue one.
+    from .db import LearningUnit
+    from .physics_circuit_entry_plan import REVISION
+
+    publications = state.get("package_publications")
+    first = publications.get("0") if isinstance(publications, dict) and set(publications) == {"0"} else None
+    entry_id = first.get("unit_id") if isinstance(first, dict) and not first.get("deleted") else None
+    entry = db.get(LearningUnit, entry_id) if isinstance(entry_id, str) else None
+    if (entry is not None and entry.school_day_id == day.id and entry.child_id == day.child_id
+            and entry.subject == "Physik" and entry.provider == "local" and entry.model == REVISION):
+        return entry
+    return None
+
+
+def _circuit_block(block, entry):
+    return block.get("subject") == "Physik" and block.get("material_ids") == [entry.material_id]
+
+
+def arm_circuit_followup(db, unit):
+    """Append one optional local stage after saved entry completion, never before."""
+    from .physics_circuit_entry_plan import REVISION
+    from .school_day import planning_fingerprint
+    from .study_path import automatic_circuit_entry, plan_sources_current, settings
+
+    if (not settings.extended_physics_auto_study_enabled or unit.provider != "local"
+            or unit.model != REVISION or not unit.school_day_id):
+        return
+    day = db.get(SchoolDay, unit.school_day_id)
+    if day is None or day.child_id != unit.child_id:
+        return
+    state = _state(day)
+    auto = state.get("auto_rounds") or {}
+    plan = day.learning_plan or {}
+    child = db.get(Child, day.child_id)
+    if (state.get("status") != "ready" or not state.get("run_id") or child is None
+            or auto.get("run_id") != state["run_id"] or auto.get("status") not in ("pending", "complete")
+            or "circuit_followup" in auto or not isinstance(auto.get("blocks"), list)
+            or type(auto.get("position")) is not int or not 0 <= auto["position"] <= len(auto["blocks"])
+            or plan.get("source_hash") != auto.get("source_hash") or not plan_sources_current(db, day)
+            or planning_fingerprint(db, child) != auto.get("planning")):
+        return
+    block = next((b for b in plan.get("blocks", []) if _circuit_block(b, unit)
+                  and b.get("phase") == "understand"), None)
+    if (not block or not isinstance(block.get("id"), str) or block["id"] in auto["blocks"]
+            or block.get("unit_id") or block.get("job_id") or automatic_circuit_entry(db, day, block) != unit.id):
+        return
+    auto["circuit_followup"] = {"block_id": block["id"], "entry_id": unit.id}
+    auto["blocks"].append(block["id"])
+    auto["status"] = "pending"
+    _write(day, state, auto_rounds=auto)
 
 
 def resume_rounds_after_manual_success(db, day, child, job, block):
@@ -1040,6 +1086,23 @@ def advance_auto_rounds(day_id):
                 _write(day, state, auto_rounds=auto)
                 db.commit()
                 return True
+            from .study_path import automatic_circuit_entry
+
+            entry = _published_circuit_entry(db, day, state)
+            marker = auto.get("circuit_followup")
+            marked = isinstance(marker, dict) and marker.get("block_id") == block_id
+            protected = (entry is not None and _circuit_block(block, entry)) or marked
+            circuit_entry_id = None
+            if protected:
+                if marked and entry is not None and marker.get("entry_id") == entry.id:
+                    circuit_entry_id = automatic_circuit_entry(db, day, block)
+                if circuit_entry_id is None:
+                    # An optional stage can disappear; never fall back to a
+                    # generic provider and never hold up the manual route.
+                    auto["position"] = position + 1
+                    _write(day, state, auto_rounds=auto)
+                    db.commit()
+                    return True
             if block.get("job_id"):
                 job = db.get(Job, block["job_id"])
                 if not job or job.child_id != child.id or job.kind != "study_block":
@@ -1064,7 +1127,8 @@ def advance_auto_rounds(day_id):
             # The key is deterministic across worker crashes. enqueue_block
             # commits the job and the block link in the same transaction.
             try:
-                enqueue_block(db, principal, day.id, block_id, f"auto:{run_id}:{block_id}", automatic=True)
+                enqueue_block(db, principal, day.id, block_id, f"auto:{run_id}:{block_id}",
+                              automatic=True, circuit_entry_id=circuit_entry_id)
             except HTTPException as error:
                 # Another child of the same owner may have consumed the last
                 # slot after the check; a later tick will inspect the bucket.

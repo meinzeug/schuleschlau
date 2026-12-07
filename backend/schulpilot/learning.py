@@ -2070,6 +2070,9 @@ def complete_round(db, unit, attempts=None):
     if unit.round_kind != "vocabulary" and not open_learning_unit(unit):
         update_mastery(db, unit, attempts)
     record(db, unit.child_id, "unit_completed", {"topic": unit.topic}, unit.id)
+    from .school_preparation import arm_circuit_followup
+
+    arm_circuit_followup(db, unit)
     return True
 
 
