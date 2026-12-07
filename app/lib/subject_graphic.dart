@@ -169,7 +169,7 @@ class SubjectGraphic extends StatelessWidget {
       'reflection' =>
         'Waagerechter Spiegel, senkrechtes Lot. Einfallender und reflektierter Strahl liegen auf verschiedenen Seiten des Lots. Der eingezeichnete Winkel ${number(n[0])} Grad liegt zwischen Strahl und Lot.',
       'circuit' =>
-        'Batterie, Leitungen, Schalter und Lampe. Der Schalter ist ${variant == 'closed' ? 'geschlossen; die Leitung ist verbunden' : 'offen; die Leitung ist unterbrochen'}.',
+        'Batterie, Leitungen, Schalter und Lampe. Der Schalter ist ${variant == 'closed' ? 'geschlossen; die Leitung ist verbunden und die Lampe leuchtet' : 'offen; die Leitung ist unterbrochen und die Lampe bleibt aus'}.',
       'particles' =>
         'Gleich große Teilchen: ${variant == 'solid'
             ? 'eng und regelmäßig angeordnet'
@@ -743,6 +743,7 @@ class SubjectVectorPainter extends CustomPainter {
         text('Lot', Offset(origin.dx + 7, 4));
         break;
       case 'circuit':
+        final closed = variant == 'closed';
         final l = w * 0.14,
             r = w * 0.86,
             t = 45.0,
@@ -762,11 +763,18 @@ class SubjectVectorPainter extends CustomPainter {
         line(center + const Offset(12, -12), center + const Offset(-12, 12));
         canvas.drawCircle(Offset(w * 0.40, t), 3, p);
         canvas.drawCircle(Offset(w * 0.60, t), 3, p);
-        line(
-          Offset(w * 0.40, t),
-          Offset(w * 0.60, variant == 'closed' ? t : t - 28),
-        );
-        text(variant == 'closed' ? 'zu' : 'offen', Offset(w * 0.38, t + 12));
+        line(Offset(w * 0.40, t), Offset(w * 0.60, closed ? t : t - 28));
+        text(closed ? 'zu' : 'offen', Offset(w * 0.38, t + 12));
+        // Light rays make the lamp state visible independently of color.
+        // Use the same state as the actual contact geometry and label.
+        if (closed) {
+          line(center + const Offset(0, -24), center + const Offset(0, -36));
+          line(
+            center + const Offset(-16, -18),
+            center + const Offset(-24, -27),
+          );
+          line(center + const Offset(16, -18), center + const Offset(24, -27));
+        }
         break;
       case 'particles':
         canvas.drawRect(Rect.fromLTWH(8, 8, w - 16, h - 16), p);
