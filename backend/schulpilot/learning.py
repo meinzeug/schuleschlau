@@ -1602,6 +1602,24 @@ def unit_view(unit_id: str, p=Depends(authenticated), db=Depends(get_db),
 
 
 
+@router.get("/units/{unit_id}/biology-transfer-preview")
+def biology_transfer_preview(unit_id: str, p=Depends(child_user), db=Depends(get_db)):
+    """Read-only, default-off preview; absence never creates or scores a task."""
+    from .config import settings
+
+    missing = "Für diese Lernrunde ist keine Folgeaufgabe verfügbar."
+    if not settings.biology_transfer_preview_enabled:
+        raise HTTPException(404, missing)
+    unit = get_unit(db, p, unit_id, child_only=True)
+    from .biology_transfer_preview import preview
+    from .round_deferrals import is_deferred
+
+    candidate = None if is_deferred(db, unit) else preview(db, unit.child_id, unit.id)
+    if candidate is None:
+        raise HTTPException(404, missing)
+    return candidate
+
+
 def readable_unit_source(db, p, unit_id, material_id, revision):
     unit = get_unit(db, p, unit_id)
     ref = db.get(UnitSource, (unit.id, material_id))

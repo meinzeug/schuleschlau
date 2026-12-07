@@ -109,3 +109,35 @@ def test_preview_after_really_tipped_completed_child_api_round(prepared):
     with DB() as db:
         assert db.get(LearningUnit, uid).status == "completed"
         assert set(preview(db, cid, uid)) == {"prompt", "options"}
+
+
+def test_child_api_preview_defaults_off_then_returns_only_display_fields(prepared, ready, api, monkeypatch):
+    from schulpilot import config
+    from schulpilot.db import Activity, Usage
+    from sqlalchemy import func, select
+
+    client, uid = prepared
+    assert ready[1] == uid
+    route = f"/api/units/{uid}/biology-transfer-preview"
+
+    def counts():
+        with DB() as db:
+            return tuple(db.scalar(select(func.count()).select_from(table))
+                         for table in (LearningUnit, Attempt, Activity, Usage))
+
+    before = counts()
+    monkeypatch.setattr(config, "settings", replace(settings, biology_transfer_preview_enabled=False))
+    assert client.get(route).status_code == 404
+    monkeypatch.setattr(config, "settings", replace(settings, biology_transfer_preview_enabled=True))
+    for _ in range(2):
+        result = client.get(route)
+        assert result.status_code == 200 and "no-store" in result.headers["cache-control"], result.text
+        assert set(result.json()) == {"prompt", "options"}
+        assert "völliger Dunkelheit" in result.json()["prompt"]
+    assert api.get(route).status_code == 403
+    assert client.get("/api/units/not-present/biology-transfer-preview").status_code == 404
+    assert counts() == before
+    with DB.begin() as db:
+        db.get(Material, ready[2]).revision += 1
+    assert client.get(route).status_code == 404
+    assert counts() == before
