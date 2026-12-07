@@ -163,6 +163,26 @@ def fixture_migration(tmp_path):
         probe.engine.dispose()
 
 
+MIGRATED_WORKER_PROGRAM = """
+import importlib.util
+import runpy
+import socket
+import sys
+from pathlib import Path
+
+def unix_only(event, args):
+    if event == "socket.connect" and args[0].family != socket.AF_UNIX:
+        raise RuntimeError("Only Unix sockets allowed in this fixture")
+
+sys.addaudithook(unix_only)
+backend = Path(sys.argv[1]) / "backend"
+sys.path.insert(0, str(backend))
+spec = importlib.util.find_spec("schulpilot.worker")
+assert Path(spec.origin).resolve().is_relative_to(backend)
+runpy.run_module("schulpilot.worker", run_name="__main__")
+"""
+
+
 @pytest.mark.skipif(os.environ.get("SCHULPILOT_TEST_OLDER_API") != "1", reason="explicit local API rehearsal required")
 def test_real_older_api_reopens_after_forward_migration(tmp_path, fixture_migration):
     """Boot the actual old API, then new, then old against the migrated schema."""
@@ -185,14 +205,17 @@ def test_real_older_api_reopens_after_forward_migration(tmp_path, fixture_migrat
         archive.extractall(old, filter="data")
 
     program = """
+import subprocess
 import sys
+import time
 from pathlib import Path
 
 root, phase = Path(sys.argv[1]), int(sys.argv[2])
 sys.path.insert(0, str(root / "backend"))
 from fastapi.testclient import TestClient
 from schulpilot import main
-from schulpilot.db import DB, Child, Family, Installation, LearningUnit, User
+from schulpilot.db import DB, Child, Family, Installation, Job, LearningUnit, Material, Usage, User
+from sqlalchemy import func, select
 from schulpilot.security import password_hash
 
 assert Path(main.__file__).resolve().is_relative_to(root / "backend")
@@ -222,6 +245,47 @@ with TestClient(main.app, base_url="https://school-old.test",
                                 explanation="Nur lokale Testdaten", questions=[], provider="synthetic", synthetic=True))
         elif phase == 1:
             db.get(LearningUnit, unit_id).topic = "Künstlicher neuer Stand"
+    if sys.argv[3]:
+        with DB.begin() as db:
+            child_id = db.get(LearningUnit, unit_id).child_id
+            material = Material(child_id=child_id, title="Künstliche Heftseite",
+                                subject="Mathematik", topic="Brüche", content="Ein Halb und ein Viertel",
+                                status="confirmed", confirmed=True, synthetic=True)
+            db.add(material)
+            db.flush()
+            job_id = str(phase + 2) * 32
+            db.add(Job(id=job_id, child_id=child_id, kind="unit", idempotency="worker-fixture-" + job_id,
+                       payload={"material_id": material.id, "material_revision": material.revision}))
+        proc = subprocess.Popen([sys.executable, "-IB", "-c", sys.argv[3], str(root)], cwd=root / "backend",
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        try:
+            deadline = time.monotonic() + 15
+            while time.monotonic() < deadline:
+                with DB() as db:
+                    job = db.get(Job, job_id)
+                    if job.status in ("completed", "failed"):
+                        assert job.status == "completed", (job.error_code, job.error)
+                        assert job.attempts == 1
+                        result_id = job.result["unit_id"]
+                        assert db.get(LearningUnit, result_id).synthetic
+                        for number in range(2, phase + 3):
+                            previous_job = db.get(Job, str(number) * 32)
+                            assert previous_job.status == "completed" and previous_job.attempts == 1
+                            saved = db.get(LearningUnit, previous_job.result["unit_id"])
+                            assert saved.synthetic and saved.child_id == child_id and saved.questions
+                        assert db.scalar(select(func.count()).select_from(Usage)) == 0
+                        break
+                assert proc.poll() is None, proc.stderr.read().decode()
+                time.sleep(0.1)
+            else:
+                raise AssertionError("Synthetic job did not finish")
+        finally:
+            proc.terminate()
+            try:
+                proc.communicate(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.communicate(timeout=5)
     path = "/api/units/" + unit_id
     assert client.get(path).status_code == 401
     login = client.post("/api/auth/login", json={"username": "isolated-child", "password": password})
@@ -231,13 +295,22 @@ with TestClient(main.app, base_url="https://school-old.test",
     data = own.json()
     assert data["id"] == unit_id
     assert data["topic"] == ("Künstlicher Altstand" if phase == 0 else "Künstlicher neuer Stand")
+    if sys.argv[3]:
+        headers = {"Authorization": "Bearer " + login.json()["token"]}
+        with DB() as db:
+            saved_ids = [db.get(Job, str(number) * 32).result["unit_id"] for number in range(2, phase + 3)]
+        assert len(set(saved_ids)) == phase + 1 and result_id in saved_ids
+        for saved_id in saved_ids:
+            assert client.get("/api/units/" + saved_id, headers=headers).status_code == 200
+            assert client.get("/api/units/" + saved_id).status_code == 401
 """
     master = Fernet.generate_key().decode()
     for phase, root in enumerate((old, repo, old)):
         if phase == 1:
             fixture_migration.after_migration()
         run = subprocess.run(
-            [sys.executable, "-IB", "-c", program, str(root), str(phase)],
+            [sys.executable, "-IB", "-c", program, str(root), str(phase),
+             MIGRATED_WORKER_PROGRAM if os.environ.get("SCHULPILOT_TEST_MIGRATED_WORKER") == "1" else ""],
             cwd=tmp_path, env={
                 "PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "DATA_DIR": str(tmp_path),
                 "ENVIRONMENT": "production", "MASTER_KEY": master,

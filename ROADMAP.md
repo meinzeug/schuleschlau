@@ -2908,6 +2908,14 @@ Bestandteil des bestehenden Buildvertrags.
     gesperrt. Schema, Index und beide künstlichen Prüfzeilen blieben
     erhalten. Kein echter Dienst wurde ausgetauscht oder zurückgerollt.
 
+  - [x] **Hintergrundaufträge mit alter und neuer Version lokal proben.**
+    Drei echte Worker-Starts (alt, neu, wieder alt) verarbeiteten jeweils
+    genau einen künstlichen Auftrag mit der eingebauten Offline-Testquelle.
+    Der alte Worker schrieb nach der Vorwärtsmigration weiterhin eine
+    lesbare Runde. Bereits gespeicherte Runden blieben für denselben
+    Kinderzugang lesbar und ohne Anmeldung gesperrt. Kein externer
+    KI-Aufruf, kein echter systemd-Dienst, kein öffentlicher Versionswechsel.
+
   **27.11.2026, Release 1.38.167+322:** Der Quellstand `4654a9e` wurde
   nach gesicherter und koordinierter Umstellung des Restore-Readers und des
   Offsite-Clients aktiviert. API, Worker, Caddy und der öffentliche Health-
