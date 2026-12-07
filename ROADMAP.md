@@ -100,7 +100,11 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     aus Quelle, Grafik und Aufgabeninhalt geprüft. Die Kinder-API zeigt
     das Lampenbild erst nach der richtigen Antwort und blendet es bei
     veralteter Quelle aus, ohne Antworten zu löschen. Die ausgeschaltete
-    Option und andere Paketformen behalten den bisherigen Ablauf.
+    Option und andere Paketformen behalten den bisherigen Ablauf. Hat ein
+    Kind beide Einstiegsfragen richtig gelöst, kann es die längere Runde
+    ausdrücklich öffnen. Bei diesem lokalen Einstieg erhält die manuelle
+    Runde Vorrang vor automatisch erzeugten Anschlussfragen. Korrigierte
+    oder fehlende Einstiegsantworten geben keine Lösung vorzeitig frei.
     Im 390-Pixel-Browser wurde das echte Paket mit künstlichem Material
     geöffnet: Nach Fehlversuch und Neuladen blieb die Grafik verborgen.
     Erst nach richtiger Antwort war sie über die Lösung sichtbar, mit

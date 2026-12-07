@@ -13,7 +13,7 @@ from test_physics_circuit_followup_plan import CONTENT
 from test_school_day import allow_synthetic_test_transport
 
 
-def prepare_circuit_package(api, household, monkeypatch, *, enabled):
+def prepare_circuit_package(api, household, monkeypatch, *, enabled, for_followup=False):
     child = household[1]
     allow_synthetic_test_transport()
     response = api.post(f"/api/children/{child['id']}/school-day/today")
@@ -23,8 +23,16 @@ def prepare_circuit_package(api, household, monkeypatch, *, enabled):
         db.get(Child, child["id"]).preferences = {"weekdays": list(range(7)), "daily_minutes": 40,
             "weekly_minutes": 240, "session_minutes": 8, "quiet_start": 0, "quiet_end": 0}
         db.get(SchoolDay, day_id).stage = "review"
+        content, subject_id = CONTENT, None
+        if for_followup:
+            from schulpilot.db import Subject
+
+            subject = db.scalar(select(Subject).where(Subject.title == "Physik", Subject.owner_family_id.is_(None)))
+            assert subject is not None
+            subject_id = subject.id
+            content += "\n" + ("Künstliches Glossar für die lokale Übung ohne weitere Sachbelege.\n" * 36)
         db.add(Material(child_id=child["id"], school_day_id=day_id, page_number=1,
-            title="Künstliche Stromkreisseite", subject="Physik", topic="Stromkreis", content=CONTENT,
+            title="Künstliche Stromkreisseite", subject="Physik", subject_id=subject_id, topic="Stromkreis", content=content,
             confirmed=True, status="confirmed", uncertainties=[], homework=[], purpose="notebook", synthetic=False))
     monkeypatch.setattr(worker, "settings", replace(worker.settings, physics_circuit_entry_enabled=enabled))
     calls = []
@@ -64,3 +72,62 @@ def test_first_confirmed_circuit_package_uses_only_the_opt_in_local_path(api, ho
     public = api.get(f"/api/school-days/{day_id}").json()
     assert public["stage"] == "ready"
     assert "package_outputs" not in public["preparation"] and "circuit_entry_local" not in str(public)
+
+
+def test_real_circuit_package_answers_unlock_exact_local_followup(api, household, monkeypatch):
+    from conftest import HEADERS
+    from fastapi.testclient import TestClient
+    from schulpilot import coaching, study_path
+    from schulpilot.db import Attempt
+    from schulpilot.main import app
+    from test_study_path import create, finish, generate
+
+    day_id, _, package_calls = prepare_circuit_package(api, household, monkeypatch, enabled=True, for_followup=True)
+    state = snapshot(day_id)
+    assert package_calls == [] and state["status"] == "ready", state
+    uid = state["package_publications"]["0"]["unit_id"]
+    monkeypatch.setattr(study_path, "settings", replace(study_path.settings, extended_physics_study_enabled=True))
+
+    def unexpected_provider(*args, **kwargs):
+        pytest.fail("The verified follow-up must not send a provider request")
+
+    monkeypatch.setattr(study_path, "request_provider", unexpected_provider)
+    with DB() as db:
+        questions = db.get(LearningUnit, uid).questions
+    with TestClient(app, headers=HEADERS) as client:
+        login = client.post("/api/auth/login", json={"username": "test-child", "password": "secure-child-pass-123"})
+        assert login.status_code == 200
+        client.headers["Authorization"] = "Bearer " + login.json()["token"]
+        client.headers["X-Schulpilot-Capabilities"] = "visual-v1,learning-entry-v1,adaptive_controller_v2"
+        url = f"/api/units/{uid}"
+        assert client.post(url + "/start").status_code == 200
+        assert client.post(url + "/introduction").status_code == 200
+        for question in questions:
+            answer = client.post(f"{url}/questions/{question['id']}/answer", json={"answer": question["answer"]})
+            assert answer.status_code == 200, answer.text
+        assert client.get(url).json()["status"] == "completed"
+
+        def unavailable_coach(*args, **kwargs):
+            raise ProviderError("Keine externe Lernbegleitung im Test.")
+
+        monkeypatch.setattr(coaching, "request_provider", unavailable_coach)
+        with DB() as db:
+            coach = db.scalar(select(Job).where(Job.kind == "coach", Job.status == "queued"))
+            assert coach is not None
+            coach_id = coach.id
+        assert finish() == coach_id
+        study = {"client": client, "day_id": day_id}
+        plan = create(study)
+        block = next(value for value in plan["blocks"] if value["id"] == plan["next_block_id"])
+        assert block["phase"] == "understand" and block["question_count"] == 5
+        queued = generate(study, block["id"], "actual-circuit-continuity")
+        assert queued.status_code == 202, queued.text
+        assert finish() == queued.json()["id"]
+
+    with DB() as db:
+        job = db.get(Job, queued.json()["id"])
+        assert job.status == "completed", job.error
+        followup = db.get(LearningUnit, job.result["unit_id"])
+        assert followup.provider == "local" and len(followup.questions) == 5
+        assert {value["prompt"] for value in followup.questions}.isdisjoint(ENTRY_PROMPTS)
+        assert [row.outcome for row in db.scalars(select(Attempt).where(Attempt.unit_id == uid))] == ["correct"] * 2

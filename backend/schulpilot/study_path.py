@@ -770,10 +770,9 @@ def _longer_biology_enabled(automatic):
             else settings.extended_biology_study_enabled)
 
 
-def _longer_biology_entry_answered(db, day, child):
-    # Automatic preparation can run ahead even when a previous unit exists.
-    # Do not let the longer round's introduction disclose the prior sugar
-    # explanation before the learner has actually answered both entry tasks.
+def _longer_entry_answered(db, day, child):
+    # An existing round does not prove acquisition. Do not reveal a prior
+    # solution as the next introduction before both entry tasks are solved.
     entry = db.scalar(select(LearningUnit).where(
         LearningUnit.school_day_id == day.id, LearningUnit.child_id == child.id,
         LearningUnit.status == "completed"))
@@ -862,7 +861,7 @@ def process(job_id):
             local_kind, local_plan, local_payload = None, None, payload
             if _longer_biology_enabled(automatic) and len(items) == 1:
                 local_plan = longer_plan(payload, all_previous_prompts, prior_sources=prior_sources)
-                if local_plan is not None and automatic and not _longer_biology_entry_answered(db, day, child):
+                if local_plan is not None and automatic and not _longer_entry_answered(db, day, child):
                     local_plan = None
                 if local_plan is not None:
                     local_kind = "biology"
@@ -873,6 +872,8 @@ def process(job_id):
 
                 local_payload = study_context(db, payload)
                 local_plan = circuit_plan(local_payload, all_previous_prompts, prior_sources=prior_sources)
+                if local_plan is not None and not _longer_entry_answered(db, day, child):
+                    local_plan = None
                 if local_plan is not None:
                     local_kind = "physics"
             local_context = None
@@ -985,7 +986,7 @@ def process(job_id):
                 enabled = (_longer_biology_enabled(automatic) if local_kind == "biology"
                            else settings.extended_physics_study_enabled and not automatic)
                 if (not enabled or len(items) != 1
-                        or (automatic and not _longer_biology_entry_answered(db, day, child))):
+                        or ((automatic or local_kind == "physics") and not _longer_entry_answered(db, day, child))):
                     raise ProviderError("Die längere Etappe ist nicht mehr verfügbar.")
                 fresh_prompts, fresh_sources = _study_history(db, day, child)
                 fresh_payload = with_visual_context(db, child, {

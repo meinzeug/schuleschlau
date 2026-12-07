@@ -1312,7 +1312,7 @@ def test_verified_longer_physics_dispatches_locally_and_saves_visuals(study, sta
     assert all(not {"answer", "hints"} & q.keys() and not q["explanation_steps"] for q in page.json()["questions"])
 
 
-@pytest.mark.parametrize("case", ("off", "auto", "changed"))
+@pytest.mark.parametrize("case", ("off", "auto", "changed", "wrong", "wrong_late"))
 def test_longer_physics_applies_only_to_explicit_fresh_local_plan(study, stage_transport, monkeypatch, case):
     from schulpilot import providers
     from schulpilot.config import settings
@@ -1327,17 +1327,23 @@ def test_longer_physics_applies_only_to_explicit_fresh_local_plan(study, stage_t
     else:
         queued = generate(study, block)
         assert queued.status_code == 202, queued.text
-    if case == "changed":
+    if case == "wrong":
+        with DB.begin() as db:
+            db.get(Attempt, old_id).outcome = "incorrect"
+    if case in {"changed", "wrong_late"}:
         validate = providers.validate_choice_variety
 
         def changed_after_render(questions):
             validate(questions)
             with DB.begin() as db:
-                db.get(Material, study["materials"][0]).revision += 1
+                if case == "changed":
+                    db.get(Material, study["materials"][0]).revision += 1
+                else:
+                    db.get(Attempt, old_id).outcome = "incorrect"
 
         monkeypatch.setattr(providers, "validate_choice_variety", changed_after_render)
     identifier = finish()
-    if case != "changed":
+    if case not in {"changed", "wrong_late"}:
         assert len(stage_transport["calls"]) == 1
         assert all(ref["id"] != REFERENCE for ref in stage_transport["calls"][0]["visual_context"]["references"])
         return

@@ -93,6 +93,20 @@ def _arm_rounds(db, day, child, state):
             seen.add(signature)
     pending = [b["id"] for b in plan.get("blocks", []) if not b.get("unit_id")
                and (not b.get("material_ids") or not set(b["material_ids"]).issubset(duplicate_ids))]
+    # A verified circuit entry deliberately uses the explicit follow-up path.
+    # Do not let the generic automatic worker reserve the same Physics stage
+    # before the child attempts the two entry questions.
+    from .db import LearningUnit
+    from .physics_circuit_entry_plan import REVISION as CIRCUIT_ENTRY_REVISION
+
+    publications = state.get("package_publications")
+    first = publications.get("0") if isinstance(publications, dict) and set(publications) == {"0"} else None
+    entry_id = first.get("unit_id") if isinstance(first, dict) and not first.get("deleted") else None
+    entry = db.get(LearningUnit, entry_id) if isinstance(entry_id, str) else None
+    if (entry is not None and entry.school_day_id == day.id and entry.child_id == child.id
+            and entry.subject == "Physik" and entry.provider == "local" and entry.model == CIRCUIT_ENTRY_REVISION):
+        pending = [b["id"] for b in plan.get("blocks", []) if b["id"] in pending
+                   and not (b.get("subject") == "Physik" and b.get("material_ids") == [entry.material_id])]
     state["auto_rounds"] = {
         "version": 1,
         "run_id": state["run_id"],
