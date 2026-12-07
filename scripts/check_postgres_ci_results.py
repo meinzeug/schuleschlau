@@ -217,30 +217,31 @@ def verify(path, minimum=20):
     return len(cases)
 
 
-def _verify_dedicated_case(path, expected, label):
+def _verify_dedicated_cases(path, expected, label):
     root = ET.parse(path).getroot()
     if root.tag not in {"testsuite", "testsuites"}:
         raise ValueError(f"Not a {label} JUnit test report")
     cases = root.findall(".//testcase")
-    if [(case.get("classname"), case.get("name")) for case in cases] != [expected]:
-        raise ValueError(f"The expected PostgreSQL {label} case did not run")
+    identities = [(case.get("classname"), case.get("name")) for case in cases]
+    if len(identities) != len(expected) or set(identities) != set(expected):
+        raise ValueError(f"The expected PostgreSQL {label} cases did not all run")
     if any(next(root.iter(tag), None) is not None for tag in ("skipped", "failure", "error")):
         raise ValueError(f"The PostgreSQL {label} case was skipped or failed")
-    return 1
+    return len(cases)
 
 
 def verify_first_install(path):
-    return _verify_dedicated_case(path, (
+    return _verify_dedicated_cases(path, ((
         "scripts.tests.test_first_install_guard",
         "test_fresh_database_and_systemd_states_on_disposable_cluster",
-    ), "first-install")
+    ),), "first-install")
 
 
 def verify_erasure_audit(path):
-    return _verify_dedicated_case(path, (
-        "scripts.tests.test_audit_erasure_journal",
-        "test_real_postgres_read_only_comparison",
-    ), "erasure-audit")
+    return _verify_dedicated_cases(path, (
+        ("scripts.tests.test_audit_erasure_journal", "test_real_postgres_read_only_comparison"),
+        ("scripts.tests.test_restore_independent_writer", "test_stopped_units_do_not_hide_an_independent_postgres_writer"),
+    ), "restore-evidence")
 
 
 if __name__ == "__main__":
