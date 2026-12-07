@@ -616,22 +616,29 @@ def _hydrate(steps, context):
     return result
 
 
-def remember(db, unit, data, payload, *, longer_biology=None):
+def remember(db, unit, data, payload, *, longer_biology=None, longer_physics=None):
+    if longer_biology is not None and longer_physics is not None:
+        raise ValueError("Nur ein geprüfter Fachplan pro Lernrunde ist erlaubt.")
     context = payload.get("visual_context")
     if context is None:
-        if longer_biology is not None:
-            raise ValueError("Für den Fotosynthese-Plan fehlt der geprüfte Grafikkontext.")
+        if longer_biology is not None or longer_physics is not None:
+            raise ValueError("Für den Fachplan fehlt der geprüfte Grafikkontext.")
         return
     guard_context(db, unit.child_id, context)
     signature = digest([[row.get("material_id") or row.get("reference_id"), row.get("revision") or row.get("version"), row["content"]] for row in context["sources"]])
     reason, steps, question_steps = context.get("reason"), [], {}
-    if longer_biology is not None:
-        from .biology_longer_visuals import validate as validate_longer
+    if longer_biology is not None or longer_physics is not None:
+        if longer_biology is not None:
+            from .biology_longer_visuals import validate as validate_longer
 
-        validate_longer(db, data, context, **longer_biology)
+            validate_longer(db, data, context, **longer_biology)
+        else:
+            from .physics_circuit_followup_visuals import validate_visuals
+
+            validate_visuals(db, data, context, **longer_physics)
         keys = ("subject", "topic", "explanation", "questions")
         if digest({key: getattr(unit, key) for key in keys}) != digest({key: data[key] for key in keys}):
-            raise ValueError("Die gespeicherten Aufgaben stimmen nicht mit den Fotosynthese-Belegen überein.")
+            raise ValueError("Die gespeicherten Aufgaben stimmen nicht mit den Fachbelegen überein.")
         steps = _hydrate(data["explanation_steps"], context)
         question_steps = {question["id"]: _hydrate(question["explanation_steps"], context) for question in unit.questions}
     elif context.get("required"):

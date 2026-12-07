@@ -288,9 +288,82 @@ def test_registered_circuit_scenes_are_bound_and_never_generically_offered(house
                                  "recipe_version": reference["version"], "level_band": "lower_secondary",
                                  "catalog_topic_id": "artificial-physik"})
             assert error.value.status_code == 422 and "Darstellungsrezept" in error.value.detail
-        assert actual == expected
+        assert actual == expected - {"physics.circuit.practice.recall_closed"}
         bad = db.get(VisualReference, ("physics.circuit.practice.battery", 1))
         bad.digest = "0" * 64
         db.flush()
         with pytest.raises(ValueError, match="passt nicht"):
             bind_fact_scene(db, plan, payload, PREVIOUS, data["questions"][1], prior_sources=PRIOR)
+
+
+@pytest.mark.parametrize("count", (3, 4, 5))
+def test_dedicated_circuit_visual_snapshot_discloses_only_answered_solution(household, count):
+    from conftest import HEADERS
+    from fastapi.testclient import TestClient
+    from schulpilot import visual_references
+    from schulpilot.db import DB, Attempt, LearningUnit, Material, UnitSource
+    from schulpilot.main import app
+    from schulpilot.physics_circuit_followup_visuals import prepare_visuals
+    from schulpilot.source_lineage import learning_source
+    from schulpilot.visual_reference_models import UnitVisualSnapshot
+    from sqlalchemy import select
+
+    child_id = household[1]["id"]
+    with DB.begin() as db:
+        page = Material(child_id=child_id, subject="Physik", topic="Stromkreis",
+                        title="Künstliche Stromkreisseite", content=CONTENT,
+                        confirmed=True, status="confirmed", revision=2)
+        db.add(page)
+        db.flush()
+        safe = learning_source(db, page, revision=2)
+        refs = visual_references.candidates(db, "Physik", safe["content"], package_prepared=True)
+        reference = next(row for row in refs if row["id"] == REFERENCE)
+        payload = _payload(count, content=safe["content"])
+        payload["visual_context"]["sources"][0]["material_id"] = page.id
+        payload["visual_context"]["references"] = [reference]
+        bound = {(page.id, 2)}
+        plan = longer_plan(payload, PREVIOUS, prior_sources=bound)
+        data, context = prepare_visuals(db, plan, payload, PREVIOUS, prior_sources=bound)
+        assert data["explanation_steps"][0]["reference"]["id"] == "physics.circuit.practice.recall_closed"
+        assert plan["tasks"][0]["source_excerpt"] not in data["explanation_steps"][0]["text"]
+        project = {**payload, "visual_context": context}
+        with pytest.raises(ValueError, match="gewählten Lernweg"):
+            visual_references.validate_output(db, data, project)
+        unit = LearningUnit(**{key: data[key] for key in ("subject", "topic", "explanation", "questions")},
+                            child_id=child_id, material_id=page.id, provider="local", synthetic=True,
+                            status="active", introduction_seen=True)
+        db.add(unit)
+        db.flush()
+        uid, page_id = unit.id, page.id
+        db.add(UnitSource(unit_id=uid, material_id=page_id, revision=2))
+        binding = {"saved": plan, "payload": payload, "previous_prompts": PREVIOUS, "prior_sources": bound}
+        wrong = copy.deepcopy(data)
+        wrong["questions"][1]["explanation_steps"] = wrong["questions"][0]["explanation_steps"]
+        with pytest.raises(ValueError, match="passt nicht"):
+            visual_references.remember(db, unit, wrong, project, longer_physics=binding)
+        visual_references.remember(db, unit, data, project, longer_physics=binding)
+        assert db.get(UnitVisualSnapshot, uid).status == "ready"
+
+    with TestClient(app, headers=HEADERS) as client:
+        login = client.post("/api/auth/login", json={"username": "test-child", "password": "secure-child-pass-123"})
+        assert login.status_code == 200
+        client.headers["Authorization"] = "Bearer " + login.json()["token"]
+        url = f"/api/units/{uid}"
+        initial = client.get(url)
+        assert initial.status_code == 200, initial.text
+        assert initial.json()["explanation_visual_status"] == "ready"
+        assert all(not question["explanation_steps"] for question in initial.json()["questions"])
+        first = plan["tasks"][0]
+        answer = client.post(f"{url}/questions/{first['id']}/answer", json={"answer": first["answer"]})
+        assert answer.status_code == 200, answer.text
+        opened = client.get(url).json()["questions"]
+        assert opened[0]["explanation_steps"][0]["reference"]["id"] == REFERENCE
+        assert all(not question["explanation_steps"] for question in opened[1:])
+        with DB.begin() as db:
+            db.get(Material, page_id).revision += 1
+        changed = client.get(url)
+        assert changed.status_code == 200, changed.text
+        assert all(not question["explanation_steps"] for question in changed.json()["questions"])
+    with DB() as db:
+        saved = db.scalar(select(Attempt).where(Attempt.unit_id == uid))
+        assert saved.answer == plan["tasks"][0]["answer"]

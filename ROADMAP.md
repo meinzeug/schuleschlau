@@ -85,9 +85,12 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     Fehlversuch, Wiederöffnen und erneute richtige Lösung wurden über die
     Kinder-API in einer künstlich gespeicherten Runde geprüft. Fünf
     vorbereitete Lösungsschaubilder sind jeweils an genau eine geprüfte
-    Aufgabe und denselben Heftsatz gebunden. Reguläre Auftragsverarbeitung,
-    Speicherung und Anzeige der Schaubilder sowie Geräteabnahme bleiben
-    offen; die vorhandene Physik-Erstellung wird nicht verändert.
+    Aufgabe und denselben Heftsatz gebunden. In künstlich gespeicherten
+    Runden erscheinen sie erst nach der richtigen Antwort. Bei einer
+    Änderung der Heftseite blendet die Kinderansicht alte Grafiken aus,
+    ohne Antworten zu löschen. Reguläre Auftragsverarbeitung und
+    Geräteabnahme bleiben offen; die vorhandene Physik-Erstellung wird
+    nicht verändert.
 
   - [x] **Tatsächliche Aufgabenzahl vor dem Öffnen einer Anschlussrunde zeigen.**
     Die Kindersicht zeigt die bestätigte Zahl der gespeicherten Runde und
