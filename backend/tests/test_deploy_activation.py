@@ -1,6 +1,7 @@
 """Run the real activation script against temporary files and offline OS mocks."""
 
 import builtins
+import json
 import os
 import runpy
 import subprocess
@@ -16,6 +17,7 @@ WRITERS = ["schulpilot-api", "schulpilot-worker"]
 OLDER = "20261028T200000Z-abcdef0"
 OLD = "20261029T200000Z-abcdef1"
 NEW = "20261030T200000Z-abcdef2"
+NEW_COMMIT = "abcdef2" + "0" * 33
 
 
 class Activation:
@@ -32,6 +34,8 @@ class Activation:
         self.new = self.base / "releases" / NEW
         for release in (self.old, self.new):
             for name, content in {
+                "release.json": json.dumps({"release_id": release.name,
+                                            "source_commit": release.name.rsplit("-", 1)[-1] + "0" * 33}),
                 "web/index.html": "synthetic web",
                 "backend/requirements.lock": "synthetic requirements",
                 "venv/bin/pip": "synthetic existing venv",
@@ -41,6 +45,10 @@ class Activation:
                 path = release / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(content)
+            for relative in (".", "web", "backend"):
+                (release / relative).chmod(0o755)
+            for relative in ("release.json", "web/index.html", "backend/requirements.lock"):
+                (release / relative).chmod(0o644)
         self.base.chmod(0o755)
         (self.base / "releases").chmod(0o755)
         self.current = self.base / "current"
@@ -161,25 +169,26 @@ class Activation:
         self.clock_reads += 1
         return self.clock_reads * 1_000_000_000
 
-    def health(self, *_args, **_kwargs):
+    def health(self, release_id, source_commit):
+        assert (release_id, source_commit) == (NEW, NEW_COMMIT)
         self.commands.append(["health"])
-        if self.failure == "health":
-            raise OSError("synthetic health unavailable")
-        return SimpleNamespace(__enter__=lambda self: self, __exit__=lambda *_: None, status=200)
+        return self.failure != "health"
+
+    def process_pid(self, release, service):
+        assert release == self.new
+        assert self.restarts and self.current.resolve() == self.new
+        if service == "schulpilot-api.service":
+            return 101
+        assert service == "schulpilot-worker.service"
+        return None if self.failure == "old_worker" else 102
 
     def execute(self, monkeypatch, rollback_compatible=False, token=None):
-        from deploy import photo_release
+        from deploy import activation_health, photo_release
+
         real_import = builtins.__import__
-
-        class Health:
-            def __enter__(self):
-                return SimpleNamespace(status=200)
-            def __exit__(self, *_):
-                return None
-
-        def urlopen(*args, **kwargs):
-            self.health(*args, **kwargs)
-            return Health()
+        monkeypatch.setattr(activation_health, "healthy_release", self.health)
+        monkeypatch.setattr(activation_health, "running_release_pid", self.process_pid)
+        monkeypatch.setattr(activation_health, "time", SimpleNamespace(sleep=lambda _: None))
 
         replacements = {
             "backup_release_check": SimpleNamespace(verify_invocation_log=self.verify_backup_log),
@@ -197,7 +206,6 @@ class Activation:
             "pathlib": SimpleNamespace(Path=self.path),
             "subprocess": SimpleNamespace(run=self.run),
             "time": SimpleNamespace(sleep=lambda _: None, monotonic_ns=self.monotonic_ns),
-            "urllib.request": SimpleNamespace(request=SimpleNamespace(urlopen=urlopen)),
         }
 
         def imports(name, globals=None, locals=None, fromlist=(), level=0):
@@ -341,7 +349,34 @@ def test_success_activates_new_release_and_preserves_previous_pointer(tmp_path, 
     assert activation.schema_reads == 0
     assert any("schulpilot.migrate" in command for command in activation.commands) is (not rollback_compatible)
     assert activation.commands[-1] == ["systemctl", "reload", "caddy"]
+    checks = [i for i, command in enumerate(activation.commands) if command == ["health"]]
+    timers = next(i for i, command in enumerate(activation.commands)
+                  if command[:3] == ["systemctl", "start", "schulpilot-backup.timer"])
+    assert len(checks) == 2 and checks[0] < timers < checks[1]
     assert f"SCHULPILOT activated: {NEW}" in capsys.readouterr().out
+
+
+def test_stale_worker_blocks_timers_and_public_reload(tmp_path, monkeypatch, capsys):
+    activation = Activation(tmp_path, "old_worker")
+    with pytest.raises(RuntimeError, match="API and worker"):
+        activation.execute(monkeypatch)
+    assert activation.commands.count(["systemctl", "restart", *WRITERS]) == 1
+    assert activation.commands[activation.commands.index(["systemctl", "restart", *WRITERS]) + 1] == [
+        "systemctl", "stop", *WRITERS,
+    ]
+    assert not any(cmd[:2] == ["systemctl", "enable"] for cmd in activation.commands)
+    assert ["health"] not in activation.commands
+    assert activation.fragment.read_text() == "old fragment"
+    assert "SCHULPILOT activated" not in capsys.readouterr().out
+
+
+def test_bad_public_manifest_fails_before_backend_or_timer_changes(tmp_path, monkeypatch):
+    activation = Activation(tmp_path)
+    (activation.new / "release.json").write_text(json.dumps({"release_id": NEW, "source_commit": "0" * 40}))
+    with pytest.raises(SystemExit, match="Published release is incomplete"):
+        activation.execute(monkeypatch)
+    assert activation.current.resolve() == activation.old
+    assert activation.commands == []
 
 
 def test_deployment_activation_retains_lease_until_followup_finishes(tmp_path, monkeypatch):
