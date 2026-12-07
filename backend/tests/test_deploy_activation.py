@@ -191,6 +191,10 @@ class Activation:
         monkeypatch.setattr(activation_health, "time", SimpleNamespace(sleep=lambda _: None))
 
         replacements = {
+            # The deployed script prefers the top-level import. Always bind
+            # that name to the same module whose OS probes are stubbed above,
+            # even if another test exposed deploy/ on the Python search path.
+            "activation_health": activation_health,
             "backup_release_check": SimpleNamespace(verify_invocation_log=self.verify_backup_log),
             "restore_release_guard": SimpleNamespace(verify=self.verify_restore),
             "photo_release": SimpleNamespace(
@@ -354,6 +358,29 @@ def test_success_activates_new_release_and_preserves_previous_pointer(tmp_path, 
                   if command[:3] == ["systemctl", "start", "schulpilot-backup.timer"])
     assert len(checks) == 2 and checks[0] < timers < checks[1]
     assert f"SCHULPILOT activated: {NEW}" in capsys.readouterr().out
+
+
+def test_activation_health_stays_isolated_with_bare_deploy_module_visible(tmp_path, monkeypatch):
+    # A previous test module used to expose deploy/ to the whole collection.
+    # A real top-level import is now possible, but the scripted test must use
+    # only the patched module rather than invoking the system's OS probes.
+    monkeypatch.syspath_prepend(str(SCRIPT.parent))
+    # Restore the previous import cache when the test ends.
+    monkeypatch.setitem(sys.modules, "activation_health", None)
+    sys.modules.pop("activation_health")
+    bare = __import__("activation_health")
+    from deploy import activation_health
+
+    assert bare is not activation_health
+
+    def unexpected_probe(*args):
+        pytest.fail("Test attempted to use the unpatched systemd/HTTP probe")
+
+    monkeypatch.setattr(bare, "running_release_pid", unexpected_probe)
+    monkeypatch.setattr(bare, "healthy_release", unexpected_probe)
+    activation = Activation(tmp_path)
+    activation.execute(monkeypatch)
+    assert activation.commands.count(["health"]) == 2
 
 
 def test_stale_worker_blocks_timers_and_public_reload(tmp_path, monkeypatch, capsys):
