@@ -93,11 +93,16 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     Aufgaben ohne Anbieteraufruf geprüft, sofern die beiden genau passenden
     Einstiegsfragen zuvor gespeichert sind. Der normale Physik-Einstieg,
     der automatische Weg und fehlende Belege bleiben unverändert.
-    Ein getrennter lokaler Planer für das Einstiegspaar verlangt eine
-    einzelne bestätigte Physik-Heftseite, genau zwei Aufgaben und keine
-    früheren Fragen im Paket. Geänderte oder mehrdeutige Belege wurden in
-    SQLite und PostgreSQL geprüft. Der Planer hängt noch nicht an der
-    Paketerstellung; automatische Erzeugung und Geräteabnahme sind offen.
+    Hinter einer separaten, standardmäßig ausgeschalteten Option erzeugt
+    die echte Paketerstellung lokal genau zwei Einstiegsaufgaben aus einer
+    einzelnen bestätigten Physik-Heftseite, ohne frühere Lernrunde und ohne
+    Anbieteraufruf. Der Teilrundenbeleg wird vor der Übernahme erneut
+    aus Quelle, Grafik und Aufgabeninhalt geprüft. Die Kinder-API zeigt
+    das Lampenbild erst nach der richtigen Antwort und blendet es bei
+    veralteter Quelle aus, ohne Antworten zu löschen. Die ausgeschaltete
+    Option und andere Paketformen behalten den bisherigen Ablauf.
+    Ein vollständiger Browserlauf für genau dieses Paket und die
+    Abnahme auf einem physischen Gerät stehen noch aus.
 
   - [x] **Tatsächliche Aufgabenzahl vor dem Öffnen einer Anschlussrunde zeigen.**
     Die Kindersicht zeigt die bestätigte Zahl der gespeicherten Runde und

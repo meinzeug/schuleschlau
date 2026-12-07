@@ -170,7 +170,17 @@ def publish_prefix(db, day, child, plan, *, complete=False):
 
         fraction_plan = validate_fraction_publication(db, job, child, context, data, source_pages)
         validate_part_output(data, fraction_plan=fraction_plan, question_count=plan["parts"][index]["question_count"])
-        validate_visuals(db, data, context)
+        from .physics_circuit_entry_receipt import KEY as CIRCUIT_ENTRY
+        from .physics_circuit_entry_receipt import recheck as recheck_circuit
+
+        circuit = None
+        if CIRCUIT_ENTRY in context.get("learning_entry", {}):
+            circuit = recheck_circuit(db, child, receipt, plan)
+            _require(usage.cost_micros == 0 and usage.cost_source == "local"
+                     and receipt["provider"] == "local" and receipt["model"] == circuit[1]["plan"]["revision"],
+                     "Der lokale Stromkreis-Einstieg besitzt keinen gültigen Erzeugungs- oder Kostenbeleg.")
+        else:
+            validate_visuals(db, data, context)
         guard_entry_context(db, child, context, [material for material in source_pages if material.id in group["material_ids"]])
         # Another worker may have stored a matching unpublished part after this
         # receipt was created. Child remains locked across this check and save.
@@ -187,7 +197,13 @@ def publish_prefix(db, day, child, plan, *, complete=False):
             if material.id in group["material_ids"]:
                 db.add(UnitSource(unit_id=unit.id, material_id=material.id, revision=material.revision))
         db.flush()
-        remember_visuals(db, unit, data["units"][0], context)
+        if circuit is None:
+            remember_visuals(db, unit, data["units"][0], context)
+        else:
+            from .physics_circuit_entry_snapshot import remember as remember_circuit
+
+            payload, marker = circuit
+            remember_circuit(db, unit, marker["plan"], payload, [], marker["proof"])
         db.flush()
         visual = db.get(UnitVisualSnapshot, unit.id)
         required = bool(context.get("visual_context", {}).get("required"))

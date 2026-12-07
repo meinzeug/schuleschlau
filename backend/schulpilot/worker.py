@@ -246,6 +246,7 @@ def _process(job_id):
     result = None
     provider_requested = False
     review_composition = None
+    circuit_entry = None
     try:
         with DB() as db:
             job = db.get(Job, job_id)
@@ -612,6 +613,14 @@ def _process(job_id):
                                 raise
                             raise ProviderError(error.args[0], code="invalid_output") from None
             payload = with_catalog_context(db, child, payload)
+            if (settings.physics_circuit_entry_enabled and function == "package" and not synthetic
+                    and payload.get("package_partition") == 0 and not previous):
+                from .physics_circuit_entry_plan import entry_plan
+                from .school_preparation import _state
+
+                plan = _state(db.get(SchoolDay, job.payload["school_day_id"])).get("package_plan") or {}
+                if len(plan.get("parts", [])) == 1:
+                    circuit_entry = entry_plan(payload, novelty_prompts)
             if not synthetic or fixture:
                 from .commerce import usage_terms
 
@@ -644,7 +653,10 @@ def _process(job_id):
             if fraction_plan is not None:
                 payload = {**payload, "visual_context": {**payload["visual_context"],
                            "package_fraction_plan": copy.deepcopy(fraction_plan)}}
-        if synthetic and not fixture:
+        if circuit_entry is not None:
+            # The deterministic output is built after taking the child lock.
+            data = None
+        elif synthetic and not fixture:
             data = sample_unit(variant, feedback[0] if feedback else "normal")
             if payload["review"]:
                 from .coaching import synthetic_report
@@ -737,7 +749,26 @@ def _process(job_id):
                 # retains a learning path instead of creating extra obligations.
                 from .school_day import save_package, validate_package_sources
 
-                validate_package_sources(db, job)
+                day, _ = validate_package_sources(db, job)
+                circuit_context = None
+                if circuit_entry is not None:
+                    from .package_part_output import validate as validate_part_output
+                    from .package_partitions import check_plan
+                    from .physics_circuit_entry_receipt import prepare as prepare_circuit
+                    from .providers import Result as LocalResult
+                    from .school_preparation import _state
+
+                    plan = _state(day).get("package_plan") or {}
+                    current_child = db.get(Child, job.child_id, populate_existing=True)
+                    try:
+                        if not check_plan(db, day, current_child, plan):
+                            raise ValueError("Die belegte Teilrunde wurde geändert.")
+                        data, circuit_context = prepare_circuit(db, current_child, circuit_entry, payload, novelty_prompts, plan)
+                        validate_part_output(data)
+                    except (ValueError, KeyError, TypeError) as error:
+                        raise ProviderError("Der belegte Stromkreis-Einstieg wurde geändert. Bitte neu vorbereiten.",
+                                            code="invalid_output") from error
+                    result = LocalResult(data, 0, 0, 0, cost_source="local")
                 if payload.get("package_fraction_plan") is not None:
                     from .package_fraction_reservation import validate_result as validate_fraction_result
 
@@ -767,15 +798,17 @@ def _process(job_id):
                     plan = state["package_plan"]
                     try:
                         state = store_validated_part(state, plan, job.payload["package_partition"], data,
-                            job_id=job.id, provider=config_values["provider"], model=config_values["model"],
-                            config_revision=config_values["revision"], context={
+                            job_id=job.id, provider="local" if circuit_context is not None else config_values["provider"],
+                            model=circuit_entry["revision"] if circuit_context is not None else config_values["model"],
+                            config_revision=config_values["revision"], context=circuit_context if circuit_context is not None else {
                                 **{key: payload[key] for key in ("visual_context", "learning_entry") if key in payload},
                                 **({"catalog_assignment": result.catalog_assignment} if result and result.catalog_assignment else {})})
                     except InvalidPartOutput as error:
                         raise ProviderError("Die erzeugte Teilrunde konnte nicht sicher geprüft werden.",
                                             code="invalid_output") from error
                     try:
-                        validate_visual_output(db, data, payload)
+                        if circuit_context is None:
+                            validate_visual_output(db, data, payload)
                     except ValueError as error:
                         raise ProviderError("Die Grafik der Teilrunde konnte nicht sicher geprüft werden.",
                                             code="invalid_output") from error
