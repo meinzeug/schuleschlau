@@ -44,6 +44,13 @@ Testdatensatz zurück; nach Aufheben der Sperre funktionierte die Anmeldung
 wieder. Weder das Sperren neuer Anmeldungen noch ein leerer Schnappschuss
 belegt für sich einen dauerhaften Schreibstopp auf beiden Hosts.
 
+Die Operationsprüfung umfasst zusätzlich 37 simulierte Offsite-Fälle:
+Verlust des überwachenden Prozesses, Sperrdateiwechsel, unklare oder
+abweichende Empfangsbestätigung und unterbrochene Bereitstellung des
+Clients. Die Testdateien liegen bewusst auf tmpfs. Das prüft Logik und
+Prozessverhalten, belegt aber weder Festplattenhaltbarkeit noch eine
+Wiederherstellung von einem zweiten Host.
+
 ## Wiederherstellung bleibt offen
 
 - Der bereits dokumentierte Wiederherstellungscheck nach Version

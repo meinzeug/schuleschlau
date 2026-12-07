@@ -40,6 +40,14 @@ jobs:
           scripts/tests/test_audit_maven_licenses.py
           scripts/tests/test_audit_codex_container_packages.py
           scripts/tests/test_audit_flutter_license_evidence.py
+      - name: Check isolated offsite handoff and recovery receipts
+        run: |
+          scratch="$(mktemp -d /dev/shm/school-offsite-XXXXXX)"
+          python -m pytest -q --basetemp "$scratch/test" \
+            scripts/tests/test_offsite_supervised_handoff.py \
+            scripts/tests/test_offsite_deploy_feasibility.py \
+            scripts/tests/test_offsite_receipt.py \
+            scripts/tests/test_stage_offsite_client.py
       - name: Check that activation failures leave writers stopped
         run: >-
           python -m pytest -q scripts/tests/test_activation_failure_quiescence.py
