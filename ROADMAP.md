@@ -71,6 +71,12 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     noch ungelesene Rückmeldung abhakt. Die historische Reihenfolge
     mehrdeutiger Rückmeldungen wird damit nicht nachträglich festgelegt.
 
+  - [x] **Aufgaben nur mit aktuellem Kinderzugang überspringen.**
+    Das Überspringen und eine Wiederholung derselben Anfrage prüfen den
+    Zugang nach der Sperre erneut. Nach der Abmeldung bleibt die Runde
+    unverändert. Ein berechtigtes Überspringen erzeugt weder einen
+    Antwortversuch noch einen fachlichen Nachweis.
+
   - [x] **Zurückstellen und Zurückholen nur mit aktuellem Kinderzugang.**
     Beide Aktionen prüfen nach einer Wartezeit zusätzlich die aktuelle
     Kinderrolle und den Familienzugang. Vier künstliche PostgreSQL-Fälle

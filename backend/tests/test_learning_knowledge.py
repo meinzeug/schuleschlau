@@ -269,17 +269,46 @@ def test_legacy_answers_without_source_revision_remain_practice_not_current_mast
         assert len(list(db.scalars(select(Attempt)))) == 3
 
 
-def test_deliberate_skip_is_idempotent_and_never_an_answer(profile):
+def test_deliberate_skip_is_idempotent_and_never_an_answer(profile, monkeypatch):
+    from schulpilot import learning
+
     client, uid, _, _, _, _ = profile
+    original = learning.lock_evidence_writer
+    checked = []
+
+    def observe_guard(db, principal, unit):
+        original(db, principal, unit)
+        checked.append(unit.id)
+
+    monkeypatch.setattr(learning, "lock_evidence_writer", observe_guard)
     state = session(client, uid)
     body = {"request_key": "skip-artificial-0001", "revision": state["revision"], "question_id": "sum"}
     response = client.post(f"/api/units/{uid}/learning-session/skip", json=body)
     assert response.status_code == 200, response.text
     assert response.json()["status"] == "paused"
     assert client.post(f"/api/units/{uid}/learning-session/skip", json=body).status_code == 200
+    assert checked == [uid, uid]
     with DB() as db:
         assert not db.scalar(select(Attempt.id).where(Attempt.unit_id == uid))
         assert db.get(LearningUnit, uid).completed is None
+
+
+def test_revoked_child_cannot_skip_or_change_round_state(profile):
+    from schulpilot.db import Activity, LearningEvent
+
+    client, uid, _, _, _, _ = profile
+    state = session(client, uid)
+    assert client.post("/api/auth/logout").status_code == 200
+    denied = client.post(f"/api/units/{uid}/learning-session/skip", json={
+        "request_key": "skip-after-logout-0001", "revision": state["revision"], "question_id": "sum",
+    })
+    assert denied.status_code == 401
+    with DB() as db:
+        unit = db.get(LearningUnit, uid)
+        assert unit.status == "active" and unit.completed is None
+        assert db.scalar(select(Activity.id).where(Activity.unit_id == uid, Activity.kind == "question_skipped")) is None
+        assert db.scalar(select(LearningEvent.id).where(LearningEvent.unit_id == uid,
+            LearningEvent.event_key == "skip:skip-after-logout-0001")) is None
 
 
 def test_child_already_done_veto_preserves_no_attempt_and_binds_reason(profile):

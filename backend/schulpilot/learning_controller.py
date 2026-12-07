@@ -640,6 +640,7 @@ def skip_question(unit_id: str, data: SkipQuestion, p=Depends(child_user), db=De
     from . import instructional_decisions, learning
 
     unit = learning.get_unit(db, p, unit_id, True, True)
+    learning.lock_evidence_writer(db, p, unit)
     key = "skip:" + data.request_key
     evidence = ["question:" + data.question_id] + (["reason:already_done"] if data.reason == "already_done" else [])
     previous = db.scalar(select(LearningEvent).where(LearningEvent.unit_id == unit.id, LearningEvent.event_key == key))
