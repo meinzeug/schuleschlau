@@ -170,6 +170,48 @@ try {
     await text(second.prompt).waitFor({timeout:18000});
     await answer(second,second.answer);
     await text('Richtig!').waitFor({timeout:18000});
+    if (input.transfer === true) {
+      phase='same-concept original question with a tip';
+      const [, , third, fourth, fifth] = input.questions;
+      await tap(button('Weiter'));
+      await text(third.prompt).waitFor({timeout:18000});
+      await answer(third,third.answer);
+      await text('Richtig!').waitFor({timeout:18000});
+      await tap(button('Weiter'));
+      await text(fourth.prompt).waitFor({timeout:18000});
+      await answer(fourth,fourth.options.find(value=>value!==fourth.answer));
+      await text('Noch nicht ganz').waitFor({timeout:18000});
+      await tap(button('Noch einmal versuchen'));
+      await hint(fourth,'Hilfe',1);
+      await tap(button('Zur eigenen Eingabe'),{body:true});
+      await answer(fourth,fourth.answer);
+      await text('Mit Tipp gelöst. Gut gemacht!').waitFor({timeout:18000});
+      await tap(button('Weiter'));
+      await text(fifth.prompt).waitFor({timeout:18000});
+      await answer(fifth,fifth.answer);
+      await text('Richtig!').waitFor({timeout:18000});
+      await tap(button('Ergebnis ansehen'));
+      phase='new light situation';
+      const heading = text('Probier es in einer neuen Situation');
+      const option = page.getByRole('radio',{name:'Nur bei der Pflanze im Licht.',exact:true});
+      const submit = button('Folgeantwort prüfen');
+      await heading.waitFor({timeout:30000});
+      assert.equal(await submit.getAttribute('aria-disabled'),'true');
+      await tap(option,{body:true,safeBottom:775});
+      await submit.and(page.locator(':not([aria-disabled="true"])')).waitFor({timeout:18000});
+      const sent=page.waitForResponse(response => response.request().method()==='POST' &&
+        new URL(response.url()).pathname===`/api/units/${input.unit}/biology-transfer-answer`,{timeout:30000});
+      await tap(submit,{body:true,safeBottom:775});
+      const result=await sent;
+      assert.equal(result.status(),200);
+      assert.equal((await result.json()).correct,true);
+      await text('Das stimmt!').waitFor({timeout:18000});
+      await screenshot('transfer-saved');
+      phase='reload separately stored transfer answer';
+      await open(unitPath);
+      await text('Deine Folgeantwort: Nur bei der Pflanze im Licht.').waitFor({timeout:30000});
+      assert.equal(await submit.count(),0);
+    }
     assert.deepEqual(errors,[]);
   }
 } catch(error) {

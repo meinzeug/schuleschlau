@@ -76,6 +76,7 @@ def check_results(path):
         ("test_recall_mobile_browser", "test_recall_browser_rejects_external_database_before_import"),
         ("test_biology_study_browser", "test_longer_photosynthesis_retry_and_reopen_at_390px"),
         ("test_biology_study_browser", "test_automatic_photosynthesis_retry_and_reopen_at_390px"),
+        ("test_biology_study_browser", "test_photosynthesis_transfer_answer_reopens_at_390px"),
         ("test_physics_circuit_entry_browser", "test_local_circuit_pack_reveals_lamp_only_after_correct_answer"),
         ("test_preferences_browser_cas", "test_real_browser_preferences_cas"),
         ("test_preferences_browser_cas", "test_browser_cas_refuses_external_test_database_before_import"),

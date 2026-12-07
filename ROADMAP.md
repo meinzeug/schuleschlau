@@ -53,7 +53,14 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     Browser geprüft: falsche Antwort, Wiederöffnen vor der Bestätigung,
     zwei verschiedene Tipps, richtige Wiederholung mit Hilfe und danach
     eine unabhängig richtige Antwort zu einem anderen Teilthema.
-    Die Anwendung desselben Wissens auf eine neue Aufgabe bleibt offen.
+    Für den bestätigten Lichtbedarf gibt es hinter einer standardmäßig
+    ausgeschalteten Option eine zusätzliche Anwendung: Zwei gleich
+    versorgte Pflanzen stehen im Licht und in Dunkelheit. Bei 390 Pixeln
+    wurden nach einem unterstützten Ergebnis die Auswahl, die bestätigte
+    Rückmeldung und das Wiederöffnen im echten Browser geprüft. Die
+    Folgeantwort bleibt getrennt und ändert weder die erste Runde noch
+    den Lernstand. Das gilt nur für diese Anwendung; andere Themen und
+    die Geräteabnahme bleiben offen. Es gab keine Live-Freigabe.
     Lokale Grafikbelege binden jede Lösung an ihren eigenen bestätigten
     Satz und verwerfen vertauschte Aufgaben. Die zusätzlichen Szenen
     sind nur für diesen geprüften Plan im Referenzkatalog hinterlegt.

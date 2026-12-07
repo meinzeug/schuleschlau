@@ -32,7 +32,11 @@ def test_automatic_photosynthesis_retry_and_reopen_at_390px(study, monkeypatch, 
     _exercise(study, monkeypatch, tmp_path, automatic=True)
 
 
-def _exercise(study, monkeypatch, tmp_path, *, automatic):
+def test_photosynthesis_transfer_answer_reopens_at_390px(study, monkeypatch, tmp_path):
+    _exercise(study, monkeypatch, tmp_path, automatic=False, transfer=True)
+
+
+def _exercise(study, monkeypatch, tmp_path, *, automatic, transfer=False):
     if os.environ.get("TEST_DATABASE_URL") or settings.environment != "test" or make_url(settings.database_url).get_backend_name() != "sqlite":
         pytest.fail("Requires the automatically isolated SQLite test database")
     if not settings.web_dir or not (Path(settings.web_dir) / "main.dart.js").is_file():
@@ -44,6 +48,10 @@ def _exercise(study, monkeypatch, tmp_path, *, automatic):
     monkeypatch.setattr(study_path, "request_provider", unexpected_provider)
     monkeypatch.setattr(study_path, "settings", replace(settings,
         extended_biology_study_enabled=not automatic, extended_biology_auto_study_enabled=automatic))
+    if transfer:
+        from schulpilot import config
+
+        monkeypatch.setattr(config, "settings", replace(settings, biology_transfer_preview_enabled=True))
     block, old_id = _photosynthesis_stage(study, 5)
     if automatic:
         from schulpilot.school_preparation import advance_auto_rounds
@@ -81,9 +89,9 @@ def _exercise(study, monkeypatch, tmp_path, *, automatic):
             assert node is not None
             result = subprocess.run(
                 [node, "qa/biology_study_browser.mjs"], input=json.dumps({
-                    "base": base, "unit": uid, "screens": str(tmp_path),
+                    "base": base, "unit": uid, "screens": str(tmp_path), "transfer": transfer,
                     "questions": [{key: question[key] for key in ("id", "prompt", "answer", "options")}
-                                  for question in questions[:2]],
+                                  for question in (questions if transfer else questions[:2])],
                 }), text=True, capture_output=True, timeout=220, cwd=ROOT, env={
                     "PATH": str(Path(node).parent) + ":/usr/bin:/bin",
                     "LANG": "C.UTF-8", "TMPDIR": os.environ.get("TMPDIR", "/tmp"),
@@ -96,13 +104,26 @@ def _exercise(study, monkeypatch, tmp_path, *, automatic):
             assert not thread.is_alive()
     with DB() as db:
         saved = list(db.scalars(select(Attempt).where(Attempt.unit_id == uid).order_by(Attempt.created)))
-        assert [(a.question_id, a.outcome, a.assisted) for a in saved] == [
+        initial = saved[:3] if transfer else saved
+        assert [(a.question_id, a.outcome, a.assisted) for a in initial] == [
             (questions[0]["id"], "incorrect", False), (questions[0]["id"], "correct", True),
             (questions[1]["id"], "correct", False),
         ]
+        if transfer:
+            assert len(saved) == 7
+            assert [(a.outcome, a.assisted) for a in saved if a.question_id == "q4"] == [
+                ("incorrect", False), ("correct", True),
+            ]
+            rows = list(db.scalars(select(Activity).where(
+                Activity.unit_id == uid, Activity.kind == "biology_transfer_answer")))
+            assert len(rows) == 1 and rows[0].detail["option"] == 1
+            assert db.get(LearningUnit, uid).status == "completed"
         assert db.get(Attempt, old_id).answer == "Testantwort"
         hints = [row.detail for row in db.scalars(select(Activity).where(
             Activity.unit_id == uid, Activity.kind == "hint"))]
+        if transfer:
+            assert len([hint for hint in hints if hint["question_id"] == "q4"]) == 1
+            hints = [hint for hint in hints if hint["question_id"] == questions[0]["id"]]
         assert {hint["number"] for hint in hints} == {1, 2}
         assert len({hint["text"] for hint in hints}) == len(hints) == 2
         assert all(hint["question_id"] == questions[0]["id"] and questions[0]["answer"] not in hint["text"]
