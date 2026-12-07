@@ -19,17 +19,30 @@ page.on('response', r => {
 let phase = 'login';
 const button = name => page.getByRole('button',{name,exact:typeof name === 'string'}).first();
 const text = value => page.getByText(value,{exact:true}).first();
-async function tap(locator) {
+async function tap(locator, {body=false}={}) {
   const target=locator.first();
-  for(let i=0;i<32;i++){
-    const box=await target.count() ? await target.boundingBox().catch(()=>null) : null;
-    if(box?.width && box.height && box.y>=0 && box.y+box.height<843){
-      await page.mouse.click(box.x+box.width/2,box.y+box.height/2);
-      await page.waitForTimeout(170); return;
+  const top = body ? 165 : 0;
+  // ARIA exposes rows even when the sticky answer controls cover them.
+  // Bring body actions clear of both overlays, then wait for scrolling to settle.
+  const bottom = body ? 675 : page.viewportSize().height - 1;
+  let previous=null;
+  for(let i=0;i<60;i++){
+    const box=await target.boundingBox({timeout:500}).catch(()=>null);
+    const center=box && box.y+box.height/2;
+    if(box?.width && box.height && center>=top && center<bottom){
+      if(previous && Math.abs(center-previous.y-previous.height/2)<1 && Math.abs(box.x-previous.x)<1){
+        if(body) await page.touchscreen.tap(box.x+box.width/2,center);
+        else await page.mouse.click(box.x+box.width/2,center);
+        await page.waitForTimeout(170);
+        return;
+      }
+      previous=box;
+    } else {
+      previous=null;
+      await page.mouse.move(195,425);
+      await page.mouse.wheel(0,i===0&&!box?-4000:center!==null&&center<top?-190:190);
     }
-    await page.mouse.move(195,425);
-    await page.mouse.wheel(0,i===0&&!box?-4000:box?.y<0?-300:300);
-    await page.waitForTimeout(125);
+    await page.waitForTimeout(120);
   }
   throw Error('Control unreachable during '+phase+': '+target);
 }
@@ -59,7 +72,7 @@ async function answer(question,option) {
   // sending the answer: a tap during an animated scroll can miss silently.
   const submit=button('Antwort prüfen');
   for(let tries=0; tries<4 && await radio.getAttribute('aria-checked')!=='true'; tries++){
-    await tap(radio);
+    await tap(radio,{body:true});
   }
   assert.equal(await radio.getAttribute('aria-checked'),'true','Choice was not selected');
   await submit.and(page.locator(':not([aria-disabled="true"])')).waitFor({timeout:18000});
@@ -72,7 +85,7 @@ async function hint(question, label, expected){
   const control=button(label).and(page.locator(':not([aria-disabled="true"])'));
   await control.waitFor({timeout:18000});
   const sent=questionPost(question,'hint');
-  await tap(control);
+  await tap(control,{body:label==='Noch ein Tipp'});
   const response=await sent;
   assert.equal(response.status(),200);
   const result=await response.json();
@@ -107,7 +120,7 @@ try {
   assert.notEqual(firstHint,secondHint);
   await text('Deine Antwort zählt mit Tipp.').waitFor({timeout:18000});
   await screenshot('after-hints');
-  await tap(button('Zur eigenen Eingabe'));
+  await tap(button('Zur eigenen Eingabe'),{body:true});
   phase='assisted retry';
   await answer(first,first.answer);
   await text('Richtig!').waitFor({timeout:18000});
