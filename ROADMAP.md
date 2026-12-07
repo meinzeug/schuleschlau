@@ -79,6 +79,14 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     bestanden. Historische Vollständigkeit des Journals und ein gemeinsamer
     Evidenzversionszähler bleiben offen.
 
+  - [x] **Umgewidmete Prüfungsseiten nicht als Heftrunde anbieten.**
+    Ist eine weitere verknüpfte Seite inzwischen eine Prüfungsseite,
+    bleibt die normale Heftrunde in der automatischen Übersicht und über
+    ihren alten Auftragslink zurückgehalten. Bei Rückkehr zum Heftmaterial
+    erscheint dieselbe gespeicherte Runde. Zwei künstliche PostgreSQL-Fälle
+    prüfen verknüpfte Aufträge und wiederverwendete Runden ohne neue KI-Kosten
+    oder Änderungen an bestehenden Antworten.
+
   - [x] **Widersprüchliche Aufträge unmittelbar in der Lernübersicht erkennen.**
     Die bestehende Listenabfrage prüft die Auftragsherkunft und doppelte
     Verknüpfungen gebündelt; inkonsistente Aufträge erscheinen ohne falschen

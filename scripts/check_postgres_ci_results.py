@@ -50,7 +50,7 @@ REQUIRED_LIFECYCLE_TESTS = {
 } | {
     ("backend.tests.test_notebook_auto_learning_status",
      f"test_secondary_source_must_be_current_before_offering_round[{damage}-{route}]")
-    for damage in ("revision", "unconfirmed", "foreign")
+    for damage in ("revision", "unconfirmed", "foreign", "exam")
     for route in ("job", "reused")
 } | {
     ("backend.tests.test_notebook_completed_link_origin",

@@ -79,7 +79,7 @@ def _open_round_scope(child_id, today):
     page = aliased(Material)
     invalid_source = (select(bound.unit_id).select_from(bound).outerjoin(
         page, and_(page.id == bound.material_id, page.child_id == child_id,
-                   page.revision == bound.revision, page.confirmed.is_(True)),
+                   page.revision == bound.revision, page.confirmed.is_(True), page.purpose != "exam"),
     ).where(bound.unit_id == LearningUnit.id, page.id.is_(None)).correlate(LearningUnit).exists())
     return and_(
         LearningUnit.child_id == child_id,

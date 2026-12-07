@@ -634,7 +634,7 @@ def test_completed_old_job_link_never_offers_a_changed_source(notebook):
 
 
 @pytest.mark.parametrize("linked_job", [True, False], ids=["job", "reused"])
-@pytest.mark.parametrize("damage", ["revision", "unconfirmed", "foreign"])
+@pytest.mark.parametrize("damage", ["revision", "unconfirmed", "foreign", "exam"])
 def test_secondary_source_must_be_current_before_offering_round(api, notebook, linked_job, damage):
     sibling = create_child(api, notebook.parent, username="synthetic-secondary-other") if damage == "foreign" else None
     intent_id, _ = prepare(notebook)
@@ -663,6 +663,8 @@ def test_secondary_source_must_be_current_before_offering_round(api, notebook, l
             page.revision += 1
         elif damage == "unconfirmed":
             page.confirmed = False
+        elif damage == "exam":
+            page.purpose = "exam"
         else:
             page.child_id = sibling["id"]
 
@@ -680,6 +682,7 @@ def test_secondary_source_must_be_current_before_offering_round(api, notebook, l
     with DB.begin() as db:
         page = db.get(Material, second["id"])
         page.child_id, page.revision, page.confirmed = notebook.child["id"], second["revision"], True
+        page.purpose = "notebook"
         assert list(db.execute(select(Attempt.id, Attempt.answer).where(Attempt.unit_id == notebook.old_id))) == original
         if linked_job:
             assert db.get(Job, job_id).result == {"unit_id": notebook.old_id}
