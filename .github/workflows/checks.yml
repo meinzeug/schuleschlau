@@ -141,6 +141,7 @@ jobs:
           backend/tests/test_notebook_completed_link_origin.py::test_linked_intent_with_both_origin_markers_missing_holds_only_automatic_job
           'backend/tests/test_notebook_fraction_comparison.py::test_worker_holds_late_equivalent_comparison_without_changing_the_previous_answer[ascii]'
           'backend/tests/test_notebook_fraction_comparison.py::test_worker_holds_late_equivalent_comparison_without_changing_the_previous_answer[typographic]'
+          backend/tests/test_notebook_fraction_comparison.py::test_unusable_comparison_history_has_clear_status_and_never_asks_provider
           'backend/tests/test_operations.py::test_expired_evidence_waits_for_child_without_blocking_another_child[child]'
           'backend/tests/test_operations.py::test_expired_evidence_waits_for_child_without_blocking_another_child[unit]'
           'backend/tests/test_fraction_practice_extended_worker.py::test_child_request_uses_exact_approved_plan_or_retains_two_task_path[three]'

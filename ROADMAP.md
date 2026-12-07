@@ -109,6 +109,13 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     dezimale Angaben werden nicht umgedeutet. Dies erweitert nicht die
     allgemeine Stoff- oder Geräteabdeckung.
 
+  - [x] **Fehlende neue Bruchaufgaben kindgerecht erklären.**
+    Ist die Neuigkeit bei einem quellgebundenen Vergleich nicht belegbar,
+    zeigt die App einen klaren Hinweis und lässt das Kind zu seinen
+    gespeicherten Runden wechseln. Die lokale Vorprüfung löst dabei keinen
+    Anbieteraufruf aus und lässt alte Antworten unverändert. Technische
+    Anbieterfehler behalten ihre eigene Behandlung.
+
   - [x] **Erklärung und Beispiel im Lernablauf mit der Vorbereitung abgleichen.**
     Beide Hilfen prüfen Sitzung und Kinderzugang nach der Sperrwartezeit erneut.
     Sechs künstliche PostgreSQL-Fälle prüfen beide Speicherreihenfolgen und den

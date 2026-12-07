@@ -195,6 +195,32 @@ void main() {
     },
   );
 
+  testWidgets(
+    'source-bound task exhaustion offers saved learning without retry',
+    (tester) async {
+      final fixture = PreparationFixture(
+        'Backend detail for a bounded comparison pool.',
+        code: 'practice_exhausted',
+      );
+      await fixture.mount(tester);
+      expect(
+        find.text('Hier gibt es gerade keine passenden neuen Aufgaben.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'Wähle ein anderes Heftthema. Deine bisherigen Antworten bleiben gespeichert.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Backend detail for a bounded comparison pool.'),
+        findsNothing,
+      );
+      await fixture.assertSavedExitWithoutRetry(tester);
+    },
+  );
+
   testWidgets('generic output failure never claims missing checked graphic', (
     tester,
   ) async {

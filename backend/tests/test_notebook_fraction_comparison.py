@@ -462,3 +462,40 @@ def test_late_typographic_history_is_held_but_bound_version_two_is_unchanged(hou
     assert comparison.with_history(legacy, [])[comparison.HISTORY]["version"] == 2
     with pytest.raises(ValueError, match="keine neuen passenden Vergleichsaufgaben"):
         comparison.with_history(legacy, [old])
+
+
+def test_unusable_comparison_history_has_clear_status_and_never_asks_provider(notebook, monkeypatch):
+    identifier = notebook.refs[0]["id"]
+    with DB.begin() as db:
+        page = db.get(Material, identifier)
+        page.content, page.topic = CONTENT, TOPIC
+    _config("openrouter")
+    notebook.client.headers["X-Schulpilot-Capabilities"] = "learning-entry-v1"
+    result = post(notebook, {"material_id": identifier, "notebook_sources": notebook.refs[:1], "question_count": 2})
+    assert result.status_code == 202, result.text
+    job_id = result.json()["id"]
+    with DB.begin() as db:
+        page = db.get(Material, identifier)
+        old = LearningUnit(child_id=page.child_id, material_id=page.id, subject=page.subject,
+            topic=page.topic, explanation="Künstliche frühere Runde",
+            questions=[{"id": "q1", "type": "short", "prompt": "Vergleiche 1½ und ¾.",
+                        "answer": "test", "options": []}], provider="fixture", synthetic=False)
+        db.add(old)
+        db.flush()
+        db.add_all([UnitSource(unit_id=old.id, material_id=page.id, revision=page.revision),
+                    Attempt(unit_id=old.id, question_id="q1", answer="unverändert", outcome="correct", assisted=False)])
+        old_id = old.id
+    monkeypatch.setattr(worker, "request_provider", lambda *_args, **_kwargs: pytest.fail("A provider request is not allowed"))
+    with DB() as db:
+        assert worker.claim(db) == job_id
+    worker.process(job_id)
+    response = notebook.client.get(f"/api/jobs/{job_id}")
+    assert response.status_code == 200 and response.json()["error_code"] == "practice_exhausted"
+    assert response.json()["status"] == "failed" and response.json()["result"] is None
+    with DB() as db:
+        assert db.scalar(select(Attempt.answer).where(Attempt.unit_id == old_id)) == "unverändert"
+        assert set(db.scalars(select(LearningUnit.id).where(LearningUnit.child_id == notebook.child["id"]))) == {
+            notebook.old_id, old_id,
+        }
+        charges = list(db.scalars(select(Usage).where(Usage.job_id == job_id)))
+        assert len(charges) == 1 and charges[0].cost_micros == 0

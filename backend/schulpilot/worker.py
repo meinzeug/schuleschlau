@@ -566,7 +566,9 @@ def _process(job_id):
                             if unit_novelty.applies(job, material) else [])
                         payload = prepare_comparison(with_comparison_history(payload, local_comparison_history))
                     except ValueError as error:
-                        if error.args not in ((COMPARISON_ERROR,), (COMPARISON_EXHAUSTED,)):
+                        if error.args == (COMPARISON_EXHAUSTED,):
+                            raise ProviderError(error.args[0], code="practice_exhausted") from None
+                        if error.args != (COMPARISON_ERROR,):
                             raise
                         raise ProviderError(error.args[0], code="invalid_output") from None
                     from .notebook_fraction_expansions import with_history

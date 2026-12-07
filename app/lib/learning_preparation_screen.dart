@@ -282,6 +282,11 @@ class _LearningPreparationScreenState extends State<_LearningPreparationBody>
         error == null &&
         widget.state.isChild &&
         job?['error_code'] == 'visual_unavailable';
+    final exhaustedPractice =
+        failed &&
+        error == null &&
+        widget.state.isChild &&
+        job?['error_code'] == 'practice_exhausted';
     final reviewMaterial = job?['review_material_id'];
     final validMaterial =
         reviewMaterial is String &&
@@ -352,6 +357,8 @@ class _LearningPreparationScreenState extends State<_LearningPreparationBody>
                             : 'Deine Runde ist bereit.'
                       : held
                       ? 'Diese Runde ist gerade nicht verfügbar.'
+                      : exhaustedPractice
+                      ? 'Hier gibt es gerade keine passenden neuen Aufgaben.'
                       : failed
                       ? planning
                             ? 'Dein Lernplan konnte nicht vorbereitet werden.'
@@ -409,6 +416,8 @@ class _LearningPreparationScreenState extends State<_LearningPreparationBody>
                   Text(
                     missingVisual
                         ? 'Die Erklärung für diese Runde ist noch nicht fertig. Deine Heftseiten bleiben gespeichert.'
+                        : exhaustedPractice
+                        ? 'Wähle ein anderes Heftthema. Deine bisherigen Antworten bleiben gespeichert.'
                         : technicalFailure
                         ? failed
                               ? 'Deine Hefte und gespeicherten Runden bleiben erhalten.'

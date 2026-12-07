@@ -68,6 +68,8 @@ REQUIRED_LIFECYCLE_TESTS = {
      "test_worker_holds_late_equivalent_comparison_without_changing_the_previous_answer[ascii]"),
     ("backend.tests.test_notebook_fraction_comparison",
      "test_worker_holds_late_equivalent_comparison_without_changing_the_previous_answer[typographic]"),
+    ("backend.tests.test_notebook_fraction_comparison",
+     "test_unusable_comparison_history_has_clear_status_and_never_asks_provider"),
 } | {
     ("backend.tests.test_automatic_evidence_guard", f"test_grade_revision_during_automatic_preparation[{when}]")
     for when in ("building_payload", "provider_call")

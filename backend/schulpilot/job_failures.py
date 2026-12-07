@@ -11,6 +11,7 @@ CODES = {
     "provider_timeout",
     "provider_unavailable",
     "invalid_output",
+    "practice_exhausted",
     "visual_unavailable",
     "unreadable_photo",
     "source_changed",
