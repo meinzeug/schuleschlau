@@ -196,3 +196,40 @@ def validate(payload, data):
         raise ValueError("Der vorabgeprüfte Biologielernweg wurde verändert.")
     if any(question.get("hints") != task["hints"] for question, task in zip(questions, tasks, strict=True)):
         raise ValueError("Der vorbereitete Biologiehinweis wurde verändert.")
+
+
+def plan_light_transfer(saved, payload, previous, *, prior_sources, previous_attempt, seen_prompts):
+    """Prepare a separate same-concept candidate, not an assessment or a saved round.
+
+    The caller must reload authorized source data and the exact latest attempt
+    of this round. This pure planner is not wired into the learner API.
+    """
+    try:
+        validate_longer_plan(saved, payload, previous, prior_sources=prior_sources)
+    except ValueError:
+        return None
+    if not isinstance(previous_attempt, dict) or not isinstance(seen_prompts, (list, tuple)):
+        return None
+    original = next((task for task in saved["tasks"] if task["fact_id"] == "light_needed"), None)
+    if (original is None or previous_attempt.get("question_id") != original["id"]
+            or previous_attempt.get("outcome") != "correct" or previous_attempt.get("assisted") is not True):
+        return None
+    if not all(isinstance(prompt, str) for prompt in seen_prompts):
+        return None
+    prompt = ("Zwei gleiche Pflanzen haben genug Wasser und Kohlenstoffdioxid. "
+              "Eine steht im Licht, die andere in völliger Dunkelheit. Bei welcher ist Fotosynthese möglich?")
+    if " ".join(prompt.casefold().split()) in {" ".join(value.casefold().split()) for value in seen_prompts}:
+        return None
+    return {
+        "revision": "photosynthesis-light-transfer-1",
+        "source_material_id": saved["source_material_id"], "source_revision": saved["source_revision"],
+        "source_digest": saved["source_digest"], "parent_plan_digest": _digest(saved),
+        "previous_question_id": original["id"], "source_excerpt": original["source_excerpt"],
+        "question": {
+            "id": "q1", "type": "choice", "prompt": prompt,
+            "answer": "Nur bei der Pflanze im Licht.",
+            "options": ["Bei beiden Pflanzen.", "Nur bei der Pflanze im Licht.",
+                        "Nur bei der Pflanze in der Dunkelheit."],
+            "accepted": [],
+        },
+    }

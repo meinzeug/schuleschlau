@@ -9,6 +9,7 @@ from schulpilot.biology_followup_plan import (
     LONGER_REVISION,
     fixed_tasks,
     longer_plan,
+    plan_light_transfer,
     prepare,
     validate_longer_plan,
 )
@@ -330,3 +331,49 @@ def test_longer_scenes_persist_only_with_dedicated_checked_context(household, co
         assert changed.status_code == 200
         assert all(not q["explanation_steps"] for q in changed.json()["questions"])
         assert len(changed.json()["questions"][2]["attempts"]) == 1
+
+
+@pytest.mark.parametrize("count", (4, 5))
+def test_light_transfer_uses_same_fact_in_a_new_situation_without_mutating_previous_plan(count):
+    payload = _request(count)
+    plan = longer_plan(payload, PREVIOUS, prior_sources=PRIOR_SOURCES)
+    unchanged = copy.deepcopy(plan)
+    attempt = {"question_id": "q4", "outcome": "correct", "assisted": True}
+    seen = [task["prompt"] for task in plan["tasks"]]
+    result = plan_light_transfer(plan, payload, PREVIOUS, prior_sources=PRIOR_SOURCES,
+                                 previous_attempt=attempt, seen_prompts=seen)
+    assert result["source_excerpt"] == "Ohne Licht läuft die Fotosynthese nicht ab."
+    assert result["source_digest"] == plan["source_digest"]
+    assert result["previous_question_id"] == "q4"
+    assert result["question"]["prompt"] not in seen
+    assert result["question"]["answer"] == "Nur bei der Pflanze im Licht."
+    assert result["question"]["answer"] not in plan["tasks"][3]["options"]
+    assert "assisted" not in result and "mastered" not in result
+    assert plan == unchanged
+
+
+@pytest.mark.parametrize("case", ("no_light_fact", "wrong_question", "wrong_answer", "unassisted",
+                                  "wrong_assisted_type", "changed_source", "tampered_plan", "already_seen"))
+def test_light_transfer_fails_closed_with_incomplete_or_stale_evidence(case):
+    payload = _request(3 if case == "no_light_fact" else 5)
+    plan = longer_plan(payload, PREVIOUS, prior_sources=PRIOR_SOURCES)
+    attempt = {"question_id": "q4", "outcome": "correct", "assisted": True}
+    seen = [task["prompt"] for task in plan["tasks"]]
+    if case == "wrong_question":
+        attempt["question_id"] = "q3"
+    elif case == "wrong_answer":
+        attempt["outcome"] = "incorrect"
+    elif case == "unassisted":
+        attempt["assisted"] = False
+    elif case == "wrong_assisted_type":
+        attempt["assisted"] = 1
+    elif case == "changed_source":
+        payload["visual_context"]["sources"][0]["content"] += "\nNachtrag."
+    elif case == "tampered_plan":
+        plan["tasks"][3]["source_excerpt"] = "Ohne Licht passiert etwas anderes."
+    elif case == "already_seen":
+        candidate = plan_light_transfer(plan, payload, PREVIOUS, prior_sources=PRIOR_SOURCES,
+                                        previous_attempt=attempt, seen_prompts=seen)
+        seen.append(candidate["question"]["prompt"].upper().replace(" ", "  "))
+    assert plan_light_transfer(plan, payload, PREVIOUS, prior_sources=PRIOR_SOURCES,
+                               previous_attempt=attempt, seen_prompts=seen) is None
