@@ -70,8 +70,8 @@ Eine noch unbeantwortete Vorrunde, eine spätere falsche Antwort oder ein
 unklarer Verlauf qualifizieren nicht. Änderungen zwischen Planung und
 Speicherung verwerfen den lokal vorbereiteten Auftrag ohne neue Kosten.
 Das automatische Vorbereiten startet die Runde nicht und speichert
-keine Antwort. Bei 390 Pixeln wurde im Browser
-geprüft, dass ein Fehlversuch nach dem Wiederöffnen noch sichtbar ist,
+keine Antwort. Für manuell und automatisch vorbereitete Runden wurde bei
+390 Pixeln im Browser geprüft, dass ein Fehlversuch nach dem Wiederöffnen noch sichtbar ist,
 zwei verschiedene Tipps abrufbar sind und eine richtige Wiederholung mit
 Hilfe von einer unabhängigen Folgeantwort unterschieden wird. Transfer
 auf eine neue Aufgabe zum selben Teilthema und Fachfreigabe bleiben offen.

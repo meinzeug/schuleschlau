@@ -16,7 +16,7 @@ from schulpilot.config import settings
 from schulpilot.db import DB, Activity, Attempt, Job, LearningUnit, Usage
 from sqlalchemy import select
 from sqlalchemy.engine import make_url
-from test_study_path import _photosynthesis_stage, finish, generate
+from test_study_path import _photosynthesis_stage, arm_automatic_rounds, finish, generate
 from test_study_path import study as study
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -25,6 +25,14 @@ pytestmark = pytest.mark.skipif(os.environ.get("BIOLOGY_STUDY_BROWSER") != "1",
 
 
 def test_longer_photosynthesis_retry_and_reopen_at_390px(study, monkeypatch, tmp_path):
+    _exercise(study, monkeypatch, tmp_path, automatic=False)
+
+
+def test_automatic_photosynthesis_retry_and_reopen_at_390px(study, monkeypatch, tmp_path):
+    _exercise(study, monkeypatch, tmp_path, automatic=True)
+
+
+def _exercise(study, monkeypatch, tmp_path, *, automatic):
     if os.environ.get("TEST_DATABASE_URL") or settings.environment != "test" or make_url(settings.database_url).get_backend_name() != "sqlite":
         pytest.fail("Requires the automatically isolated SQLite test database")
     if not settings.web_dir or not (Path(settings.web_dir) / "main.dart.js").is_file():
@@ -34,15 +42,25 @@ def test_longer_photosynthesis_retry_and_reopen_at_390px(study, monkeypatch, tmp
         pytest.fail("This synthetic browser exercise must not dispatch a provider")
 
     monkeypatch.setattr(study_path, "request_provider", unexpected_provider)
-    monkeypatch.setattr(study_path, "settings", replace(settings, extended_biology_study_enabled=True))
+    monkeypatch.setattr(study_path, "settings", replace(settings,
+        extended_biology_study_enabled=not automatic, extended_biology_auto_study_enabled=automatic))
     block, old_id = _photosynthesis_stage(study, 5)
-    queued = generate(study, block)
-    assert queued.status_code == 202, queued.text
+    if automatic:
+        from schulpilot.school_preparation import advance_auto_rounds
+
+        arm_automatic_rounds(study)
+        assert advance_auto_rounds(study["day_id"])
+    else:
+        queued = generate(study, block)
+        assert queued.status_code == 202, queued.text
     identifier = finish()
-    assert identifier == queued.json()["id"]
+    if not automatic:
+        assert identifier == queued.json()["id"]
     with DB() as db:
         job = db.get(Job, identifier)
         assert job.status == "completed", job.error
+        assert job.payload["block_id"] == block
+        assert (job.payload.get("automatic_study_stage") is True) == automatic
         uid = job.result["unit_id"]
         questions = db.get(LearningUnit, uid).questions
     with socket.socket() as sock:
