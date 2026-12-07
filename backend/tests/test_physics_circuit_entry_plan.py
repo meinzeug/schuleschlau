@@ -10,12 +10,12 @@ from test_physics_circuit_followup_plan import BASE, CONTENT, PRIOR, _payload
 def _entry(content=CONTENT):
     payload = _payload(content=content)
     payload["package_partition"] = 1
-    payload["selected_groups"] = [{"id": "test-block", "subject": "Physik", "round_question_count": 2}]
+    payload["selected_groups"] = [{"id": "g1", "subject": "Physik", "round_question_count": 2}]
     source_binding = [{"material_id": "artificial-page", "revision": 2, "source_digest": "a" * 64}]
     payload["learning_entry"] = {"source_refs": copy.deepcopy(source_binding),
-        "units": [{"group_id": "test-block", "subject": "Physik", "prefix": "test",
+        "units": [{"group_id": "g1", "subject": "Physik", "prefix": "test",
                    "entry_mode": "source_probe", "allocation_version": 2, "probes": [], "source_refs": source_binding}]}
-    payload["visual_context"]["sources"][0]["group_id"] = "test-block"
+    payload["visual_context"]["sources"][0]["group_id"] = "g1"
     return payload
 
 
@@ -98,3 +98,37 @@ def test_entry_lamp_proof_rejects_relabelled_open_state_and_early_disclosure():
     changed["visual_context"]["sources"][0]["revision"] += 1
     with pytest.raises(ValueError, match="nicht mehr"):
         check_closed_lamp_solution(saved, changed, [], second, proof)
+
+def test_closed_lamp_pair_roundtrips_in_exact_private_part_receipt():
+    from schulpilot import package_partitions
+    from schulpilot.physics_circuit_entry_plan import bind_partition
+    from test_package_partitions import plan, source
+
+    payload = _entry()
+    payload["package_partition"] = 0
+    page = {**source(0, subject="Physik"), "content": CONTENT, "id": "artificial-page", "revision": 2}
+    compiled = plan([page])
+    payload["package_plan_digest"] = compiled["digest"]
+    saved = entry_plan(payload, [])
+    data = bind_partition(saved, payload, [], compiled)
+    context = {key: payload[key] for key in ("learning_entry", "visual_context")}
+    state = package_partitions.store_validated_part({}, compiled, 0, data, job_id="artificial-job",
+        provider="local", model="artificial-circuit", config_revision=32, context=context)
+    receipt, = package_partitions.validated_parts(state, compiled)
+    unit, = receipt["output"]["units"]
+    assert unit["group_id"] == "g1"
+    assert [question["prompt"] for question in unit["questions"]] == list(ENTRY_PROMPTS)
+    assert receipt["context"] == context
+    assert receipt["output"] == data
+    stale = plan([{**page, "revision": 3}])
+    for changed in (
+        payload | {"package_plan_digest": "0" * 64},
+        payload | {"package_partition": 1},
+    ):
+        with pytest.raises(ValueError, match="nicht mehr"):
+            bind_partition(entry_plan(changed, []), changed, [], compiled)
+    with pytest.raises(ValueError, match="nicht mehr"):
+        bind_partition(saved, payload | {"package_plan_digest": stale["digest"]}, [], stale)
+    state["package_outputs"]["0"]["output"]["units"][0]["questions"].reverse()
+    with pytest.raises(ValueError, match="nicht mehr"):
+        package_partitions.validated_parts(state, compiled)

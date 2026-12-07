@@ -4,7 +4,7 @@ import re
 from .package_prepared_circuit import REFERENCE, bases, validate
 from .package_prepared_graphics import _digest
 from .physics_circuit_followup_plan import ENTRY_PROMPTS, _literal
-from .schemas import UnitOutput
+from .schemas import PackageOutput, UnitOutput
 from .subject_content import Graphic
 
 REVISION = "circuit-entry-local-1"
@@ -27,7 +27,8 @@ def entry_plan(payload, previous_prompts):
     group_id = group.get("id")
     count = group.get("round_question_count", 2)
     prefix = entry.get("prefix")
-    if (not isinstance(group_id, str) or not group_id or group.get("subject") != "Physik"
+    if (not isinstance(group_id, str) or not re.fullmatch(r"g[1-9][0-9]?", group_id)
+            or group.get("subject") != "Physik"
             or type(count) is not int or count != 2 or entry.get("group_id") != group_id
             or entry.get("subject") != "Physik" or entry.get("allocation_version") != 2
             or entry.get("entry_mode") != "source_probe" or entry.get("probes")
@@ -106,3 +107,30 @@ def check_closed_lamp_solution(saved, payload, previous_prompts, question, proof
     expected = closed_lamp_solution(saved, payload, previous_prompts, question)
     if proof != expected:
         raise ValueError(ERROR)
+
+def bind_partition(saved, payload, previous_prompts, partition_plan):
+    """Render a schema-checked candidate for the exact reserved first part.
+
+    The caller must still check live source state and graphic disclosures
+    before storing it. This function neither activates nor publishes a part.
+    """
+    from .package_partitions import _checked_plan
+
+    try:
+        _checked_plan(partition_plan)
+    except (ValueError, KeyError, TypeError):
+        raise ValueError(ERROR) from None
+    unit = render_entry(saved, payload, previous_prompts)
+    index = payload["package_partition"]
+    if payload.get("package_plan_digest") != partition_plan["digest"] or index >= len(partition_plan["parts"]):
+        raise ValueError(ERROR)
+    part = partition_plan["parts"][index]
+    group = part["group"]
+    source = payload["visual_context"]["sources"][0]
+    if (part["index"] != index or part["learning_entry_enabled"] is not True
+            or group["id"] != saved["group_id"] or group["subject"] != "Physik"
+            or part["sources"] != [{"id": saved["source_material_id"], "revision": saved["source_revision"]}]
+            or part["source_chars"] != len(source["content"])
+            or part["question_count"] != len(unit["questions"])):
+        raise ValueError(ERROR)
+    return PackageOutput.model_validate({"units": [{**unit, "group_id": group["id"]}]}).model_dump(mode="json")
