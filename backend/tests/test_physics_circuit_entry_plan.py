@@ -1,0 +1,73 @@
+"""Artificial two-question entry and exact continuity with later practice."""
+import copy
+
+import pytest
+from schulpilot.physics_circuit_entry_plan import entry_plan, render_entry
+from schulpilot.physics_circuit_followup_plan import ENTRY_PROMPTS, longer_plan
+from test_physics_circuit_followup_plan import BASE, CONTENT, PRIOR, _payload
+
+
+def _entry(content=CONTENT):
+    payload = _payload(content=content)
+    payload["package_partition"] = 1
+    payload["selected_groups"] = [{"id": "test-block", "subject": "Physik", "round_question_count": 2}]
+    source_binding = [{"material_id": "artificial-page", "revision": 2, "source_digest": "a" * 64}]
+    payload["learning_entry"] = {"source_refs": copy.deepcopy(source_binding),
+        "units": [{"group_id": "test-block", "subject": "Physik", "prefix": "test",
+                   "entry_mode": "source_probe", "allocation_version": 2, "probes": [], "source_refs": source_binding}]}
+    payload["visual_context"]["sources"][0]["group_id"] = "test-block"
+    return payload
+
+
+def test_exact_entry_prompts_are_the_source_bound_input_to_followup():
+    payload = _entry()
+    before = copy.deepcopy(payload)
+    plan = entry_plan(payload, [])
+    assert [task["role"] for task in plan["tasks"]] == ["prior_check", "practice"]
+    data = render_entry(plan, payload, [])
+    actual = [question["prompt"] for question in data["questions"]]
+    assert actual == list(ENTRY_PROMPTS)
+    assert payload == before
+    for task, question in zip(plan["tasks"], data["questions"], strict=True):
+        assert question["explanation"] == task["source_excerpt"]
+        assert question["answer"] not in data["explanation"]
+        assert task["source_excerpt"] not in data["explanation"]
+        assert question["options"].count(question["answer"]) == 1
+    saved_binding = {(plan["source_material_id"], plan["source_revision"])}
+    assert saved_binding == PRIOR
+    followup = longer_plan(_payload(), actual, prior_sources=saved_binding)
+    assert len(followup["tasks"]) == 5
+    assert {q["prompt"] for q in followup["tasks"]}.isdisjoint(actual)
+
+
+@pytest.mark.parametrize("change", ("revision", "digest", "content", "answer", "count", "role", "entry_binding"))
+def test_entry_preview_refuses_changed_source_or_task_contract(change):
+    payload = _entry()
+    plan = entry_plan(payload, [])
+    if change == "revision":
+        payload["visual_context"]["sources"][0]["revision"] += 1
+    elif change == "digest":
+        payload["visual_context"]["references"][0]["digest"] = "b" * 64
+    elif change == "content":
+        payload["visual_context"]["sources"][0]["content"] += "\nKünstliche Ergänzung."
+    elif change == "answer":
+        plan["tasks"][0]["answer"] = plan["tasks"][0]["options"][1]
+    elif change == "count":
+        payload["selected_groups"][0]["round_question_count"] = 3
+    elif change == "role":
+        payload["learning_entry"]["units"][0]["entry_mode"] = "reuse_evidence"
+    else:
+        payload["learning_entry"]["source_refs"][0]["source_digest"] = "b" * 64
+    with pytest.raises(ValueError, match="nicht mehr"):
+        render_entry(plan, payload, [])
+
+
+def test_entry_does_not_replace_other_requests_or_borrow_multiple_pages():
+    assert entry_plan(_entry(), ["Vorherige Aufgabe"]) is None
+    assert entry_plan(_entry(CONTENT.replace(BASE, "„" + BASE + "“")), []) is None
+    payload = _entry()
+    payload["visual_context"]["sources"].append({**payload["visual_context"]["sources"][0], "ref": "p2"})
+    assert entry_plan(payload, []) is None
+    payload = _entry()
+    payload["learning_entry"]["units"][0]["probes"] = [{"id": "already_chosen"}]
+    assert entry_plan(payload, []) is None

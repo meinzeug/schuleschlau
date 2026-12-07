@@ -93,7 +93,11 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     Aufgaben ohne Anbieteraufruf geprüft, sofern die beiden genau passenden
     Einstiegsfragen zuvor gespeichert sind. Der normale Physik-Einstieg,
     der automatische Weg und fehlende Belege bleiben unverändert.
-    Automatische Erzeugung des Einstiegspaars und Geräteabnahme sind offen.
+    Ein getrennter lokaler Planer für das Einstiegspaar verlangt eine
+    einzelne bestätigte Physik-Heftseite, genau zwei Aufgaben und keine
+    früheren Fragen im Paket. Geänderte oder mehrdeutige Belege wurden in
+    SQLite und PostgreSQL geprüft. Der Planer hängt noch nicht an der
+    Paketerstellung; automatische Erzeugung und Geräteabnahme sind offen.
 
   - [x] **Tatsächliche Aufgabenzahl vor dem Öffnen einer Anschlussrunde zeigen.**
     Die Kindersicht zeigt die bestätigte Zahl der gespeicherten Runde und
