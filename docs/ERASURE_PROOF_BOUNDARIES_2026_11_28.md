@@ -28,6 +28,14 @@ Offsite-ACK und Aktivierung. Der Monitor muss trotzdem
 überprüfter ACK bindet den Export an einen Stand zum Prüfzeitpunkt; er beweist
 keine frühere lückenlose Historie oder einen dauerhaften Schreibstopp.
 
+Die GitHub-Prüfung führt die synthetischen Verlust- und Manipulationsfälle
+separat aus. Der dedizierte PostgreSQL-Lauf verlangt zudem den tatsächlich
+bestandenen Journaltest: Er beobachtet eine schreibgeschützte Transaktion,
+prüft den Datenbank-Timeout bei einer echten konkurrierenden Sperre sowie
+die Freigabe der Journal-Sperre. Ein fehlender oder übersprungener Bericht
+zählt nicht als Erfolg. Das verbessert die wiederholbare Prüfung, nicht
+die historische Beweislage.
+
 Für einen echten Freigabeweg fehlen weiterhin ein unabhängig belegter
 vollständiger Ausgangspunkt, Abdeckung aller Lösch- und Retentionwriter,
 eine verlässlich extern verankerte fortlaufende Bindung von Datenbank und

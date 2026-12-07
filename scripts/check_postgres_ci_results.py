@@ -217,27 +217,39 @@ def verify(path, minimum=20):
     return len(cases)
 
 
-def verify_first_install(path):
+def _verify_dedicated_case(path, expected, label):
     root = ET.parse(path).getroot()
     if root.tag not in {"testsuite", "testsuites"}:
-        raise ValueError("Not a first-install JUnit test report")
+        raise ValueError(f"Not a {label} JUnit test report")
     cases = root.findall(".//testcase")
-    expected = ("scripts.tests.test_first_install_guard",
-                "test_fresh_database_and_systemd_states_on_disposable_cluster")
     if [(case.get("classname"), case.get("name")) for case in cases] != [expected]:
-        raise ValueError("The expected first-install PostgreSQL guard did not run")
+        raise ValueError(f"The expected PostgreSQL {label} case did not run")
     if any(next(root.iter(tag), None) is not None for tag in ("skipped", "failure", "error")):
-        raise ValueError("The first-install PostgreSQL guard was skipped or failed")
+        raise ValueError(f"The PostgreSQL {label} case was skipped or failed")
     return 1
 
 
+def verify_first_install(path):
+    return _verify_dedicated_case(path, (
+        "scripts.tests.test_first_install_guard",
+        "test_fresh_database_and_systemd_states_on_disposable_cluster",
+    ), "first-install")
+
+
+def verify_erasure_audit(path):
+    return _verify_dedicated_case(path, (
+        "scripts.tests.test_audit_erasure_journal",
+        "test_real_postgres_read_only_comparison",
+    ), "erasure-audit")
+
+
 if __name__ == "__main__":
-    if len(sys.argv) not in (2, 3):
-        raise SystemExit("Usage: check_postgres_ci_results.py REPORT.xml [FIRST_INSTALL.xml]")
+    if len(sys.argv) != 4:
+        raise SystemExit("Usage: check_postgres_ci_results.py REPORT.xml FIRST_INSTALL.xml ERASURE_AUDIT.xml")
     try:
         count = verify(Path(sys.argv[1]))
-        if len(sys.argv) == 3:
-            count += verify_first_install(Path(sys.argv[2]))
+        count += verify_first_install(Path(sys.argv[2]))
+        count += verify_erasure_audit(Path(sys.argv[3]))
     except (OSError, ET.ParseError, ValueError) as exc:
         raise SystemExit(f"PostgreSQL results not verified: {exc}") from exc
     print(f"Verified {count} distinct PostgreSQL test cases without skips.")

@@ -27,6 +27,21 @@ class PostgresCiResultsTest(unittest.TestCase):
                     report.write_text(f"<testsuites><testsuite>{bad}</testsuite></testsuites>")
                     check.verify_first_install(report)
 
+    def test_erasure_audit_requires_its_exact_successful_case(self):
+        with tempfile.TemporaryDirectory() as directory:
+            report = Path(directory) / "erasure-audit.xml"
+            good = ('<testcase classname="scripts.tests.test_audit_erasure_journal" '
+                    'name="test_real_postgres_read_only_comparison" />')
+            report.write_text(f"<testsuites><testsuite>{good}</testsuite></testsuites>")
+            self.assertEqual(check.verify_erasure_audit(report), 1)
+            for bad in ("", good + good, good.replace("read_only", "sqlite"),
+                        good.replace("scripts.tests", "wrong.module"),
+                        *(good.replace(" />", f"><{tag} /></testcase>")
+                          for tag in ("skipped", "failure", "error"))):
+                with self.subTest(case=bad), self.assertRaises(ValueError):
+                    report.write_text(f"<testsuites><testsuite>{bad}</testsuite></testsuites>")
+                    check.verify_erasure_audit(report)
+
     def test_worker_restart_is_explicitly_required(self):
         self.assertIn(
             ("backend.tests.test_package_worker_process_restart",

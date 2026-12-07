@@ -40,6 +40,10 @@ jobs:
           scripts/tests/test_audit_maven_licenses.py
           scripts/tests/test_audit_codex_container_packages.py
           scripts/tests/test_audit_flutter_license_evidence.py
+      - name: Check loss and tampering in synthetic erasure journals
+        run: >-
+          python -m pytest -q scripts/tests/test_audit_erasure_journal.py
+          --deselect=scripts/tests/test_audit_erasure_journal.py::test_real_postgres_read_only_comparison
   backend:
     name: backend-${{ matrix.shard }}
     runs-on: ubuntu-24.04
@@ -185,10 +189,18 @@ jobs:
           python scripts/test_postgres.py
           scripts/tests/test_first_install_guard.py::test_fresh_database_and_systemd_states_on_disposable_cluster
           --junitxml="${{ runner.temp }}/postgres-first-install.xml"
+      - name: Exercise read-only erasure audit on a disposable local database
+        env:
+          TMPDIR: /dev/shm
+        run: >-
+          python scripts/test_postgres.py
+          scripts/tests/test_audit_erasure_journal.py::test_real_postgres_read_only_comparison
+          --junitxml="${{ runner.temp }}/postgres-erasure-audit.xml"
       - name: Reject skipped or incomplete PostgreSQL checks
         run: >-
           python scripts/check_postgres_ci_results.py "${{ runner.temp }}/postgres-concurrency.xml"
           "${{ runner.temp }}/postgres-first-install.xml"
+          "${{ runner.temp }}/postgres-erasure-audit.xml"
   flutter_tests:
     name: flutter-test-${{ matrix.shard }}
     runs-on: ubuntu-24.04

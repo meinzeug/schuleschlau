@@ -11,6 +11,7 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy import create_engine, event
 from sqlalchemy.engine import Engine, make_url
+from sqlalchemy.exc import DBAPIError
 
 MODULE = Path(__file__).resolve().parents[1] / "audit_erasure_journal.py"
 spec = importlib.util.spec_from_file_location("audit_erasure_journal", MODULE)
@@ -327,8 +328,9 @@ def test_real_postgres_read_only_comparison(tmp_path, monkeypatch):
         monkeypatch.setattr(audit_module, "STATEMENT_TIMEOUT_MS", 200)
         with engine.connect() as blocker, blocker.begin():
             blocker.exec_driver_sql("LOCK TABLE erasure_requests IN ACCESS EXCLUSIVE MODE")
-            with pytest.raises(Exception):
+            with pytest.raises(DBAPIError) as timeout:
                 run_audit(ledger, "synthetic-key", engine)
+            assert timeout.value.orig.sqlstate == "57014"  # PostgreSQL statement timeout
             with (tmp_path / ".erasure-ledger.lock").open("rb") as check:
                 fcntl.flock(check, fcntl.LOCK_EX | fcntl.LOCK_NB)
         monkeypatch.setattr(audit_module, "STATEMENT_TIMEOUT_MS", 3000)
