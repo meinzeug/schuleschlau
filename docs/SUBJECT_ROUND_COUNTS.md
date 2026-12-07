@@ -76,6 +76,16 @@ zwei verschiedene Tipps abrufbar sind und eine richtige Wiederholung mit
 Hilfe von einer unabhängigen Folgeantwort unterschieden wird. Transfer
 auf eine neue Aufgabe zum selben Teilthema und Fachfreigabe bleiben offen.
 
+Für den einfachen Stromkreis kann in einer isolierten Installation
+`EXTENDED_PHYSICS_STUDY_ENABLED=true` einen eng geprüften manuellen Start
+erlauben. Standardmäßig bleibt die Option aus. Die künstliche Vorrunde
+enthält genau die beiden vorgesehenen Einstiegsfragen und ist an dieselbe
+Heftseite gebunden. Der reguläre Start übernimmt händisch die ausgewählte
+Etappe mit drei bis fünf Aufgaben und Speichern der geprüften Schaubilder,
+ohne einen Anbieter aufzurufen. Neue Einstiegsrunden werden nicht durch
+diese Option erzeugt. Automatische Vorbereitung nutzt unverändert den
+bestehenden Pfad; unpassende Quellen wechseln nicht in den lokalen Plan.
+
 Für den Spezialfall „unechte Brüche in gemischte Zahlen umwandeln“ ist die
 lokale Planung vorbereitet: Eine bestätigte Quelle muss das Verfahren
 „Zähler durch Nenner“ mit einem rechnerisch passenden Beispiel belegen.

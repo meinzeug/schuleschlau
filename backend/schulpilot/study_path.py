@@ -859,20 +859,34 @@ def process(job_id):
 
             # The full same-day history stays local to this deterministic
             # selector; the provider still receives the bounded history above.
-            local_plan = None
+            local_kind, local_plan, local_payload = None, None, payload
             if _longer_biology_enabled(automatic) and len(items) == 1:
                 local_plan = longer_plan(payload, all_previous_prompts, prior_sources=prior_sources)
                 if local_plan is not None and automatic and not _longer_biology_entry_answered(db, day, child):
                     local_plan = None
+                if local_plan is not None:
+                    local_kind = "biology"
+            if (local_plan is None and settings.extended_physics_study_enabled and not automatic
+                    and len(items) == 1 and block["subject"] == "Physik"):
+                from .physics_circuit_followup_plan import longer_plan as circuit_plan
+                from .physics_circuit_followup_plan import study_context
+
+                local_payload = study_context(db, payload)
+                local_plan = circuit_plan(local_payload, all_previous_prompts, prior_sources=prior_sources)
+                if local_plan is not None:
+                    local_kind = "physics"
             local_context = None
             if local_plan is not None:
-                from .biology_longer_visuals import render
                 from .providers import external_allowed
 
                 # Preserve the ordinary account, policy and budget gates even
                 # though this narrow stage does not make an external request.
                 external_allowed(config, db=db)
-                local_data, local_context = render(db, local_plan, payload, all_previous_prompts,
+                if local_kind == "biology":
+                    from .biology_longer_visuals import render
+                else:
+                    from .physics_circuit_followup_visuals import prepare_visuals as render
+                local_data, local_context = render(db, local_plan, local_payload, all_previous_prompts,
                                                    prior_sources=prior_sources)
             payload = prepare_biology_followup(payload, all_previous_prompts, prior_sources=prior_sources)
             from .package_decimal_addition import HISTORY, REFERENCE
@@ -968,9 +982,11 @@ def process(job_id):
             visual_payload = payload
             visual_validation = None
             if local_plan is not None:
-                if (not _longer_biology_enabled(automatic) or len(items) != 1
+                enabled = (_longer_biology_enabled(automatic) if local_kind == "biology"
+                           else settings.extended_physics_study_enabled and not automatic)
+                if (not enabled or len(items) != 1
                         or (automatic and not _longer_biology_entry_answered(db, day, child))):
-                    raise ProviderError("Die längere Fotosynthese-Etappe ist nicht mehr verfügbar.")
+                    raise ProviderError("Die längere Etappe ist nicht mehr verfügbar.")
                 fresh_prompts, fresh_sources = _study_history(db, day, child)
                 fresh_payload = with_visual_context(db, child, {
                     **payload, "required_subject": block["subject"], "required_topic": block["title"],
@@ -978,8 +994,13 @@ def process(job_id):
                                     "question_count": block["question_count"]},
                 }, items)
                 visual_payload = {**payload, "visual_context": local_context}
+                if local_kind == "physics":
+                    fresh_payload = study_context(db, fresh_payload)
+                    validation = {"previous_prompts": fresh_prompts}
+                else:
+                    validation = {"previous": fresh_prompts}
                 visual_validation = {"saved": local_plan, "payload": fresh_payload,
-                                     "previous": fresh_prompts, "prior_sources": fresh_sources}
+                                     "prior_sources": fresh_sources, **validation}
             unit = LearningUnit(
                 child_id=child.id,
                 school_day_id=day.id,
@@ -1001,6 +1022,8 @@ def process(job_id):
 
             if visual_validation is None:
                 remember_visuals(db, unit, data, visual_payload)
+            elif local_kind == "physics":
+                remember_visuals(db, unit, data, visual_payload, longer_physics=visual_validation)
             else:
                 remember_visuals(db, unit, data, visual_payload, longer_biology=visual_validation)
             for material in items:

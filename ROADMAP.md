@@ -88,9 +88,12 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     Aufgabe und denselben Heftsatz gebunden. In künstlich gespeicherten
     Runden erscheinen sie erst nach der richtigen Antwort. Bei einer
     Änderung der Heftseite blendet die Kinderansicht alte Grafiken aus,
-    ohne Antworten zu löschen. Reguläre Auftragsverarbeitung und
-    Geräteabnahme bleiben offen; die vorhandene Physik-Erstellung wird
-    nicht verändert.
+    ohne Antworten zu löschen. Hinter der standardmäßig ausgeschalteten
+    Option wurde auch der echte manuelle Lernstart mit genau drei bis fünf
+    Aufgaben ohne Anbieteraufruf geprüft, sofern die beiden genau passenden
+    Einstiegsfragen zuvor gespeichert sind. Der normale Physik-Einstieg,
+    der automatische Weg und fehlende Belege bleiben unverändert.
+    Automatische Erzeugung des Einstiegspaars und Geräteabnahme sind offen.
 
   - [x] **Tatsächliche Aufgabenzahl vor dem Öffnen einer Anschlussrunde zeigen.**
     Die Kindersicht zeigt die bestätigte Zahl der gespeicherten Runde und

@@ -55,6 +55,27 @@ def _literal(content, sentence):
     return None
 
 
+def study_context(db, payload):
+    """Offer the existing circuit anchor only to the local parser.
+
+    Do not use this private copy as a provider payload.
+    """
+    from .visual_references import candidates
+
+    group = payload.get("visual_context") or {}
+    sources = group.get("sources") or []
+    if payload.get("required_subject") != "Physik" or len(sources) != 1:
+        return payload
+    source = sources[0]
+    if source.get("subject") != "Physik" or not isinstance(source.get("content"), str):
+        return payload
+    references = [row for row in candidates(db, "Physik", source["content"], package_prepared=True)
+                  if row["id"] == REFERENCE]
+    if len(references) != 1:
+        return payload
+    return {**payload, "visual_context": {**group, "required": True, "reason": None, "references": references}}
+
+
 def longer_plan(payload, previous_prompts, *, prior_sources):
     block, context = payload.get("study_block") or {}, payload.get("visual_context") or {}
     count = block.get("question_count")

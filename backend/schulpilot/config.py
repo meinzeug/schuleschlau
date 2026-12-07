@@ -43,6 +43,7 @@ class Settings:
     family_calls_enabled: bool = os.getenv("SCHULPILOT_CALLS_ENABLED", "false") == "true"
     extended_biology_study_enabled: bool = os.getenv("EXTENDED_BIOLOGY_STUDY_ENABLED", "false") == "true"
     extended_biology_auto_study_enabled: bool = os.getenv("EXTENDED_BIOLOGY_AUTO_STUDY_ENABLED", "false") == "true"
+    extended_physics_study_enabled: bool = os.getenv("EXTENDED_PHYSICS_STUDY_ENABLED", "false") == "true"
     extended_fraction_practice_enabled: bool = os.getenv("EXTENDED_FRACTION_PRACTICE_ENABLED", "false") == "true"
     operator_name: str = os.getenv("OPERATOR_NAME", "")
     operator_address: str = os.getenv("OPERATOR_ADDRESS", "")
