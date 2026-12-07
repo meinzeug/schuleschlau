@@ -80,7 +80,10 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     eine bestätigte Heftseite, deren Revision und die vorhandene
     Stromkreisgrafik. Er erkennt die festgelegten beiden Einstiegsfragen
     und lässt sie nicht erneut stellen. Zitate, widerrufene Aussagen oder
-    Ergänzungen aus anderen Seiten zählen nicht als Beleg. Reale
+    Ergänzungen aus anderen Seiten zählen nicht als Beleg. Die lokale
+    Ausgabe zeigt den belegten Heftsatz nicht vor der richtigen Antwort.
+    Fehlversuch, Wiederöffnen und erneute richtige Lösung wurden über die
+    Kinder-API in einer künstlich gespeicherten Runde geprüft. Reguläre
     Auftragsverarbeitung, fertige Schaubilder und Geräteabnahme bleiben
     offen; die vorhandene Physik-Erstellung wird nicht verändert.
 

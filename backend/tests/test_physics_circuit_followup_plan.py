@@ -117,3 +117,92 @@ def test_confirmed_artificial_page_and_registered_circuit_reference_are_accepted
         plan = longer_plan(payload, PREVIOUS, prior_sources=bound)
         assert plan["source_material_id"] == page.id and len(plan["tasks"]) == 5
         validate_plan(plan, payload, PREVIOUS, prior_sources=bound)
+
+
+@pytest.mark.parametrize("count", (3, 4, 5))
+def test_private_output_is_exact_and_keeps_source_explanations_out_of_intro(count):
+    from schulpilot.physics_circuit_followup_output import render
+
+    payload = _payload(count)
+    plan = longer_plan(payload, PREVIOUS, prior_sources=PRIOR)
+    data = render(plan, payload, PREVIOUS, prior_sources=PRIOR)
+    assert (data["subject"], data["topic"]) == ("Physik", "Der einfache Stromkreis")
+    assert len(data["questions"]) == count
+    for task, question in zip(plan["tasks"], data["questions"], strict=True):
+        assert question["explanation"] == task["source_excerpt"]
+        assert question["answer"] == task["answer"]
+        assert question["answer"] not in data["explanation"] and task["source_excerpt"] not in data["explanation"]
+        assert not {"source_excerpt", "source_digest", "fact_id"} & question.keys()
+    plan["tasks"][0]["source_excerpt"] = "Die Batterie ist immer entladen."
+    with pytest.raises(ValueError, match="nicht mehr"):
+        render(plan, payload, PREVIOUS, prior_sources=PRIOR)
+
+
+def test_child_sees_only_exact_source_feedback_after_correct_answer(household):
+    from conftest import HEADERS
+    from fastapi.testclient import TestClient
+    from schulpilot.db import DB, Attempt, LearningUnit, Material, UnitSource, Usage
+    from schulpilot.main import app
+    from schulpilot.physics_circuit_followup_output import render
+    from schulpilot.source_lineage import learning_source
+    from schulpilot.visual_references import candidates
+    from sqlalchemy import func, select
+
+    child_id = household[1]["id"]
+    with DB.begin() as db:
+        page = Material(child_id=child_id, subject="Physik", topic="Stromkreis",
+                        title="Künstliche Stromkreisseite", content=CONTENT,
+                        confirmed=True, status="confirmed", revision=2)
+        db.add(page)
+        db.flush()
+        safe = learning_source(db, page, revision=2)
+        registered = candidates(db, "Physik", safe["content"], package_prepared=True)
+        reference = next(row for row in registered if row["id"] == REFERENCE)
+        payload = _payload(content=safe["content"])
+        payload["visual_context"]["sources"][0]["material_id"] = page.id
+        payload["visual_context"]["references"] = [reference]
+        bound = {(page.id, 2)}
+        plan = longer_plan(payload, PREVIOUS, prior_sources=bound)
+        data = render(plan, payload, PREVIOUS, prior_sources=bound)
+        unit = LearningUnit(**{key: data[key] for key in ("subject", "topic", "explanation", "questions")},
+                            child_id=child_id, material_id=page.id, provider="local", synthetic=True,
+                            status="active", introduction_seen=True)
+        db.add(unit)
+        db.flush()
+        uid = unit.id
+        db.add(UnitSource(unit_id=uid, material_id=page.id, revision=2))
+
+    task = plan["tasks"][0]
+    with TestClient(app, headers=HEADERS) as client:
+        login = client.post("/api/auth/login", json={"username": "test-child", "password": "secure-child-pass-123"})
+        assert login.status_code == 200
+        client.headers["Authorization"] = "Bearer " + login.json()["token"]
+        url = f"/api/units/{uid}"
+        initial = client.get(url)
+        assert initial.status_code == 200
+        assert all(not {"answer", "explanation", "hints", "feedback_explanation"} & question.keys()
+                   for question in initial.json()["questions"])
+        assert task["source_excerpt"] not in initial.text
+        wrong = next(option for option in task["options"] if option != task["answer"])
+        failed = client.post(f"{url}/questions/{task['id']}/answer",
+                             json={"answer": wrong, "guided_feedback": True})
+        assert failed.status_code == 200, failed.text
+        pending = failed.json()["unit"]["pending_feedback"]
+        assert pending["outcome"] == "incorrect" and pending["explanation"] is None
+        assert client.get(url).json()["pending_feedback"] == pending
+        acknowledged = client.post(f"{url}/feedback/acknowledge", json={"attempt_id": pending["attempt_id"]})
+        assert acknowledged.status_code == 200, acknowledged.text
+        answered = client.post(f"{url}/questions/{task['id']}/answer", json={"answer": task["answer"]})
+        assert answered.status_code == 200, answered.text
+        assert answered.json()["outcome"] == "correct"
+        resumed = client.get(url)
+        assert resumed.status_code == 200
+        saved = resumed.json()["questions"]
+        assert saved[0]["feedback_explanation"] == task["source_excerpt"]
+        assert all(not question.get("feedback_explanation") for question in saved[1:])
+    with DB() as db:
+        assert db.scalar(select(func.count()).select_from(Usage)) == 0
+        saved = list(db.scalars(select(Attempt).where(Attempt.unit_id == uid).order_by(Attempt.created)))
+        assert [(a.answer, a.outcome, a.assisted) for a in saved] == [
+            (wrong, "incorrect", False), (task["answer"], "correct", True),
+        ]
