@@ -2427,6 +2427,13 @@ Die folgenden Punkte beschreiben ausstehende, wiederholbare Betriebs- und Freiga
 
 - [x] **P1 – Berechtigung und Sitzungsentzug als wiederkehrende Freigabeprüfung ausführen**
 
+  - [x] **Private Antwortentwürfe nach Sitzungsentzug nicht mehr ausliefern.**
+    Die API prüft beim Speichern und Wiederholen einer Entwurfsanfrage nach
+    der Rundensperre erneut, ob Zugang und Sitzung bestehen. Zwei isolierte
+    PostgreSQL-Fälle prüfen den Widerruf während der Wartezeit. Es wird
+    weder ein Entwurf neu geschrieben noch eine Antwort gespeichert;
+    ein bereits gespeicherter Entwurf bleibt unverändert.
+
   - [x] **Push-Registrierung gegen Sitzungs- und Rollenwechsel schützen.**
     Vor der Übernahme oder Entfernung eines Gerätetokens werden Benutzer und
     Sitzung in fester Sperrreihenfolge erneut geprüft. Ein zwischenzeitlicher

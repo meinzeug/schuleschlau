@@ -64,6 +64,9 @@ REQUIRED_LIFECYCLE_TESTS = {
     ("backend.tests.test_automatic_evidence_guard", f"test_grade_revision_during_automatic_preparation[{when}]")
     for when in ("building_payload", "provider_call")
 } | {
+    ("backend.tests.test_learning_controller", f"test_waiting_draft_write_rechecks_revoked_session[{replay}]")
+    for replay in (False, True)
+} | {
     ("backend.tests.test_stage_evidence_writer_lock", f"{name}[controller_{kind}]")
     for name in (
         "test_publication_first_keeps_writer_waiting_and_later_start_warns",

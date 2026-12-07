@@ -248,3 +248,60 @@ def test_model_proposal_references_are_checked_and_parent_plan_read_is_pure(norm
     with DB() as db:
         assert db.scalar(select(func.count()).select_from(LearningEvent)) == before
         assert db.scalar(select(func.count()).select_from(Attempt)) == 0
+
+
+@pytest.mark.parametrize("replay", [False, True])
+def test_waiting_draft_write_rechecks_revoked_session(normal_unit, replay):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    from schulpilot.db import Child, Session, engine
+    from sqlalchemy import event, update
+    from test_stage_evidence_writer_lock import wait_for_db_lock
+
+    if engine.dialect.name != "postgresql":
+        pytest.skip("Requires actual PostgreSQL Unit and Session rows")
+    client, unit_id, _, _, child = normal_unit
+    session = start(client, unit_id)
+    route = endpoint(unit_id) + "/draft"
+    data = {"request_key": "private-draft-race-01", "revision": session["draft_revision"],
+            "question_id": "sum", "answer": "2/4"}
+    if replay:
+        saved = client.put(route, json=data)
+        assert saved.status_code == 200, saved.text
+    waiting = threading.Event()
+    pids = []
+
+    def sql_gate(_conn, cursor, statement, _parameters, _context, _executemany):
+        if statement.lstrip().lower().startswith("update learning_units"):
+            pids.append(cursor.connection.info.backend_pid)
+            waiting.set()
+
+    with DB() as holder:
+        holder.execute(update(LearningUnit).where(LearningUnit.id == unit_id).values(status=LearningUnit.status))
+        event.listen(engine, "before_cursor_execute", sql_gate)
+        try:
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                request = pool.submit(client.put, route, json=data)
+                try:
+                    assert waiting.wait(15)
+                    wait_for_db_lock(pids[0])
+                    with DB.begin() as revoker:
+                        user_id = revoker.get(Child, child["id"]).user_id
+                        revoker.execute(update(Session).where(Session.user_id == user_id).values(revoked=True))
+                finally:
+                    holder.rollback()
+                response = request.result(timeout=15)
+        finally:
+            holder.rollback()
+            event.remove(engine, "before_cursor_execute", sql_gate)
+
+    assert response.status_code == 401, response.status_code
+    assert "2/4" not in response.text
+    with DB() as db:
+        event_count = db.scalar(select(func.count()).select_from(LearningEvent).where(
+            LearningEvent.unit_id == unit_id, LearningEvent.kind == "draft_saved"))
+        assert event_count == int(replay)
+        draft = db.get(LearningMemory, unit_id).working.get("draft")
+        assert (draft["answer"] if draft else None) == ("2/4" if replay else None)
+        assert not db.scalar(select(Attempt.id).where(Attempt.unit_id == unit_id))

@@ -158,6 +158,7 @@ jobs:
           backend/tests/test_learning_tips.py::test_busy_session_lock_rejects_tip_action_without_waiting_or_writing
           backend/tests/test_learning_tips.py::test_family_permission_change_during_tip_admission_does_not_save_rejection
           backend/tests/test_controller_media.py::test_media_return_cannot_record_exposure_after_child_session_revocation
+          backend/tests/test_learning_controller.py::test_waiting_draft_write_rechecks_revoked_session
           backend/tests/test_source_evaluation.py::test_child_or_family_erased_during_diagnosis_keeps_no_private_output
           --junitxml="${{ runner.temp }}/postgres-concurrency.xml"
       - name: Exercise the first-install guard on a disposable local database

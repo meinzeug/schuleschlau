@@ -499,9 +499,12 @@ def read_knowledge(unit_id: str, p=Depends(authenticated), db=Depends(get_db)):
 
 @router.put("/units/{unit_id}/learning-session/draft")
 def draft(unit_id: str, data: Draft, p=Depends(child_user), db=Depends(get_db)):
-    from .learning import get_unit, question
+    from .learning import get_unit, lock_evidence_writer, question
 
     unit = get_unit(db, p, unit_id, True, True)
+    # Drafts are not evidence, but saving or replaying one requires the same
+    # fresh authorization after the Unit wait, not the initial request check.
+    lock_evidence_writer(db, p, unit)
     q = question(unit, data.question_id)
     if q.get("type") == "grouped":
         from .grouped_questions import parse_answer
