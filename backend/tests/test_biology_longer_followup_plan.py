@@ -1,6 +1,7 @@
 """Only artificial pages; this planner does not dispatch or save rounds."""
 
 import copy
+import json
 
 import pytest
 from schulpilot.biology_followup_plan import (
@@ -113,3 +114,86 @@ def test_longer_plan_rechecks_exact_scope_evidence_and_tasks(change):
         prior.append("Eine inzwischen gespeicherte Aufgabe")
     with pytest.raises(ValueError, match="nicht mehr gültig"):
         validate_longer_plan(saved, payload, prior, prior_sources=sources)
+
+
+@pytest.mark.parametrize("count", (3, 4, 5))
+def test_local_round_has_exact_choices_and_only_literal_feedback(count):
+    from schulpilot.biology_followup_output import render_longer_unit
+
+    payload = _request(count)
+    plan = longer_plan(payload, PREVIOUS, prior_sources=PRIOR_SOURCES)
+    output = render_longer_unit(plan, payload, PREVIOUS, prior_sources=PRIOR_SOURCES)
+    assert len(output["questions"]) == count
+    for task, question in zip(plan["tasks"], output["questions"], strict=True):
+        assert question["id"] == task["id"]
+        assert question["answer"] == task["answer"]
+        assert question["options"] == task["options"]
+        assert question["hints"] == task["hints"]
+        assert question["explanation"] == task["source_excerpt"]
+        assert task["source_excerpt"] not in output["explanation"]
+        assert not question["explanation_steps"]
+        assert not {"fact_id", "source_excerpt", "source_digest", "source_material_id"} & question.keys()
+    plan["tasks"][0]["source_excerpt"] = "Die Wurzeln leuchten."
+    with pytest.raises(ValueError, match="nicht mehr gültig"):
+        render_longer_unit(plan, payload, PREVIOUS, prior_sources=PRIOR_SOURCES)
+
+
+@pytest.mark.parametrize("count", (3, 4, 5))
+def test_saved_synthetic_round_hides_literal_solutions_from_child_until_answer(household, count):
+    from conftest import HEADERS
+    from fastapi.testclient import TestClient
+    from schulpilot.biology_followup_output import render_longer_unit
+    from schulpilot.db import DB, Activity, Attempt, LearningUnit, Material, UnitSource, Usage
+    from schulpilot.main import app
+
+    child_id = household[1]["id"]
+    payload = _request(count)
+    with DB.begin() as db:
+        material = Material(child_id=child_id, title="Künstliche Fotosyntheseseite", subject="Biologie",
+                            topic="Fotosynthese", content=CONTENT, confirmed=True, status="confirmed", revision=3)
+        db.add(material)
+        db.flush()
+        payload["visual_context"]["sources"][0]["material_id"] = material.id
+        prior_sources = {(material.id, 3)}
+        plan = longer_plan(payload, PREVIOUS, prior_sources=prior_sources)
+        output = render_longer_unit(plan, payload, PREVIOUS, prior_sources=prior_sources)
+        assert not db.new and not db.dirty
+        unit = LearningUnit(**{k: output[k] for k in ("subject", "topic", "explanation", "questions")},
+                            child_id=child_id, status="active", introduction_seen=True, provider="local", synthetic=True)
+        db.add(unit)
+        db.flush()
+        uid = unit.id
+        db.add(UnitSource(unit_id=uid, material_id=material.id, revision=3))
+    with TestClient(app, headers=HEADERS) as client:
+        response = client.post("/api/auth/login", json={"username": "test-child", "password": "secure-child-pass-123"})
+        assert response.status_code == 200
+        client.headers["Authorization"] = "Bearer " + response.json()["token"]
+        url = f"/api/units/{uid}"
+        response = client.get(url)
+        assert response.status_code == 200, response.text
+        question_ids = [q["id"] for q in response.json()["questions"]]
+        assert question_ids == [task["id"] for task in plan["tasks"]]
+        assert all(not {"answer", "explanation", "hints", "feedback_explanation"} & question.keys()
+                   for question in response.json()["questions"])
+        # A literal source sentence can be one of several visible options;
+        # that is not disclosure of which option is correct.
+        projected = response.json()
+        for question in projected["questions"]:
+            question.pop("options")
+        assert all(task["source_excerpt"] not in json.dumps(projected, ensure_ascii=False)
+                   for task in plan["tasks"])
+        with DB() as db:
+            assert db.query(Attempt).count() == db.query(Activity).count() == db.query(Usage).count() == 0
+        first = plan["tasks"][0]
+        answer = client.post(f"{url}/questions/{first['id']}/answer", json={"answer": first["answer"]})
+        assert answer.status_code == 200, answer.text
+        response = client.get(url)
+        assert response.status_code == 200
+        saved = response.json()["questions"]
+        assert saved[0]["feedback_explanation"] == first["source_excerpt"]
+        assert all("feedback_explanation" not in q for q in saved[1:])
+        assert all(task["source_excerpt"] not in json.dumps({key: value for key, value in question.items()
+                   if key != "options"}, ensure_ascii=False)
+                   for task, question in zip(plan["tasks"][1:], saved[1:], strict=True))
+        with DB() as db:
+            assert db.query(Attempt).count() == 1 and db.query(Usage).count() == 0

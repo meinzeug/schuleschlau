@@ -48,9 +48,13 @@ dieselbe bestätigte Seitenrevision und eine wörtlich belegte, eigenständige
 Aussage je Aufgabe. Andere Seiten oder wiederholte Aussagen füllen fehlende
 Belege nicht auf. Erneutes Prüfen des Plans erkennt unter anderem eine andere
 Seite, veränderten Seiteninhalt, eine geänderte Grafikreferenz und umsortierte
-Aufgaben. Dieser Teil ist noch nicht mit dem Anbieter, mit Grafiken
-oder mit dem Speichern einer Runde verbunden. Kinder sehen weiterhin nur
-den bestehenden Ablauf; eine Fachfreigabe folgt daraus nicht.
+Aufgaben. Die lokale Ausgabe verwendet nur feste Tipps und die wörtliche
+Quelle als Rückmeldung. Künstlich gespeicherte Runden wurden über die
+Kinder-API geöffnet und beantwortet: Vor dem Antwortversuch ist keine Option
+als richtig markiert. Nach einer richtigen Antwort erscheint die Rückmeldung.
+Das prüft noch nicht die reguläre Vorbereitung, Veröffentlichung oder
+Grafiken dieser längeren Runden. Kinder sehen weiterhin nur den bestehenden
+Ablauf; eine Fachfreigabe folgt daraus nicht.
 
 Für den Spezialfall „unechte Brüche in gemischte Zahlen umwandeln“ ist die
 lokale Planung vorbereitet: Eine bestätigte Quelle muss das Verfahren

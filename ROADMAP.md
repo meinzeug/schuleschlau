@@ -40,9 +40,13 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     oder fünf Aufgaben zu unterschiedlichen Aussagen: Lichtaufnahme,
     Wassertransport, Kohlendioxidaufnahme, Lichtbedarf und Ausgangsstoffe.
     Er ergänzt keine fehlenden Belege aus anderen Seiten und keine bereits
-    gestellten Einstiegsfragen. Der Zweierpfad bleibt unverändert. Transport,
-    Grafiken, Speichern und Wiederöffnen längerer Biologie-Runden sind noch
-    nicht angebunden; es gibt keine Freigabe und keinen Anbieteraufruf.
+    gestellten Einstiegsfragen. Eine lokale Ausgabe übernimmt nur die
+    nachgewiesenen Aufgaben und verwendet den Heftsatz als Rückmeldung.
+    Auf echten Kinder-API-Routen wurde mit künstlich gespeicherten Runden
+    geprüft, dass die Lösung nach einer richtigen Antwort sichtbar wird. Die
+    reguläre Vorbereitung und Veröffentlichung längerer Runden sowie deren
+    Grafiken sind noch nicht angebunden. Der Zweierpfad bleibt unverändert;
+    es gibt keine Freigabe und keinen Anbieteraufruf.
 
   - [x] **Tatsächliche Aufgabenzahl vor dem Öffnen einer Anschlussrunde zeigen.**
     Die Kindersicht zeigt die bestätigte Zahl der gespeicherten Runde und
