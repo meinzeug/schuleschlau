@@ -354,6 +354,11 @@ class ExtendedFractionPracticeUnitOutput(UnitOutput):
     questions: list[PracticeQuestion] = Field(min_length=3, max_length=5)
 
 
+class BiologyTransferAnswer(Strict):
+    preview_token: str = Field(pattern=r"^[a-f0-9]{64}$", min_length=64, max_length=64)
+    option: int = Field(strict=True, ge=0, le=2)
+
+
 class QuestionFeedback(Strict):
     question_id: str = Field(min_length=1, max_length=60)
     outcome: Literal["correct", "incorrect", "uncertain"]

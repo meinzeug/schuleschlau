@@ -1620,6 +1620,26 @@ def biology_transfer_preview(unit_id: str, p=Depends(child_user), db=Depends(get
     return candidate
 
 
+@router.post("/units/{unit_id}/biology-transfer-answer")
+def biology_transfer_answer(unit_id: str, data: s.BiologyTransferAnswer,
+                            p=Depends(child_user), db=Depends(get_db)):
+    """Save an explicit response, without changing the source round's score."""
+    from .config import settings
+
+    if not settings.biology_transfer_preview_enabled:
+        raise HTTPException(404, "Für diese Lernrunde ist keine Folgeaufgabe verfügbar.")
+    unit = get_unit(db, p, unit_id, child_only=True, lock=True)
+    lock_evidence_writer(db, p, unit)
+    from .biology_transfer_preview import answer
+
+    try:
+        result = answer(db, unit.child_id, unit.id, data.preview_token, data.option)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from None
+    db.commit()
+    return result
+
+
 def readable_unit_source(db, p, unit_id, material_id, revision):
     unit = get_unit(db, p, unit_id)
     ref = db.get(UnitSource, (unit.id, material_id))

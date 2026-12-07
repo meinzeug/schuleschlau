@@ -44,7 +44,7 @@ def test_preview_only_exposes_question_and_keeps_db_untouched(ready):
     cid, uid, _, _ = ready
     with DB() as db:
         proposed = preview(db, cid, uid)
-        assert set(proposed) == {"prompt", "options"}
+        assert set(proposed) == {"prompt", "options", "preview_token"}
         assert "völliger Dunkelheit" in proposed["prompt"]
         assert len(proposed["options"]) == 3
         assert preview(db, cid, uid) == proposed
@@ -108,7 +108,7 @@ def test_preview_after_really_tipped_completed_child_api_round(prepared):
             assert "hint" in result.json()["evaluation"]["support_reasons"]
     with DB() as db:
         assert db.get(LearningUnit, uid).status == "completed"
-        assert set(preview(db, cid, uid)) == {"prompt", "options"}
+        assert set(preview(db, cid, uid)) == {"prompt", "options", "preview_token"}
 
 
 def test_child_api_preview_defaults_off_then_returns_only_display_fields(prepared, ready, api, monkeypatch):
@@ -132,7 +132,7 @@ def test_child_api_preview_defaults_off_then_returns_only_display_fields(prepare
     for _ in range(2):
         result = client.get(route)
         assert result.status_code == 200 and "no-store" in result.headers["cache-control"], result.text
-        assert set(result.json()) == {"prompt", "options"}
+        assert set(result.json()) == {"prompt", "options", "preview_token"}
         assert "völliger Dunkelheit" in result.json()["prompt"]
     assert api.get(route).status_code == 403
     assert client.get("/api/units/not-present/biology-transfer-preview").status_code == 404
@@ -141,3 +141,43 @@ def test_child_api_preview_defaults_off_then_returns_only_display_fields(prepare
         db.get(Material, ready[2]).revision += 1
     assert client.get(route).status_code == 404
     assert counts() == before
+
+
+@pytest.mark.parametrize("option,correct", ((0, False), (1, True)))
+def test_answer_saves_once_reopens_and_does_not_change_source_round(prepared, ready, api, monkeypatch, option, correct):
+    from schulpilot import config
+    from schulpilot.db import Activity, Mastery, Usage
+    from sqlalchemy import func, select
+
+    client, uid = prepared
+    assert ready[1] == uid
+    route = f"/api/units/{uid}/biology-transfer"
+
+    def counts():
+        with DB() as db:
+            return tuple(db.scalar(select(func.count()).select_from(table))
+                         for table in (LearningUnit, Attempt, Activity, Usage, Mastery))
+
+    before = counts()
+    monkeypatch.setattr(config, "settings", replace(settings, biology_transfer_preview_enabled=True))
+    shown = client.get(route + "-preview").json()
+    assert set(shown) == {"prompt", "options", "preview_token"}
+    assert counts() == before
+    token = shown["preview_token"]
+    request = {"preview_token": token, "option": option}
+    assert api.post(route + "-answer", json=request).status_code == 403
+    assert client.post(route + "-answer", json={**request, "option": True}).status_code == 422
+    assert client.post(route + "-answer", json={**request, "preview_token": "0"*64}).status_code == 409
+    assert counts() == before
+    response = client.post(route + "-answer", json=request)
+    expected = {"option": option, "correct": correct, "explanation": "Ohne Licht läuft die Fotosynthese nicht ab."}
+    assert response.status_code == 200 and response.json() == expected, response.text
+    assert client.post(route + "-answer", json=request).json() == expected
+    assert client.post(route + "-answer", json={**request, "option": 2}).status_code == 409
+    assert client.get(route + "-preview").json() == {**shown, "response": expected}
+    assert counts() == (*before[:2], before[2] + 1, *before[3:])
+    with DB.begin() as db:
+        db.get(Material, ready[2]).revision += 1
+    assert client.get(route + "-preview").status_code == 404
+    assert client.post(route + "-answer", json=request).status_code == 409
+    assert counts() == (*before[:2], before[2] + 1, *before[3:])

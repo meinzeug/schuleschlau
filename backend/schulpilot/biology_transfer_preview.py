@@ -5,7 +5,7 @@ from sqlalchemy import select
 
 from .attempt_order import question_order
 from .biology_followup_plan import CORE, ENTRY_PROMPTS, LONGER_REVISION, longer_plan, plan_light_transfer
-from .db import Attempt, AttemptAssessment, Child, LearningUnit, Material, UnitSource
+from .db import Activity, Attempt, AttemptAssessment, Child, LearningUnit, Material, UnitSource
 from .visual_reference_models import UnitVisualSnapshot
 from .visual_references import digest, with_visual_context
 
@@ -29,10 +29,10 @@ def _current_assisted_attempt(db, unit_id, question):
     # assistant-supported answer must not stand in for the revised assessment.
     if db.scalar(select(AttemptAssessment.id).where(AttemptAssessment.attempt_id == row.id).limit(1)):
         return None
-    return {"question_id": row.question_id, "outcome": row.outcome, "assisted": row.assisted}
+    return {"id": row.id, "question_id": row.question_id, "outcome": row.outcome, "assisted": row.assisted}
 
 
-def preview(db, child_id, unit_id):
+def _candidate(db, child_id, unit_id):
     """Return a display-only proposal for an already authorized child scope.
 
     This does not authorize the caller, save a new unit, score a response, or
@@ -100,4 +100,57 @@ def preview(db, child_id, unit_id):
                                     seen_prompts=[q["prompt"] for q in unit.questions])
     if not candidate:
         return None
-    return {key: candidate["question"][key] for key in ("prompt", "options")}
+    return {**candidate, "token": digest([unit.id, candidate, attempt["id"]])}
+
+
+_EVENT = "biology_transfer_answer"
+
+
+def _saved_response(db, child_id, unit_id, candidate):
+    rows = list(db.scalars(select(Activity).where(
+        Activity.child_id == child_id, Activity.unit_id == unit_id, Activity.kind == _EVENT).limit(2)))
+    if not rows:
+        return None
+    detail = rows[0].detail
+    if (len(rows) != 1 or not isinstance(detail, dict) or detail.get("token") != candidate["token"]
+            or type(detail.get("option")) is not int or not 0 <= detail["option"] < len(candidate["question"]["options"])):
+        raise ValueError("Die gespeicherte Folgeantwort passt nicht mehr.")
+    return detail["option"]
+
+
+def _result(candidate, option):
+    question = candidate["question"]
+    return {"option": option, "correct": question["options"][option] == question["answer"],
+            "explanation": candidate["source_excerpt"]}
+
+
+def preview(db, child_id, unit_id):
+    candidate = _candidate(db, child_id, unit_id)
+    if not candidate:
+        return None
+    try:
+        stored_option = _saved_response(db, child_id, unit_id, candidate)
+    except ValueError:
+        return None
+    result = {key: candidate["question"][key] for key in ("prompt", "options")}
+    result["preview_token"] = candidate["token"]
+    if stored_option is not None:
+        result["response"] = _result(candidate, stored_option)
+    return result
+
+
+def answer(db, child_id, unit_id, token, option):
+    """Call only after locking and re-authorizing the current Unit and Child."""
+    candidate = _candidate(db, child_id, unit_id)
+    if (not candidate or candidate["token"] != token or type(option) is not int
+            or not 0 <= option < len(candidate["question"]["options"])):
+        raise ValueError("Öffne die Folgeaufgabe bitte erneut.")
+    stored_option = _saved_response(db, child_id, unit_id, candidate)
+    if stored_option is not None and stored_option != option:
+        raise ValueError("Diese Folgeaufgabe ist schon beantwortet.")
+    if stored_option is None:
+        # Keep transfer evidence separate from attempts on the source round,
+        # ordinary mastery, review scheduling and the learning timer.
+        db.add(Activity(child_id=child_id, unit_id=unit_id, kind=_EVENT,
+                        detail={"token": token, "option": option}))
+    return _result(candidate, option)
