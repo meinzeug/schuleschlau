@@ -2893,6 +2893,13 @@ Bestandteil des bestehenden Buildvertrags.
     und Prozessproben bestätigen alte Antworten und einen alten Prozess
     nach Zeigerwechsel als nicht ausreichend. Kein Live-Dienst getestet.
 
+  - [x] **Hintergrunddienst beim Versionswechsel zusätzlich prüfen.**
+    Der HTTP-Healthcheck allein kann keinen veralteten oder fehlenden
+    Hintergrundprozess erkennen. Vor dem Start der neuen Timer müssen API
+    und Worker getrennte, unveränderte Hauptprozesse aus dem gewählten
+    Release sein. Künstliche Prozess- und HTTP-Tests prüfen die Abweisung;
+    die tatsächliche Verarbeitung von Lernaufträgen im Rollback ist offen.
+
   - [x] **Ältere API nach einer Vorwärtsmigration wieder starten.**
     Drei Starts mit echter API aus dem alten, neuen und wieder alten
     Quellstand wurden gegen getrennt eingerichtetes PostgreSQL geprüft.

@@ -54,11 +54,11 @@ def healthy_release(release_id: str, commit: str, *, port: int = 3240) -> bool:
         connection.close()
 
 
-def running_release_pid(release: Path) -> int | None:
+def running_release_pid(release: Path, service: str) -> int | None:
     """Check kernel-held cwd rather than the mutable current symlink."""
     try:
         process = subprocess.run(
-            ["/usr/bin/systemctl", "show", "schulpilot-api.service", "--value", "-p", "MainPID"],
+            ["/usr/bin/systemctl", "show", service, "--value", "-p", "MainPID"],
             check=True, capture_output=True, text=True, timeout=3,
         )
         value = process.stdout.strip()
@@ -72,10 +72,12 @@ def running_release_pid(release: Path) -> int | None:
 
 
 def wait_for_release(release: Path, release_id: str, commit: str) -> None:
+    services = ("schulpilot-api.service", "schulpilot-worker.service")
     for attempt in range(30):
-        before = running_release_pid(release)
-        if before is not None and healthy_release(release_id, commit) and running_release_pid(release) == before:
+        before = tuple(running_release_pid(release, service) for service in services)
+        if (all(before) and before[0] != before[1] and healthy_release(release_id, commit)
+                and tuple(running_release_pid(release, service) for service in services) == before):
             return
         if attempt < 29:
             time.sleep(1)
-    raise RuntimeError("API healthcheck did not confirm the selected release")
+    raise RuntimeError("API and worker did not confirm the selected release")

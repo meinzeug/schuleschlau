@@ -324,6 +324,7 @@ try:
             # cannot prove compatibility with JSON formats persisted by the new code.
             new_writers_may_have_started = True
             subprocess.run(["systemctl", "restart", "schulpilot-api", "schulpilot-worker"], check=True)
+            wait_for_release(release, release_id, source_commit)
             # These change enabled/active timer state. Only do so once new writers may
             # have run: earlier failures can then restore the old service definitions
             # without having to guess the operator's previous timer configuration.

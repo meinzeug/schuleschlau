@@ -74,7 +74,7 @@ def test_wait_raises_if_only_the_previous_release_responds(monkeypatch, tmp_path
         attempted.append(args)
         return False
     monkeypatch.setattr(activation_health, "healthy_release", stale)
-    monkeypatch.setattr(activation_health, "running_release_pid", lambda _: 10)
+    monkeypatch.setattr(activation_health, "running_release_pid", lambda _, service: 10 if service == "schulpilot-api.service" else 20)
     monkeypatch.setattr(activation_health.time, "sleep", sleeps.append)
     with pytest.raises(RuntimeError, match="did not confirm the selected release"):
         activation_health.wait_for_release(tmp_path, RELEASE, COMMIT)
@@ -82,31 +82,61 @@ def test_wait_raises_if_only_the_previous_release_responds(monkeypatch, tmp_path
     assert sleeps == [1] * 29
 
 
-
-def test_process_working_directory_must_be_the_actual_release(tmp_path, monkeypatch):
+def test_old_worker_remains_on_old_release_after_candidate_api_starts(tmp_path, monkeypatch):
     old, candidate = [tmp_path / name for name in ("before", "after")]
     for root in (old, candidate):
         (root / "backend").mkdir(parents=True)
     pointer = tmp_path / "current"
     pointer.symlink_to(old)
-    with subprocess.Popen([sys.executable, "-c", "import time; time.sleep(20)"], cwd=pointer / "backend") as api:
+    command = [sys.executable, "-c", "import time; time.sleep(20)"]
+    worker_service = "schulpilot-worker.service"
+    api_service = "schulpilot-api.service"
+    with subprocess.Popen(command, cwd=pointer / "backend") as worker:
         try:
             pointer.unlink()
             pointer.symlink_to(candidate)
-            monkeypatch.setattr(activation_health.subprocess, "run",
-                                lambda *args, **kwargs: SimpleNamespace(stdout=str(api.pid)))
-            assert activation_health.running_release_pid(old) == api.pid
-            assert activation_health.running_release_pid(candidate) is None
+            with subprocess.Popen(command, cwd=pointer / "backend") as api:
+                try:
+                    pids = {worker_service: worker.pid, api_service: api.pid}
+                    monkeypatch.setattr(activation_health.subprocess, "run",
+                                        lambda argv, **_: SimpleNamespace(stdout=str(pids[argv[2]])))
+                    assert activation_health.running_release_pid(old, worker_service) == worker.pid
+                    assert activation_health.running_release_pid(candidate, worker_service) is None
+                    assert activation_health.running_release_pid(candidate, api_service) == api.pid
+                    monkeypatch.setattr(activation_health, "healthy_release", lambda *_: True)
+                    monkeypatch.setattr(activation_health.time, "sleep", lambda _: None)
+                    with pytest.raises(RuntimeError, match="API and worker"):
+                        activation_health.wait_for_release(candidate, RELEASE, COMMIT)
+                finally:
+                    api.terminate()
+                    api.wait(timeout=5)
         finally:
-            api.terminate()
-            api.wait(timeout=5)
+            worker.terminate()
+            worker.wait(timeout=5)
 
 
 def test_same_worker_pid_is_required_before_and_after_matching_health(tmp_path, monkeypatch):
-    pids = iter((1, 2, 3, 3))
+    pids = iter((1, 2, 1, 3, 1, 3, 1, 3))
     observed = []
-    monkeypatch.setattr(activation_health, "running_release_pid", lambda _: next(pids))
+    monkeypatch.setattr(activation_health, "running_release_pid", lambda _, service: next(pids))
     monkeypatch.setattr(activation_health, "healthy_release", lambda *identity: observed.append(identity) or True)
     monkeypatch.setattr(activation_health.time, "sleep", lambda _: None)
     activation_health.wait_for_release(tmp_path, RELEASE, COMMIT)
     assert observed == [(RELEASE, COMMIT), (RELEASE, COMMIT)]
+
+
+
+@pytest.mark.parametrize("worker_pid", [None, 10])
+def test_healthy_api_cannot_confirm_missing_or_wrong_worker(tmp_path, monkeypatch, worker_pid):
+    def pid(release, service):
+        assert release == tmp_path
+        return 10 if service == "schulpilot-api.service" else worker_pid
+
+    def unexpected_health(*_):
+        pytest.fail("HTTP success cannot substitute for a distinct worker in the selected release")
+
+    monkeypatch.setattr(activation_health, "running_release_pid", pid)
+    monkeypatch.setattr(activation_health, "healthy_release", unexpected_health)
+    monkeypatch.setattr(activation_health.time, "sleep", lambda _: None)
+    with pytest.raises(RuntimeError, match="API and worker"):
+        activation_health.wait_for_release(tmp_path, RELEASE, COMMIT)
