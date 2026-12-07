@@ -24,8 +24,11 @@ verschlüsselte Serversicherung und eine weitere isolierte
 Serverwiederherstellung erfolgreich. Das vorherige Release bleibt als
 Rückkehrziel erhalten. Es gab keinen tatsächlichen Rückweg im laufenden
 Betrieb, keinen unabhängigen Offsite-Restore und keinen Nachweis einer
-lückenlosen historischen Löschjournal-Kette. Der planmäßige Offsite-Abgleich
-der Sicherung nach der Freischaltung stand bei dieser Prüfung noch aus.
+lückenlosen historischen Löschjournal-Kette. Der reguläre Offsite-Abgleich
+der Sicherung nach der Freischaltung wurde um 16:02 Uhr UTC bestätigt.
+Die Prüfsumme des verschlüsselten Archivs stimmt auf beiden Rechnern
+überein; kein ungeklärter Transfermarker blieb zurück. Die Kopie wurde
+auf dem zweiten Rechner nicht entschlüsselt oder wiederhergestellt.
 
 **Vorheriger Stand 29.11.2026:** Aktiv war Release
 `20261129T065516Z-a4bd7474`, Version `1.38.176+331`, Quellcommit
