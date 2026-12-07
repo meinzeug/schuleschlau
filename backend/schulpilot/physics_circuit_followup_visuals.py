@@ -2,7 +2,9 @@
 import re
 
 from .package_prepared_circuit import bases, prompt_pattern, validate
+from .package_prepared_graphics import _digest
 from .physics_circuit_followup_output import CORE, render
+from .physics_circuit_followup_plan import REVISION
 from .subject_content import Graphic
 
 ERROR = "Das Schaubild passt nicht zur belegten Aufgabe."
@@ -72,3 +74,28 @@ def fact_scene(saved, payload, previous_prompts, question, *, prior_sources):
         "unit": "", "variant": "", "scene": scene}).model_dump(mode="json")
     return {"fact_id": fact, "question_id": task["id"], "source_ref": saved["source_ref"],
             "source_digest": saved["source_digest"], "block": block}
+
+
+def private_scene_recipes():
+    """Only the circuit binder admits these versioned recipes.
+
+    Empty subjects and the existing composition scope also keep them out
+    of generic/public selection in older compatible readers.
+    """
+    return [{"id": f"physics.circuit.practice.{fact}", "version": 1, "kind": "scene",
+             "subjects": [], "terms": [], "interaction": "Die Stationen nacheinander betrachten.",
+             "scope": "unit_composition_only",
+             "planner": REVISION, "purpose": "Quellgebundene Stromkreis-Lösung"}
+            for fact in _SCENES]
+
+
+def bind_fact_scene(db, saved, payload, previous_prompts, question, *, prior_sources):
+    from .visual_reference_models import VisualReference
+
+    proof = fact_scene(saved, payload, previous_prompts, question, prior_sources=prior_sources)
+    recipe_id = "physics.circuit.practice." + proof["fact_id"]
+    recipe = next(recipe for recipe in private_scene_recipes() if recipe["id"] == recipe_id)
+    row = db.get(VisualReference, (recipe_id, 1), populate_existing=True)
+    if row is None or row.recipe != recipe or row.digest != _digest(recipe):
+        raise ValueError(ERROR)
+    return {**proof, "reference": {"id": row.id, "version": row.version, "digest": row.digest}}

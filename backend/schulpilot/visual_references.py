@@ -37,8 +37,9 @@ def seed(db):
     from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
     from .learning_labs import references as lab_references
+    from .physics_circuit_followup_visuals import private_scene_recipes
 
-    rows = [*json.loads(BUNDLE.read_text())["references"], *lab_references()]
+    rows = [*json.loads(BUNDLE.read_text())["references"], *lab_references(), *private_scene_recipes()]
     insert = pg_insert if db.bind.dialect.name == "postgresql" else sqlite_insert
     for recipe in rows:
         key = recipe["id"], recipe["version"]
@@ -437,7 +438,7 @@ def validate_steps(db, steps, subject, context, *, question=None, group_id=None,
             raise ValueError("Die ausgewählte Grafikreferenz wurde geändert oder ist beschädigt.")
         if stored.recipe.get("scope") == "longer_biology_only":
             raise ValueError("Diese Fotosynthese-Grafik benötigt ihren eigenen geprüften Plan.")
-        if stored.recipe.get("scope") not in (None, "unit_composition_only"):
+        if stored.recipe.get("scope") not in (None, "unit_composition_only") or stored.recipe.get("planner"):
             raise ValueError("Diese Grafik gehört nicht zum gewählten Lernweg.")
         texts = [refs[ref]["content"] for ref in step.source_refs]
         # The generated prose never serves as new source evidence for its graphic.

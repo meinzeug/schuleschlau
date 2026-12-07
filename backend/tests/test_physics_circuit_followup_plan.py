@@ -258,3 +258,39 @@ def test_each_additional_circuit_fact_has_one_source_bound_solution_scene():
         fact_scene(plan, payload, PREVIOUS, swapped, prior_sources=PRIOR)
     with pytest.raises(ValueError, match="passt nicht"):
         fact_scene(plan, payload, PREVIOUS, data["questions"][0], prior_sources=PRIOR)
+
+
+def test_registered_circuit_scenes_are_bound_and_never_generically_offered(household):
+    from fastapi import HTTPException
+    from schulpilot.db import DB
+    from schulpilot.learning_assets import public_spec
+    from schulpilot.physics_circuit_followup_output import render
+    from schulpilot.physics_circuit_followup_visuals import bind_fact_scene, private_scene_recipes
+    from schulpilot.visual_reference_models import VisualReference
+    from schulpilot.visual_references import candidates
+
+    payload = _payload()
+    plan = longer_plan(payload, PREVIOUS, prior_sources=PRIOR)
+    data = render(plan, payload, PREVIOUS, prior_sources=PRIOR)
+    with DB.begin() as db:
+        expected = {recipe["id"] for recipe in private_scene_recipes()}
+        generic = {row["id"] for row in candidates(db, "Physik", CONTENT, package_prepared=True)}
+        assert REFERENCE in generic and not expected & generic
+
+        actual = set()
+        for question in data["questions"][1:]:
+            proof = bind_fact_scene(db, plan, payload, PREVIOUS, question, prior_sources=PRIOR)
+            reference = proof["reference"]
+            actual.add(reference["id"])
+            assert db.get(VisualReference, (reference["id"], reference["version"])).digest == reference["digest"]
+            with pytest.raises(HTTPException) as error:
+                public_spec(db, {"subject": "Physik", "recipe_id": reference["id"],
+                                 "recipe_version": reference["version"], "level_band": "lower_secondary",
+                                 "catalog_topic_id": "artificial-physik"})
+            assert error.value.status_code == 422 and "Darstellungsrezept" in error.value.detail
+        assert actual == expected
+        bad = db.get(VisualReference, ("physics.circuit.practice.battery", 1))
+        bad.digest = "0" * 64
+        db.flush()
+        with pytest.raises(ValueError, match="passt nicht"):
+            bind_fact_scene(db, plan, payload, PREVIOUS, data["questions"][1], prior_sources=PRIOR)
