@@ -63,7 +63,12 @@ jobs:
       - run: python -m pip install -r backend/requirements-dev.lock
       - run: ruff check backend deploy scripts
       - name: Run complete backend partition
-        run: python scripts/run_backend_shard.py --shard-index ${{ matrix.shard }} --shard-count 3 --receipt artifacts/backend-shard-${{ matrix.shard }}.json --ci-summary artifacts/backend-summary-${{ matrix.shard }}.json -- -q
+        # Diagnostic only: identify slow tests without changing selection or receipts.
+        run: >-
+          python scripts/run_backend_shard.py --shard-index ${{ matrix.shard }} --shard-count 3
+          --receipt artifacts/backend-shard-${{ matrix.shard }}.json
+          --ci-summary artifacts/backend-summary-${{ matrix.shard }}.json
+          -- -q --durations=30 --durations-min=1.0
       - name: Record collection and partition
         if: always()
         run: cat artifacts/backend-shard-${{ matrix.shard }}.json
