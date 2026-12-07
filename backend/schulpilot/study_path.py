@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 from sqlalchemy import func, select, update
 
 from . import schemas as s
+from .config import settings
 from .db import (
     DB,
     Attempt,
@@ -33,7 +34,7 @@ from .db import (
 )
 from .learning import record
 from .model_routing import job_config, selection
-from .providers import ProviderError, request_provider, reserve, settle, source_excerpt_candidates
+from .providers import ProviderError, Result, request_provider, reserve, settle, source_excerpt_candidates
 from .school_day import get_day, pages, planning_fingerprint
 from .security import authenticated, child_user, rate_limit
 
@@ -738,6 +739,15 @@ def job_context(db, job):
     return day, child, block, selected
 
 
+def _study_history(db, day, child):
+    units = list(db.scalars(select(LearningUnit).where(
+        LearningUnit.school_day_id == day.id, LearningUnit.child_id == child.id)))
+    prompts = [q["prompt"] for unit in units for q in unit.questions]
+    sources = set(db.execute(select(UnitSource.material_id, UnitSource.revision).where(
+        UnitSource.unit_id == units[0].id))) if len(units) == 1 and len(prompts) == 2 else set()
+    return prompts, sources
+
+
 def process(job_id):
     from .learning_sources import failure_billing
 
@@ -766,9 +776,7 @@ def process(job_id):
             from .commerce import usage_terms
 
             usage_terms(db, db.get(Family, child.family_id), enforce=True)
-            day_units = list(db.scalars(select(LearningUnit).where(
-                LearningUnit.school_day_id == day.id, LearningUnit.child_id == child.id)))
-            all_previous_prompts = [q["prompt"] for u in day_units for q in u.questions]
+            all_previous_prompts, prior_sources = _study_history(db, day, child)
             previous_prompts = all_previous_prompts[-120:]
             from .grades import subject_key
             from .learning_guidance import strategies
@@ -803,12 +811,24 @@ def process(job_id):
             from .visual_references import with_visual_context
 
             payload = with_visual_context(db, child, payload, items)
+            from .biology_followup_plan import longer_plan
             from .biology_followup_plan import prepare as prepare_biology_followup
 
             # The full same-day history stays local to this deterministic
             # selector; the provider still receives the bounded history above.
-            prior_sources = set(db.execute(select(UnitSource.material_id, UnitSource.revision).where(
-                UnitSource.unit_id == day_units[0].id))) if len(day_units) == 1 and len(all_previous_prompts) == 2 else set()
+            local_plan = None
+            if settings.extended_biology_study_enabled and not automatic and len(items) == 1:
+                local_plan = longer_plan(payload, all_previous_prompts, prior_sources=prior_sources)
+            local_context = None
+            if local_plan is not None:
+                from .biology_longer_visuals import render
+                from .providers import external_allowed
+
+                # Preserve the ordinary account, policy and budget gates even
+                # though this narrow stage does not make an external request.
+                external_allowed(config, db=db)
+                local_data, local_context = render(db, local_plan, payload, all_previous_prompts,
+                                                   prior_sources=prior_sources)
             payload = prepare_biology_followup(payload, all_previous_prompts, prior_sources=prior_sources)
             from .package_decimal_addition import HISTORY, REFERENCE
             from .package_decimal_addition import history as decimal_history
@@ -834,10 +854,13 @@ def process(job_id):
                 if planning_fingerprint(db, child) != job.payload["planning"]:
                     raise ProviderError("Deine Eltern haben die Planung geändert. Bitte die neue Planung öffnen.")
             db.rollback()
-        provider_requested = True
-        request_config = ProviderConfig(**values)
-        request_config._selected_route = route_snapshot
-        result = request_provider(request_config, "unit", payload)
+        if local_plan is not None:
+            result = Result(local_data, 0, 0, 0, cost_source="cancelled")
+        else:
+            provider_requested = True
+            request_config = ProviderConfig(**values)
+            request_config._selected_route = route_snapshot
+            result = request_provider(request_config, "unit", payload)
         data = s.UnitOutput.model_validate(result.data).model_dump()
         from .providers import is_mathematics, validate_choice_variety
 
@@ -868,7 +891,7 @@ def process(job_id):
             db.refresh(job)
             if job.status != "running":
                 return
-            if automatic:
+            if automatic or local_plan is not None:
                 from .schulbuddy import lock_sender_after_child
 
                 origin = job.payload.get("study_authority")
@@ -897,6 +920,20 @@ def process(job_id):
                 raise ProviderError("Die KI-Einstellungen wurden während der Vorbereitung geändert.")
             external_allowed(current_config, db=db)
             usage_terms(db, db.get(Family, child.family_id), enforce=True)
+            visual_payload = payload
+            visual_validation = None
+            if local_plan is not None:
+                if not settings.extended_biology_study_enabled or len(items) != 1:
+                    raise ProviderError("Die längere Fotosynthese-Etappe ist nicht mehr verfügbar.")
+                fresh_prompts, fresh_sources = _study_history(db, day, child)
+                fresh_payload = with_visual_context(db, child, {
+                    **payload, "required_subject": block["subject"], "required_topic": block["title"],
+                    "study_block": {**payload["study_block"], "mode": block["phase"],
+                                    "question_count": block["question_count"]},
+                }, items)
+                visual_payload = {**payload, "visual_context": local_context}
+                visual_validation = {"saved": local_plan, "payload": fresh_payload,
+                                     "previous": fresh_prompts, "prior_sources": fresh_sources}
             unit = LearningUnit(
                 child_id=child.id,
                 school_day_id=day.id,
@@ -908,15 +945,18 @@ def process(job_id):
                 round_kind="study_recall" if block["phase"] == "recall" else "study_block",
                 introduction_seen=block["phase"] == "recall",
                 synthetic=False,
-                provider=values["provider"],
-                model=values["model"],
+                provider="local" if local_plan is not None else values["provider"],
+                model=local_plan["revision"] if local_plan is not None else values["model"],
                 **{key: data[key] for key in ("subject", "topic", "explanation", "questions")},
             )
             db.add(unit)
             db.flush()
             from .visual_references import remember as remember_visuals
 
-            remember_visuals(db, unit, data, payload)
+            if visual_validation is None:
+                remember_visuals(db, unit, data, visual_payload)
+            else:
+                remember_visuals(db, unit, data, visual_payload, longer_biology=visual_validation)
             for material in items:
                 db.add(UnitSource(unit_id=unit.id, material_id=material.id, revision=material.revision))
             if result.catalog_assignment:
@@ -945,7 +985,7 @@ def process(job_id):
 
             resume_rounds_after_manual_success(db, day, child, job, block)
             usage = db.scalar(select(Usage).where(Usage.job_id == job.id))
-            if automatic:
+            if automatic or local_plan is not None:
                 from .schulbuddy import lock_installation_for_commit, lock_provider_for_commit
 
                 with db.no_autoflush:

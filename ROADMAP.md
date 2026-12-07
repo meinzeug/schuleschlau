@@ -43,10 +43,8 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     gestellten Einstiegsfragen. Eine lokale Ausgabe übernimmt nur die
     nachgewiesenen Aufgaben und verwendet den Heftsatz als Rückmeldung.
     Auf echten Kinder-API-Routen wurde mit künstlich gespeicherten Runden
-    geprüft, dass die Lösung nach einer richtigen Antwort sichtbar wird. Die
-    reguläre Vorbereitung und Veröffentlichung längerer Runden sowie deren
-    Grafiken sind noch nicht angebunden. Der Zweierpfad bleibt unverändert;
-    es gibt keine Freigabe und keinen Anbieteraufruf.
+    geprüft, dass die Lösung nach einer richtigen Antwort sichtbar wird.
+    Der Zweierpfad bleibt unverändert; es gibt keine Live-Freigabe.
     Im künstlichen Fünferfall blieb eine falsche Antwort beim erneuten
     Öffnen erhalten. Das Kind konnte danach zwei unterschiedliche
     aufgabenbezogene Hinweise abrufen und selbst erneut antworten.
@@ -59,8 +57,13 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     Beim Öffnen sind nur die Wiederholung vom bekannten Einstieg, nicht
     die Lösungen sichtbar. Nach richtiger Antwort erscheint die passende
     Grafik. Bei Änderung der Heftseite blendet die App die alte Grafik aus,
-    die gespeicherte Antwort bleibt erhalten. Der reguläre Erstellungsweg
-    ist noch nicht angebunden.
+    die gespeicherte Antwort bleibt erhalten.
+    Der reguläre manuelle Start übernimmt bei eingeschalteter Testoption
+    die elterliche Vorgabe von drei bis fünf Aufgaben und speichert die
+    passende Etappe ohne Anbieteraufruf. Die bestehende Freigabe- und
+    Budgetprüfung bleibt erhalten. Ändert sich nach dem Erstellen die
+    Quelle, der Aufgabenverlauf oder die Anmeldung, wird nichts gespeichert.
+    Die Option ist standardmäßig aus; automatische Runden bleiben unverändert.
 
   - [x] **Tatsächliche Aufgabenzahl vor dem Öffnen einer Anschlussrunde zeigen.**
     Die Kindersicht zeigt die bestätigte Zahl der gespeicherten Runde und

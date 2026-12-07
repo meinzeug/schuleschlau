@@ -3,6 +3,7 @@
 import copy
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import timedelta
 
 import pytest
@@ -970,3 +971,148 @@ def test_recall_still_rejects_changed_sources_during_learning(study, stage_trans
     assert response.status_code == 409
     with DB() as db:
         assert not db.scalar(select(Attempt.id).where(Attempt.unit_id == unit_id))
+
+
+def _photosynthesis_stage(study, count):
+    from schulpilot.biology_followup_plan import ENTRY_PROMPTS
+    from schulpilot.db import Subject
+    from test_biology_first_entry_plan import CONTENT
+
+    with DB.begin() as db:
+        source = db.get(Material, study["materials"][0])
+        child = db.get(Child, source.child_id)
+        subject = db.scalar(select(Subject).where(Subject.title == "Biologie", Subject.owner_family_id.is_(None)))
+        assert subject is not None
+        child.preferences = {**child.preferences, "subject_question_counts": {subject.id: count}}
+        # Fill the artificial page enough for the ordinary planner to offer
+        # a next stage after crediting both earlier questions. These repeated
+        # headings are never considered new photosynthesis evidence.
+        source.subject, source.topic, source.subject_id = "Biologie", "Fotosynthese", subject.id
+        source.content = CONTENT + "\n" + ("Künstliches Glossar für die lokale Übung ohne weitere Sachbelege.\n" * 36)
+        # The remaining pages belong to no school day in this isolated test.
+        for material_id in study["materials"][1:]:
+            db.get(Material, material_id).school_day_id = None
+        entry = LearningUnit(child_id=source.child_id, school_day_id=source.school_day_id,
+                             material_id=source.id, status="completed", completed=int(now()), subject=source.subject,
+                             topic=source.topic, explanation="Künstliche Vorrunde.", provider="local",
+                             questions=[{"id": f"entry-{index}", "prompt": prompt, "type": "short",
+                                         "answer": answer, "options": [], "accepted": [], "hints": [],
+                                         "explanation": "Auf der künstlichen Heftseite belegt."}
+                                        for index, (prompt, answer) in enumerate(zip(
+                                            ENTRY_PROMPTS, ("Wurzeln", "Wachstum und Energie"), strict=True))])
+        db.add(entry)
+        db.flush()
+        db.add(UnitSource(unit_id=entry.id, material_id=source.id, revision=source.revision))
+        old = Attempt(unit_id=entry.id, question_id="entry-0", answer="Testantwort", outcome="correct")
+        db.add(old)
+        db.add(Attempt(unit_id=entry.id, question_id="entry-1", answer="Wachstum und Energie", outcome="correct"))
+        db.flush()
+        old_id = old.id
+    plan = create(study)
+    block = next(b for b in plan["blocks"] if b["id"] == plan["next_block_id"])
+    assert block["phase"] == "understand" and block["question_count"] == count
+    return block["id"], old_id
+
+
+@pytest.mark.parametrize("count", (3, 4, 5))
+def test_verified_longer_photosynthesis_uses_normal_manual_stage(study, stage_transport, monkeypatch, count):
+    from schulpilot.config import settings
+    from schulpilot.db import UsageBucket
+    from schulpilot.visual_reference_models import UnitVisualSnapshot
+
+    monkeypatch.setattr(study_path, "settings", replace(settings, extended_biology_study_enabled=True))
+    block, old_id = _photosynthesis_stage(study, count)
+    key = uuid.uuid4().hex
+    queued = generate(study, block, key)
+    assert queued.status_code == 202, queued.text
+    identifier = finish()
+    assert identifier == queued.json()["id"]
+    replay = generate(study, block, key)
+    assert replay.status_code == 202 and replay.json()["id"] == identifier
+    assert stage_transport["calls"] == []
+    with DB() as db:
+        job = db.get(Job, identifier)
+        assert job.status == "completed", job.error
+        uid = job.result["unit_id"]
+        unit = db.get(LearningUnit, uid)
+        assert unit.provider == "local" and len(unit.questions) == count
+        first = unit.questions[0]
+        visual = db.get(UnitVisualSnapshot, uid)
+        assert visual.status == "ready" and len(visual.question_steps) == count
+        usage = db.scalar(select(Usage).where(Usage.job_id == identifier))
+        assert (usage.status, usage.cost_source, usage.input_tokens, usage.output_tokens, usage.cost_micros) == (
+            "completed", "cancelled", 0, 0, 0)
+        assert usage.bucket_ids
+        for name in usage.bucket_ids:
+            bucket = db.get(UsageBucket, name)
+            assert (bucket.known_cost_micros, bucket.unknown_calls, bucket.encumbered_micros) == (0, 0, 0)
+        assert db.get(Attempt, old_id).answer == "Testantwort"
+    url = f"/api/units/{uid}"
+    page = study["client"].get(url)
+    assert page.status_code == 200 and len(page.json()["questions"]) == count
+    assert all(not {"answer", "hints"} & q.keys() and not q["explanation_steps"] for q in page.json()["questions"])
+    assert study["client"].post(f"{url}/start").status_code == 200
+    answered = study["client"].post(f"{url}/questions/{first['id']}/answer", json={"answer": first["answer"]})
+    assert answered.status_code == 200, answered.text
+    reopened = study["client"].get(url).json()["questions"]
+    assert reopened[0]["explanation_steps"] and len(reopened[0]["attempts"]) == 1
+    assert all(not q["explanation_steps"] for q in reopened[1:])
+
+
+@pytest.mark.parametrize("automatic,count,enabled", [(False, 4, False), (False, 2, True), (True, 4, True)])
+def test_longer_photosynthesis_gate_leaves_other_stage_dispatch_unchanged(study, stage_transport, monkeypatch,
+                                                                          automatic, count, enabled):
+    from schulpilot.config import settings
+
+    monkeypatch.setattr(study_path, "settings", replace(settings, extended_biology_study_enabled=enabled))
+    block, _ = _photosynthesis_stage(study, count)
+    queued = generate(study, block)
+    assert queued.status_code == 202, queued.text
+    if automatic:
+        with DB.begin() as db:
+            job = db.get(Job, queued.json()["id"])
+            job.payload = {**job.payload, "automatic_study_stage": True}
+    finish()
+    assert len(stage_transport["calls"]) == 1
+    assert stage_transport["calls"][0]["study_block"]["question_count"] == count
+
+
+@pytest.mark.parametrize("change", ("source", "history", "session"))
+def test_longer_photosynthesis_refuses_changed_publication_context(study, stage_transport, monkeypatch, change):
+    from schulpilot import providers
+    from schulpilot.config import settings
+    from schulpilot.db import Session
+
+    monkeypatch.setattr(study_path, "settings", replace(settings, extended_biology_study_enabled=True))
+    block, old_id = _photosynthesis_stage(study, 4)
+    queued = generate(study, block)
+    assert queued.status_code == 202, queued.text
+    identifier = queued.json()["id"]
+    validate = providers.validate_choice_variety
+
+    def change_after_render(questions):
+        validate(questions)
+        with DB.begin() as db:
+            if change == "source":
+                page = db.get(Material, study["materials"][0])
+                page.revision += 1
+            elif change == "session":
+                job = db.get(Job, identifier)
+                db.get(Session, job.payload["study_authority"]["session_id"]).revoked = True
+            else:
+                entry = db.get(LearningUnit, db.get(Attempt, old_id).unit_id)
+                db.add(LearningUnit(child_id=entry.child_id, school_day_id=entry.school_day_id,
+                                    subject="Biologie", topic="Weitere Runde", explanation="Künstlicher Verlauf.",
+                                    provider="local", questions=[{"id": "late", "prompt": questions[0]["prompt"]}]))
+
+    monkeypatch.setattr(providers, "validate_choice_variety", change_after_render)
+    finish()
+    assert stage_transport["calls"] == []
+    with DB() as db:
+        job = db.get(Job, identifier)
+        assert job.status == "failed" and not job.result
+        usage = db.scalar(select(Usage).where(Usage.job_id == identifier))
+        assert (usage.status, usage.cost_micros) == ("failed_not_sent", 0)
+        plan = db.get(SchoolDay, study["day_id"]).learning_plan
+        assert not next(b for b in plan["blocks"] if b["id"] == block)["unit_id"]
+        assert db.get(Attempt, old_id).answer == "Testantwort"

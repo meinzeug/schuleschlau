@@ -52,9 +52,17 @@ Aufgaben. Die lokale Ausgabe verwendet nur feste Tipps und die wörtliche
 Quelle als Rückmeldung. Künstlich gespeicherte Runden wurden über die
 Kinder-API geöffnet und beantwortet: Vor dem Antwortversuch ist keine Option
 als richtig markiert. Nach einer richtigen Antwort erscheint die Rückmeldung.
-Das prüft noch nicht die reguläre Vorbereitung, Veröffentlichung oder
-Grafiken dieser längeren Runden. Kinder sehen weiterhin nur den bestehenden
-Ablauf; eine Fachfreigabe folgt daraus nicht.
+In einer isolierten Installation kann `EXTENDED_BIOLOGY_STUDY_ENABLED=true`
+zusätzlich den regulären manuellen Lernreise-Start für diese eng geprüfte
+Fotosynthese-Etappe freigeben. Die Einstellung ist standardmäßig aus.
+Bei der Abnahme mit künstlichen Heftseiten übernahm der normale Plan die
+elterliche Vorgabe von drei, vier oder fünf Aufgaben; der Worker speicherte
+die lokal erstellte Runde mit ihren Grafiken, ohne einen KI-Anbieter
+aufzurufen. Die gewöhnlichen Freigabe-, Quoten- und Budgetprüfungen bleiben
+bestehen. Wird währenddessen die Quelle, der bisherige Aufgabenverlauf
+oder die Anmeldung geändert, bleibt der bisherige Lernstand erhalten und
+die neue Etappe wird verworfen. Automatische Runden, Zweierpfad und nicht
+passende Quellen laufen unverändert. Browser- und Fachfreigabe bleiben offen.
 
 Für den Spezialfall „unechte Brüche in gemischte Zahlen umwandeln“ ist die
 lokale Planung vorbereitet: Eine bestätigte Quelle muss das Verfahren
