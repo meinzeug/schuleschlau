@@ -1647,11 +1647,13 @@ def request_practice(
     p=Depends(child_user),
     db=Depends(get_db),
 ):
-    from .learning import get_unit
+    from .learning import get_unit, lock_evidence_writer
     from .materials import enqueue
 
-    unit = get_unit(db, p, unit_id, True)
-    db.execute(update(Child).where(Child.id == unit.child_id).values(grade=Child.grade))
+    unit = get_unit(db, p, unit_id, True, True, allow_deferred=True)
+    # The current request must still be authorized even when its key points
+    # to an earlier job. That job retains its original worker authority.
+    lock_evidence_writer(db, p, unit)
     child = db.get(Child, unit.child_id, populate_existing=True)
     if reason := continuation_block(db, unit, child, check_sources=False):
         raise HTTPException(409, reason)

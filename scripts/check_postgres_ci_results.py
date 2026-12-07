@@ -80,6 +80,9 @@ REQUIRED_LIFECYCLE_TESTS = {
     ("backend.tests.test_adaptive_plan", f"test_waiting_adaptive_retry_rechecks_current_session[{replay}]")
     for replay in (False, True)
 } | {
+    ("backend.tests.test_coaching_stages", f"test_waiting_coach_practice_rechecks_revoked_session[{replay}]")
+    for replay in (False, True)
+} | {
     ("backend.tests.test_study_path", f"test_waiting_study_path_writer_rechecks_access[{access}-{route}]")
     for access in ("revoked", "expired")
     for route in ("plan", "generate", "replay")

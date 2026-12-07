@@ -291,9 +291,13 @@ vorhandene `controller_jobs.authority` geprüft. Abmeldung, Ablauf, Widerruf ode
 geänderte Kind-/Familienzuordnung verhindern die weitere Übernahme. Eine bereits
 erfolgte Anbieterleistung bleibt korrekt abgerechnet. Idempotente Wiederaufnahme
 erhält die ursprüngliche Autorisierung; sie ersetzt diese nicht durch eine neue
-Sitzung. Alte gespeicherte Ergebnisse bleiben lesbar, ungebundene alte Aufträge
-erhalten keine nachträgliche Berechtigung. Diese Ergänzung betrifft den gezielten
-Anschlussauftrag; andere ältere Jobarten sind damit nicht pauschal neu geprüft.
+Sitzung. Auch der aufrufende Zugang wird nach der Rundensperre und der
+Kindersperre erneut geprüft, bevor ein Auftrag angelegt oder ein vorhandener
+Auftrag als Wiederholung zurückgegeben wird. Zwei künstliche PostgreSQL-Fälle
+bestätigen, dass ein zwischenzeitlicher Widerruf beide Aufrufe abweist.
+Alte gespeicherte Ergebnisse bleiben für berechtigte Sitzungen lesbar;
+ungebundene alte Aufträge erhalten keine nachträgliche Berechtigung.
+Andere ältere Jobarten sind damit nicht pauschal neu geprüft.
 
 ### Geprüfte Erweiterungsgrafiken in Anschlussübungen
 

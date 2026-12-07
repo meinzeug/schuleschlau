@@ -551,3 +551,63 @@ def test_real_deferred_provider_rejects_exercises_even_if_upstream_ignores_revie
     with pytest.raises(ProviderError):
         providers.request_provider(config, "coach", payload)
     assert len(sent) == 1  # no retry, no fallback, no second generation
+
+
+@pytest.mark.parametrize("replay", (False, True))
+def test_waiting_coach_practice_rechecks_revoked_session(deferred_review, replay):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from fastapi.testclient import TestClient
+    from schulpilot.db import Session, engine
+    from schulpilot.main import app
+    from sqlalchemy import event, update
+    from test_stage_evidence_writer_lock import wait_for_db_lock
+
+    if engine.dialect.name != "postgresql":
+        pytest.skip("requires PostgreSQL row-level locks")
+    client, unit_id, _, _, child, _, _ = deferred_review
+    key = "coach-waiting-practice"
+    if replay:
+        ask_practice(client, unit_id, key)
+
+    def saved(db):
+        item = db.get(UnitCoaching, unit_id)
+        return (copy.deepcopy(item.report), item.next_unit_id,
+                set(db.scalars(select(Job.id))), set(db.scalars(select(Usage.id))))
+
+    with DB() as db:
+        initial = saved(db)
+
+    def send():
+        with TestClient(app, headers=dict(client.headers)) as other:
+            return other.post(f"/api/units/{unit_id}/practice", headers={"Idempotency-Key": key})
+
+    waiting, writer_pid = Event(), []
+
+    def sql_gate(_conn, cursor, statement, _parameters, _context, _executemany):
+        if statement.lstrip().lower().startswith("update children"):
+            writer_pid.append(cursor.connection.info.backend_pid)
+            waiting.set()
+
+    with DB() as holder:
+        holder.execute(update(Child).where(Child.id == child["id"]).values(grade=Child.grade))
+        actor_id = holder.get(Child, child["id"]).user_id
+        event.listen(engine, "before_cursor_execute", sql_gate)
+        try:
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                future = pool.submit(send)
+                try:
+                    assert waiting.wait(8)
+                    wait_for_db_lock(writer_pid[0])
+                    with DB.begin() as revoker:
+                        revoker.execute(update(Session).where(Session.user_id == actor_id).values(revoked=True))
+                finally:
+                    holder.rollback()
+                response = future.result(timeout=15)
+        finally:
+            event.remove(engine, "before_cursor_execute", sql_gate)
+            holder.rollback()
+    assert response.status_code == 401, response.text
+    with DB() as db:
+        assert saved(db) == initial
