@@ -142,6 +142,27 @@ try {
     await graphic.first().waitFor({timeout:18000});
     assert.match(await accessibility(),solutionPattern);
     await screenshot('circuit-solution');
+    if(input.circuitAutomaticPath){
+      phase='circuit automatic round appears in the learning path';
+      const next = button('Weiterlernen');
+      for(let attempt=0;attempt<5;attempt++){
+        await open(input.circuitAutomaticPath);
+        try {
+          await text('Dein nächster Schritt').waitFor({timeout:5000});
+          await next.waitFor({timeout:5000});
+          break;
+        }catch(error){
+          if(attempt===4) throw error;
+        }
+      }
+      await tap(next);
+      await page.waitForURL(url=>url.pathname.startsWith('/unit/') && !url.pathname.endsWith('/'+input.unit),{timeout:18000});
+      await text('5 Aufgaben · Schritt für Schritt').waitFor({timeout:18000});
+      await screenshot('circuit-automatic-ready');
+      phase='circuit child chooses to start';
+      await tap(button('Einheit starten'));
+      await button(/^(Erst selbst probieren|Weiter zu den Übungen)$/).waitFor({timeout:18000});
+    }
     assert.deepEqual(errors,[]);
   }else{
     phase='wrong answer';

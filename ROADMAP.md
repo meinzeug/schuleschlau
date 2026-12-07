@@ -122,8 +122,13 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     Im 390-Pixel-Browser wurde das echte Paket mit künstlichem Material
     geöffnet: Nach Fehlversuch und Neuladen blieb die Grafik verborgen.
     Erst nach richtiger Antwort war sie über die Lösung sichtbar, mit
-    gezeichnetem geschlossenen Kontakt und leuchtender Lampe. Die Abnahme
-    auf einem physischen Gerät steht noch aus.
+    gezeichnetem geschlossenen Kontakt und leuchtender Lampe. In einem
+    zweiten 390-Pixel-Test führte der abgeschlossene Einstieg im Lernweg
+    zu einer vorbereiteten Fünferrunde. Beim Öffnen zeigte sie fünf Aufgaben
+    und null bearbeitete Aufgaben; erst „Einheit starten“ begann die Runde.
+    Der Test bestätigte null externe Aufrufe für diese Vorbereitung und
+    keine Antwort in der neuen Runde. Die Abnahme auf einem physischen
+    Gerät steht noch aus.
 
   - [x] **Tatsächliche Aufgabenzahl vor dem Öffnen einer Anschlussrunde zeigen.**
     Die Kindersicht zeigt die bestätigte Zahl der gespeicherten Runde und
