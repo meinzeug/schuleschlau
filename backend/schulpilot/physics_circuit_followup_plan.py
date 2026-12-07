@@ -95,7 +95,7 @@ def longer_plan(payload, previous_prompts, *, prior_sources):
     if len(tasks) < count:
         return None
     return {"revision": REVISION, "source_ref": source["ref"], "source_material_id": material,
-            "source_revision": revision, "source_digest": _digest(content),
+            "source_revision": revision, "source_digest": _digest(content), "base_excerpt": base_quote,
             "reference": {key: ref[key] for key in ("id", "version", "digest")}, "tasks": tasks[:count]}
 
 

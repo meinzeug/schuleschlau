@@ -98,6 +98,8 @@ def test_nonmatching_entry_and_other_practice_routes_are_left_alone():
 
 def test_confirmed_artificial_page_and_registered_circuit_reference_are_accepted(household):
     from schulpilot.db import DB, Material
+    from schulpilot.physics_circuit_followup_output import render
+    from schulpilot.physics_circuit_followup_visuals import open_switch_solution
     from schulpilot.source_lineage import learning_source
     from schulpilot.visual_references import candidates
 
@@ -117,6 +119,10 @@ def test_confirmed_artificial_page_and_registered_circuit_reference_are_accepted
         plan = longer_plan(payload, PREVIOUS, prior_sources=bound)
         assert plan["source_material_id"] == page.id and len(plan["tasks"]) == 5
         validate_plan(plan, payload, PREVIOUS, prior_sources=bound)
+        data = render(plan, payload, PREVIOUS, prior_sources=bound)
+        proof = open_switch_solution(plan, payload, PREVIOUS, data["questions"][0], prior_sources=bound)
+        assert proof["reference"]["digest"] == reference["digest"]
+        assert proof["block"]["source_excerpt"] in safe["content"]
 
 
 @pytest.mark.parametrize("count", (3, 4, 5))
@@ -206,3 +212,25 @@ def test_child_sees_only_exact_source_feedback_after_correct_answer(household):
         assert [(a.answer, a.outcome, a.assisted) for a in saved] == [
             (wrong, "incorrect", False), (task["answer"], "correct", True),
         ]
+
+
+def test_only_the_open_switch_task_can_receive_its_exact_solution_visual():
+    from schulpilot.physics_circuit_followup_output import render
+    from schulpilot.physics_circuit_followup_visuals import open_switch_solution
+
+    payload = _payload()
+    plan = longer_plan(payload, PREVIOUS, prior_sources=PRIOR)
+    data = render(plan, payload, PREVIOUS, prior_sources=PRIOR)
+    question = data["questions"][0]
+    proof = open_switch_solution(plan, payload, PREVIOUS, question, prior_sources=PRIOR)
+    assert proof["source_ref"] == "p1" and proof["block"]["source_excerpt"] == BASE
+    assert proof["block"]["variant"] == "open" and proof["block"]["disclosure"] == "solution"
+    assert proof["reference"] == plan["reference"]
+    assert proof["question_id"] == question["id"]
+    for changed in [*data["questions"][1:], {**question, "prompt": "Was passiert beim geschlossenen Schalter?"},
+                    {**question, "explanation": "Der Schalter liefert Energie."}]:
+        with pytest.raises(ValueError, match="passt nicht"):
+            open_switch_solution(plan, payload, PREVIOUS, changed, prior_sources=PRIOR)
+    payload["visual_context"]["sources"][0]["revision"] += 1
+    with pytest.raises(ValueError, match="nicht mehr"):
+        open_switch_solution(plan, payload, PREVIOUS, question, prior_sources=PRIOR)
