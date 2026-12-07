@@ -7,6 +7,7 @@ import copy
 
 from .biology_entry_plan import REVISION as ENTRY_REVISION
 from .biology_photosynthesis_facts import source_facts
+from .package_prepared_graphics import _digest
 from .package_prepared_photosynthesis import REFERENCE, bases, study_scope
 
 REVISION = "photosynthesis-followup-plan-1"
@@ -95,6 +96,14 @@ def longer_plan(payload, previous, *, prior_sources):
         return None
     plan = entry["biology_followup_plan"]
     context = payload["visual_context"]
+    references = [row for row in context.get("references", []) if row.get("id") == REFERENCE]
+    if len(references) != 1:
+        return None
+    reference = references[0]
+    if (reference.get("subject") != "Biologie" or type(reference.get("version")) is not int
+            or reference["version"] < 1 or not isinstance(reference.get("digest"), str)
+            or not reference["digest"]):
+        return None
     matches = [row for row in context.get("sources", []) if row.get("ref") == plan["source_ref"]]
     if len(matches) != 1 or not isinstance(plan["source_ref"], str) or not plan["source_ref"]:
         return None
@@ -119,8 +128,25 @@ def longer_plan(payload, previous, *, prior_sources):
                           "answer": options[correct], "options": list(options), "accepted": [],
                           "hints": [hint], "fact_id": fact_id, "source_excerpt": facts[fact_id]})
         return {"revision": LONGER_REVISION, "entry_revision": ENTRY_REVISION,
-                "source_ref": source["ref"], "source_revision": revision, "tasks": tasks}
+                "source_ref": source["ref"], "source_material_id": material, "source_revision": revision,
+                "source_digest": _digest(source["content"]),
+                "reference": {key: reference[key] for key in ("id", "version", "digest")}, "tasks": tasks}
     return None
+
+
+def validate_longer_plan(saved, payload, previous, *, prior_sources):
+    """Match the whole local plan against fresh scope and evidence.
+
+    The caller must reload authorized sources and history; the digest is an
+    equality check, not an authorization or a signature.
+    """
+    expected = longer_plan(payload, previous, prior_sources=prior_sources)
+    try:
+        valid = isinstance(saved, dict) and expected is not None and _digest(saved) == _digest(expected)
+    except (TypeError, ValueError):
+        valid = False
+    if not valid:
+        raise ValueError("Der vorbereitete längere Biologielernweg ist nicht mehr gültig.")
 
 
 def bind_schema(schema, plan, *, indexed):

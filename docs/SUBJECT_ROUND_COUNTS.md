@@ -46,7 +46,9 @@ Die Fotosynthese-Folgerunde besitzt außerdem einen isoliert geprüften
 Planer für drei bis fünf Aufgaben nach dem bekannten Einstieg. Er verlangt
 dieselbe bestätigte Seitenrevision und eine wörtlich belegte, eigenständige
 Aussage je Aufgabe. Andere Seiten oder wiederholte Aussagen füllen fehlende
-Belege nicht auf. Dieser Teil ist noch nicht mit dem Anbieter, mit Grafiken
+Belege nicht auf. Erneutes Prüfen des Plans erkennt unter anderem eine andere
+Seite, veränderten Seiteninhalt, eine geänderte Grafikreferenz und umsortierte
+Aufgaben. Dieser Teil ist noch nicht mit dem Anbieter, mit Grafiken
 oder mit dem Speichern einer Runde verbunden. Kinder sehen weiterhin nur
 den bestehenden Ablauf; eine Fachfreigabe folgt daraus nicht.
 

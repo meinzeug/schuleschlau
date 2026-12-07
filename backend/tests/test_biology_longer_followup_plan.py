@@ -3,7 +3,14 @@
 import copy
 
 import pytest
-from schulpilot.biology_followup_plan import ENTRY_PROMPTS, LONGER_REVISION, fixed_tasks, longer_plan, prepare
+from schulpilot.biology_followup_plan import (
+    ENTRY_PROMPTS,
+    LONGER_REVISION,
+    fixed_tasks,
+    longer_plan,
+    prepare,
+    validate_longer_plan,
+)
 from schulpilot.package_prepared_photosynthesis import REFERENCE
 from test_biology_first_entry_plan import CONTENT
 
@@ -75,3 +82,34 @@ def test_history_source_identity_and_phase_have_to_match():
     context["sources"].pop()
     payload["study_block"]["mode"] = "recall"
     assert longer_plan(payload, PREVIOUS, prior_sources=PRIOR_SOURCES) is None
+
+
+@pytest.mark.parametrize("change", ("answers", "reordered", "source_page", "content", "count", "reference",
+                                   "reference_digest", "wrong_revision_type", "history"))
+def test_longer_plan_rechecks_exact_scope_evidence_and_tasks(change):
+    payload = _request(5)
+    prior = list(PREVIOUS)
+    sources = set(PRIOR_SOURCES)
+    saved = longer_plan(payload, prior, prior_sources=sources)
+    validate_longer_plan(saved, payload, prior, prior_sources=sources)
+    if change == "answers":
+        saved["tasks"][2]["answer"] = "Die Wurzeln"
+    elif change == "reordered":
+        saved["tasks"].reverse()
+    elif change == "source_page":
+        payload["visual_context"]["sources"][0]["material_id"] = "replacement"
+        sources = {("replacement", 3)}
+    elif change == "content":
+        payload["visual_context"]["sources"][0]["content"] = CONTENT + "\nZusätzliche Zeile."
+    elif change == "count":
+        payload["study_block"]["question_count"] = 4
+    elif change == "reference":
+        payload["visual_context"]["references"] = []
+    elif change == "reference_digest":
+        payload["visual_context"]["references"][0]["digest"] = "different"
+    elif change == "wrong_revision_type":
+        saved["source_revision"] = 3.0
+    elif change == "history":
+        prior.append("Eine inzwischen gespeicherte Aufgabe")
+    with pytest.raises(ValueError, match="nicht mehr gültig"):
+        validate_longer_plan(saved, payload, prior, prior_sources=sources)
