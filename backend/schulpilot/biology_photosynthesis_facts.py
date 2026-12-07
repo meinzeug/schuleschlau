@@ -32,10 +32,16 @@ def source_facts(content, process_quote):
             boundary = max(content.rfind(mark, 0, match.start()) for mark in ("\n", ".", "!", "?"))
             prefix = content[boundary + 1:match.start()]
             suffix = content[match.end():match.end() + 90]
-            if (re.search(r"\b(?:falsch\w*|gegenbeispiel|fehler\w*|irrtum|nicht|niemals|keinesfalls)\b", prefix, re.I)
-                    or re.match(r"\s*(?:dies(?:e|er|es)?|das)\s+(?:aussage\s+)?ist\s+falsch\b", suffix, re.I)
+            preceding = content[max(0, match.start() - 120):match.start()].rstrip()
+            # A matching fragment in a quotation or exercise is not a premise.
+            # Accept a standalone sentence or a new line beneath an ordinary heading.
+            if (prefix.strip()
+                    or preceding.endswith(":")
+                    or re.match(r"[ \t]*[?„“”«»‹›\"')\]]", suffix)
+                    or re.match(r"\s*(?:dies(?:e|er|es)?|das)\s+(?:aussage\s+)?ist\s+"
+                                r"(?:falsch|nicht\s+richtig|nicht\s+wahr|unbewiesen)\b", suffix, re.I)
                     or re.search(r"\b(?:falsch|gegenbeispiel|irrtum|widerlegt)\s*[.!:]\s*$",
-                                 content[max(0, match.start() - 120):match.start()], re.I)):
+                                 preceding, re.I)):
                 continue
             facts.append({"id": identifier, "quote": match.group(0), "revision": REVISION})
     return facts

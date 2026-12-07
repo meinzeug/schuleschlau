@@ -253,6 +253,7 @@ def test_followup_real_provider_adapter_keeps_choice_contract_and_source_bound_g
         "missing_water",
         "missing_sugar_use",
         "negated_fact",
+        "quoted_fact",
         "missing_process",
         "prior_questions",
         "other_source",
@@ -271,6 +272,10 @@ def test_unconfirmed_or_nonfirst_material_never_manufactures_fixed_questions(cha
         source["content"] = source["content"].replace("Den Zucker nutzt die Pflanze für Wachstum und Energie.", "")
     elif change == "negated_fact":
         source["content"] = source["content"].replace("Pflanzen nehmen Wasser", "Pflanzen nehmen kein Wasser")
+    elif change == "quoted_fact":
+        source["content"] = source["content"].replace(
+            "Pflanzen nehmen Wasser mit ihren Wurzeln auf.",
+            "Diskutiert die Behauptung: „Pflanzen nehmen Wasser mit ihren Wurzeln auf.“")
     elif change == "missing_process":
         source["content"] = source["content"].replace("Dabei entsteht Sauerstoff, der an die Luft gelangt.", "")
     elif change == "prior_questions":

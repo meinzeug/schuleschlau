@@ -822,6 +822,14 @@ Bei der Bestandsaufnahme vom 31.10. waren physische Android- und aktuelle sichtb
 
 ## Lernqualität und fachliche Sicherheit
 
+- [x] **Zitate und Prüfaufforderungen nicht als Biologie-Fakten übernehmen.**
+  Die eng belegte Fotosynthese-Vorbereitung verwendet für ihre Zusatzfakten
+  nur selbstständige Aussagesätze. Als Frage, Zitat, Prüfaufforderung oder
+  ausdrücklicher Widerspruch markierte Sätze begründen keine feste Aufgabe.
+  Künstliche Seiten prüfen diesen Fall im Quellenfilter und beim ersten
+  Biologie-Einstieg. Eigenständige Sätze bleiben auch nach gewöhnlichen
+  Überschriften verwendbar. Das ist keine allgemeine OCR- oder Fachabnahme.
+
 - [x] **Widersprüchliche Bruchtipps bei geprüfter Auswahlaufgabe abfangen.**
   Fordert ein Tipp bei einem nachgewiesenen Bruch-mal-Ganzzahl-Ergebnis
   fälschlich zum Multiplizieren beider Bruchteile oder mit einem anderen Faktor

@@ -27,6 +27,13 @@ def test_source_facts_are_versioned_literal_and_bound_to_the_same_process_source
     "Falsch: Pflanzen nehmen Wasser mit ihren Wurzeln auf.",
     "Das ist falsch.\nPflanzen nehmen Wasser mit ihren Wurzeln auf.",
     "Ein Fehler: Pflanzen nehmen Wasser mit ihren Wurzeln auf.",
+    f"Stimmt diese Behauptung: {WATER}",
+    f"Diskutiere mit deiner Gruppe: {WATER}",
+    f"Beispiel für eine unbewiesene Aussage: {WATER}",
+    f"„{WATER}“",
+    f"{WATER}?",
+    f"{WATER} Das ist nicht richtig.",
+    f"Markiere die richtige Aussage:\n{WATER}",
     WATER + " Diese Aussage ist falsch.",
     "Der grüne Blattfarbstoff nimmt keine Lichtenergie auf.",
     "Den Zucker nutzt die Pflanze nicht für Wachstum und Energie.",
@@ -35,3 +42,9 @@ def test_negated_or_retracted_fact_cannot_be_a_supported_anchor(statement):
     content = PROCESS + "\n\n" + statement
     assert not source_facts(content, PROCESS)
     assert not supports_anchor(content, PROCESS, statement)
+    assert not supports_anchor(content, PROCESS, WATER)
+
+
+def test_standalone_facts_can_share_a_line_or_follow_a_heading():
+    content = f"{PROCESS}\n\nWas die Pflanze braucht\n  {WATER} {PIGMENT}"
+    assert [fact["id"] for fact in source_facts(content, PROCESS)] == ["water_roots", "light_pigment"]
