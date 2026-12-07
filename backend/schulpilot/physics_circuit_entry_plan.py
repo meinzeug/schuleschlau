@@ -134,3 +134,30 @@ def bind_partition(saved, payload, previous_prompts, partition_plan):
             or part["question_count"] != len(unit["questions"])):
         raise ValueError(ERROR)
     return PackageOutput.model_validate({"units": [{**unit, "group_id": group["id"]}]}).model_dump(mode="json")
+
+
+def checked_partition(db, child, saved, payload, previous_prompts, partition_plan):
+    """Recheck server-owned inputs before storing/rendering any private proof.
+
+    The caller owns the child lock and still has to recheck the school-day
+    reservation. Return plain package data and a separate private proof.
+    """
+    from sqlalchemy import select
+
+    from .db import LearningUnit, Material
+    from .learning_entry import guard_entry_context
+    from .visual_reference_models import VisualReference
+    from .visual_references import digest, guard_context
+
+    if (child is None or child.id != partition_plan.get("child_id")
+            or any(unit.questions for unit in db.scalars(select(LearningUnit).where(LearningUnit.child_id == child.id)))):
+        raise ValueError(ERROR)
+    data = bind_partition(saved, payload, previous_prompts, partition_plan)
+    page = db.get(Material, saved["source_material_id"], populate_existing=True)
+    guard_context(db, child.id, payload["visual_context"])
+    guard_entry_context(db, child, payload, [page])
+    ref = saved["reference"]
+    stored = db.get(VisualReference, (ref["id"], ref["version"]), populate_existing=True)
+    if stored is None or ref["digest"] != stored.digest or digest(stored.recipe) != stored.digest:
+        raise ValueError(ERROR)
+    return data, closed_lamp_solution(saved, payload, previous_prompts, data["units"][0]["questions"][1])

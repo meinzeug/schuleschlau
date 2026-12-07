@@ -132,3 +132,51 @@ def test_closed_lamp_pair_roundtrips_in_exact_private_part_receipt():
     state["package_outputs"]["0"]["output"]["units"][0]["questions"].reverse()
     with pytest.raises(ValueError, match="nicht mehr"):
         package_partitions.validated_parts(state, compiled)
+
+
+@pytest.mark.parametrize("change", ("none", "revision", "recipe", "history", "ownership"))
+def test_checked_private_entry_rederives_current_child_source_and_recipe(household, change):
+    from schulpilot import learning_entry, visual_references
+    from schulpilot.db import DB, Child, LearningUnit, Material
+    from schulpilot.physics_circuit_entry_plan import checked_partition
+    from schulpilot.source_lineage import learning_source
+    from schulpilot.visual_reference_models import VisualReference
+    from test_package_partitions import group, plan
+
+    child_id = household[1]["id"]
+    with DB.begin() as db:
+        child = db.get(Child, child_id)
+        page = Material(child_id=child_id, subject="Physik", topic="Stromkreis",
+                        title="Künstliche Stromkreisseite", content=CONTENT,
+                        confirmed=True, status="confirmed", revision=2)
+        db.add(page)
+        db.flush()
+        safe = {**learning_source(db, page, revision=2), "id": page.id, "subject": page.subject, "topic": page.topic}
+        selected = group([safe])
+        reserved = plan([safe], [selected], child_id=child_id)
+        payload = {"function": "package", "package_partition": 0, "package_plan_digest": reserved["digest"],
+                   "selected_groups": [selected]}
+        payload = visual_references.with_visual_context(db, child, payload, [page], groups=[selected])
+        payload = learning_entry.with_learning_entry(db, child, payload, [page], groups=[selected], enabled=True)
+        payload = learning_entry.limit_partition_probes(payload)
+        saved = entry_plan(payload, [])
+        assert saved is not None, payload["learning_entry"]
+        data, proof = checked_partition(db, child, saved, payload, [], reserved)
+        assert proof["question_id"] == data["units"][0]["questions"][1]["id"]
+        assert proof["block"]["variant"] == "closed"
+        if change == "none":
+            return
+        if change == "ownership":
+            reserved = plan([safe], [selected], child_id="foreign-child")
+        elif change == "recipe":
+            ref = saved["reference"]
+            db.get(VisualReference, (ref["id"], ref["version"])).recipe = {"unexpected": True}
+        elif change == "history":
+            db.add(LearningUnit(child_id=child_id, material_id=page.id, subject="Physik", topic="Künstlich",
+                                explanation="Alte künstliche Runde.", questions=[data["units"][0]["questions"][0]],
+                                provider="local", synthetic=True))
+        else:
+            page.revision += 1
+        db.flush()
+        with pytest.raises(ValueError):
+            checked_partition(db, child, saved, payload, [], reserved)
