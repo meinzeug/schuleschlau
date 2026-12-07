@@ -49,8 +49,11 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     Öffnen erhalten. Das Kind konnte danach zwei unterschiedliche
     aufgabenbezogene Hinweise abrufen und selbst erneut antworten.
     Eine richtige Wiederholung wurde von einer unabhängigen richtigen
-    Antwort unterschieden. Schmale Browseransicht und Anwendung
-    desselben Wissens auf eine neue Aufgabe sind nicht abgenommen.
+    Antwort unterschieden. Bei 390 Pixeln wurde der Ablauf im echten
+    Browser geprüft: falsche Antwort, Wiederöffnen vor der Bestätigung,
+    zwei verschiedene Tipps, richtige Wiederholung mit Hilfe und danach
+    eine unabhängig richtige Antwort zu einem anderen Teilthema.
+    Die Anwendung desselben Wissens auf eine neue Aufgabe bleibt offen.
     Lokale Grafikbelege binden jede Lösung an ihren eigenen bestätigten
     Satz und verwerfen vertauschte Aufgaben. Die zusätzlichen Szenen
     sind nur für diesen geprüften Plan im Referenzkatalog hinterlegt.

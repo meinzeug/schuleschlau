@@ -62,7 +62,11 @@ aufzurufen. Die gewöhnlichen Freigabe-, Quoten- und Budgetprüfungen bleiben
 bestehen. Wird währenddessen die Quelle, der bisherige Aufgabenverlauf
 oder die Anmeldung geändert, bleibt der bisherige Lernstand erhalten und
 die neue Etappe wird verworfen. Automatische Runden, Zweierpfad und nicht
-passende Quellen laufen unverändert. Browser- und Fachfreigabe bleiben offen.
+passende Quellen laufen unverändert. Bei 390 Pixeln wurde im Browser
+geprüft, dass ein Fehlversuch nach dem Wiederöffnen noch sichtbar ist,
+zwei verschiedene Tipps abrufbar sind und eine richtige Wiederholung mit
+Hilfe von einer unabhängigen Folgeantwort unterschieden wird. Transfer
+auf eine neue Aufgabe zum selben Teilthema und Fachfreigabe bleiben offen.
 
 Für den Spezialfall „unechte Brüche in gemischte Zahlen umwandeln“ ist die
 lokale Planung vorbereitet: Eine bestätigte Quelle muss das Verfahren
