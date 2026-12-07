@@ -101,8 +101,11 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     das Lampenbild erst nach der richtigen Antwort und blendet es bei
     veralteter Quelle aus, ohne Antworten zu löschen. Die ausgeschaltete
     Option und andere Paketformen behalten den bisherigen Ablauf.
-    Ein vollständiger Browserlauf für genau dieses Paket und die
-    Abnahme auf einem physischen Gerät stehen noch aus.
+    Im 390-Pixel-Browser wurde das echte Paket mit künstlichem Material
+    geöffnet: Nach Fehlversuch und Neuladen blieb die Grafik verborgen.
+    Erst nach richtiger Antwort war sie über die Lösung sichtbar, mit
+    gezeichnetem geschlossenen Kontakt und leuchtender Lampe. Die Abnahme
+    auf einem physischen Gerät steht noch aus.
 
   - [x] **Tatsächliche Aufgabenzahl vor dem Öffnen einer Anschlussrunde zeigen.**
     Die Kindersicht zeigt die bestätigte Zahl der gespeicherten Runde und
