@@ -64,6 +64,13 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
   vorbereitung angepasst; Lernbeginn und weitere Antworten bleiben bewusst.
   [Architektur, Reihenfolge und offene Abnahme](docs/AUTO_ROUND_PLAN_2026_11_28.md).
 
+  - [x] **Laufende Lernrunde nach Sitzungsentzug nicht mehr verändern.**
+    Pause, Einführung und Lernzeiterfassung prüfen nach einer Wartezeit
+    den Zugang erneut. In sechs künstlichen PostgreSQL-Fällen wurden weder
+    Lernzeit hinzugefügt noch Pause oder Einführung gespeichert.
+    Berechtigte parallele Rückmeldungen zur Lernzeit zählen weiterhin nicht
+    doppelt. Andere Schreibwege und Geräte bleiben separat zu prüfen.
+
   - [x] **Startanfragen nach Sitzungsentzug nicht mehr ausführen.**
     Der Server prüft beim Öffnen, Fortsetzen und erneuten Startaufruf nach
     der Sperrwartezeit nochmals Sitzung und Kinderzugang. Künstliche

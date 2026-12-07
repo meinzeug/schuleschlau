@@ -1691,6 +1691,7 @@ def start(unit_id: str, p=Depends(child_user), db=Depends(get_db),
 @router.post("/units/{unit_id}/pause")
 def pause(unit_id: str, p=Depends(child_user), db=Depends(get_db)):
     unit = get_unit(db, p, unit_id, True, True)
+    lock_evidence_writer(db, p, unit)
     if unit.status == "active":
         unit.status = "paused"
         unit.heartbeat = int(now())
@@ -1702,9 +1703,9 @@ def pause(unit_id: str, p=Depends(child_user), db=Depends(get_db)):
 @router.post("/units/{unit_id}/heartbeat")
 def heartbeat(unit_id: str, data: s.HeartbeatRequest | None = None, p=Depends(child_user), db=Depends(get_db)):
     unit = get_unit(db, p, unit_id, True, True)
-    # Serialize activity across this child's devices/units. Two open exercises
-    # must never earn two minutes in the same minute of wall-clock time.
-    db.execute(update(Child).where(Child.id == unit.child_id).values(grade=Child.grade))
+    # Keep one Child lock across devices and revalidate the session before
+    # crediting time or returning private progress.
+    lock_evidence_writer(db, p, unit)
     prefs = s.Preferences(**db.get(Child, unit.child_id).preferences)
     stamp = int(now())
     if unit.status == "active":
@@ -1790,6 +1791,7 @@ def explanation(unit_id: str, data: s.ExplanationRequest | None = None, p=Depend
 @router.post("/units/{unit_id}/introduction")
 def introduction(unit_id: str, p=Depends(child_user), db=Depends(get_db)):
     unit = get_unit(db, p, unit_id, True, True)
+    lock_evidence_writer(db, p, unit)
     if unit.status != "active":
         raise HTTPException(409, "Bitte die Einheit zuerst starten oder fortsetzen.")
     if not unit.introduction_seen:

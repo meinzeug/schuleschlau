@@ -213,25 +213,12 @@ def test_excessively_long_historical_number_does_not_block_start(study):
     assert "practice_evidence_may_have_changed" not in result.json()
 
 
-@pytest.mark.skipif(engine.dialect.name != "postgresql", reason="Requires real PostgreSQL Unit and Session rows")
-@pytest.mark.parametrize("initial,access", [
-    ("not_started", "revoked"), ("paused", "expired"), ("active", "revoked"), ("completed", "revoked"),
-])
-def test_waiting_start_rechecks_session_and_access_before_round_changes(study, initial, access):
+def _wait_for_unit_then_change_access(study, unit_id, action, access):
+    """Perform a real Unit-lock wait before changing the artificial session."""
     from schulpilot.db import Child, Family, Session, now
     from sqlalchemy import event, update
     from test_stage_evidence_writer_lock import wait_for_db_lock
 
-    _, unit_id, _ = prepared(study)
-    with DB.begin() as db:
-        unit = db.get(LearningUnit, unit_id)
-        unit.status = initial
-        if initial == "completed":
-            unit.completed = int(now())
-            db.add(Attempt(unit_id=unit_id, question_id="evidence", answer="ja", outcome="correct", assisted=False))
-        db.flush()
-        before = tuple(db.scalar(select(func.count()).select_from(model)) for model in (Activity, Job, Usage, Attempt))
-    assert study["client"].get(f"/api/units/{unit_id}").status_code == 200
     waiting, backend_pids = Event(), []
 
     def sql_gate(_conn, cursor, statement, _parameters, _context, _executemany):
@@ -239,16 +226,16 @@ def test_waiting_start_rechecks_session_and_access_before_round_changes(study, i
             backend_pids.append(cursor.connection.info.backend_pid)
             waiting.set()
 
-    def start():
+    def perform():
         with TestClient(app, headers=dict(study["client"].headers)) as client:
-            return client.post(f"/api/units/{unit_id}/start")
+            return client.post(f"/api/units/{unit_id}/{action}")
 
     with DB() as holder:
         holder.execute(update(LearningUnit).where(LearningUnit.id == unit_id).values(status=LearningUnit.status))
         event.listen(engine, "before_cursor_execute", sql_gate)
         try:
             with ThreadPoolExecutor(max_workers=1) as pool:
-                waiting_start = pool.submit(start)
+                waiting_operation = pool.submit(perform)
                 try:
                     assert waiting.wait(15)
                     wait_for_db_lock(backend_pids[0])
@@ -260,14 +247,63 @@ def test_waiting_start_rechecks_session_and_access_before_round_changes(study, i
                             revoke.get(Family, child.family_id).expires = int(now()) - 1
                 finally:
                     holder.rollback()
-                result = waiting_start.result(timeout=15)
+                result = waiting_operation.result(timeout=15)
         finally:
             holder.rollback()
             event.remove(engine, "before_cursor_execute", sql_gate)
+
+    return result
+
+
+@pytest.mark.skipif(engine.dialect.name != "postgresql", reason="Requires real PostgreSQL Unit and Session rows")
+@pytest.mark.parametrize("initial,access", [
+    ("not_started", "revoked"), ("paused", "expired"), ("active", "revoked"), ("completed", "revoked"),
+])
+def test_waiting_start_rechecks_session_and_access_before_round_changes(study, initial, access):
+    from schulpilot.db import now
+
+    _, unit_id, _ = prepared(study)
+    with DB.begin() as db:
+        unit = db.get(LearningUnit, unit_id)
+        unit.status = initial
+        if initial == "completed":
+            unit.completed = int(now())
+            db.add(Attempt(unit_id=unit_id, question_id="evidence", answer="ja", outcome="correct", assisted=False))
+        db.flush()
+        before = tuple(db.scalar(select(func.count()).select_from(model)) for model in (Activity, Job, Usage, Attempt))
+    assert study["client"].get(f"/api/units/{unit_id}").status_code == 200
+    result = _wait_for_unit_then_change_access(study, unit_id, "start", access)
 
     assert result.status_code == (401 if access == "revoked" else 410)
     assert "questions" not in result.json()
     with DB() as db:
         unit = db.get(LearningUnit, unit_id)
         assert unit.status == initial and unit.heartbeat is None
+        assert tuple(db.scalar(select(func.count()).select_from(model)) for model in (Activity, Job, Usage, Attempt)) == before
+
+
+@pytest.mark.skipif(engine.dialect.name != "postgresql", reason="Requires real PostgreSQL Unit and Session rows")
+@pytest.mark.parametrize("action", ["heartbeat", "pause", "introduction"])
+@pytest.mark.parametrize("access", ["revoked", "expired"])
+def test_waiting_active_round_write_rechecks_session_and_access(study, action, access):
+    from schulpilot.db import now
+
+    _, unit_id, _ = prepared(study)
+    heartbeat = int(now()) - 10
+    with DB.begin() as db:
+        unit = db.get(LearningUnit, unit_id)
+        unit.status, unit.heartbeat = "active", heartbeat
+        unit.active_seconds, unit.segment_seconds = 42, 17
+        unit.introduction_seen = False
+        db.flush()
+        before = tuple(db.scalar(select(func.count()).select_from(model)) for model in (Activity, Job, Usage, Attempt))
+    assert study["client"].get(f"/api/units/{unit_id}").status_code == 200
+    result = _wait_for_unit_then_change_access(study, unit_id, action, access)
+    assert result.status_code == (401 if access == "revoked" else 410)
+    assert not {"questions", "learning_time", "active_seconds_approx"} & result.json().keys()
+    with DB() as db:
+        unit = db.get(LearningUnit, unit_id)
+        assert (unit.status, unit.heartbeat, unit.active_seconds, unit.segment_seconds, unit.introduction_seen) == (
+            "active", heartbeat, 42, 17, False,
+        )
         assert tuple(db.scalar(select(func.count()).select_from(model)) for model in (Activity, Job, Usage, Attempt)) == before

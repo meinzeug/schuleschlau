@@ -77,6 +77,11 @@ REQUIRED_LIFECYCLE_TESTS = {
      f"test_waiting_start_rechecks_session_and_access_before_round_changes[{case}]")
     for case in ("not_started-revoked", "paused-expired", "active-revoked", "completed-revoked")
 } | {
+    ("backend.tests.test_prepared_round_start_evidence",
+     f"test_waiting_active_round_write_rechecks_session_and_access[{access}-{action}]")
+    for access in ("revoked", "expired")
+    for action in ("heartbeat", "pause", "introduction")
+} | {
     ("backend.tests.test_stage_evidence_writer_lock", f"{name}[controller_{kind}]")
     for name in (
         "test_publication_first_keeps_writer_waiting_and_later_start_warns",

@@ -217,7 +217,10 @@ der Rundensperre erneut, auch wenn der Aufruf eine bereits aktive oder
 abgeschlossene Runde wieder öffnen würde. Ist die Sitzung in der Wartezeit
 widerrufen worden oder der Zugang abgelaufen, werden weder Rundeninhalte
 ausgeliefert noch Startaktivität oder Lernzeit erzeugt. Die Prüfung umfasst
-auch eine pausierte Runde, nicht pauschal alle anderen Schreibaktionen.
+auch eine pausierte Runde. Beim Pausieren, beim Bestätigen der Einführung
+und bei der laufenden Lernzeiterfassung wird derselbe Zugang nach dem Warten
+erneut geprüft. Die gemeinsame Sperre für gültige Lernzeitmeldungen mehrerer
+Geräte bleibt bestehen. Das ist keine Abnahme aller Schreibaktionen.
 
 Beim ausdrücklichen Start wird der private Marker für eine noch nicht
 begonnene Runde direkt vor deren Aktivierung erneut beobachtet. Wenn erst nach
