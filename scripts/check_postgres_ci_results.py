@@ -53,6 +53,9 @@ REQUIRED_LIFECYCLE_TESTS = {
     for damage in ("revision", "unconfirmed", "foreign")
     for route in ("job", "reused")
 } | {
+    ("backend.tests.test_notebook_completed_link_origin",
+     "test_linked_intent_with_both_origin_markers_missing_holds_only_automatic_job"),
+} | {
     ("backend.tests.test_automatic_evidence_guard", f"test_grade_revision_during_automatic_preparation[{when}]")
     for when in ("building_payload", "provider_call")
 } | {

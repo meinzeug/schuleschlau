@@ -236,10 +236,12 @@ def completed_hold(db, job, child):
         return None
     payload = job.payload if isinstance(job.payload, dict) else {}
     legacy = isinstance(job.idempotency, str) and _legacy_auto_key(job.idempotency)
-    if "automatic_notebook_intent" not in payload and not legacy:
+    # As in the worker, a persisted link is enough to recognize an
+    # apparently ordinary job as automatic, even when both markers are gone.
+    intents = list(db.scalars(select(NotebookAutoIntent).where(NotebookAutoIntent.job_id == job.id).limit(2)))
+    if not intents and "automatic_notebook_intent" not in payload and not legacy:
         return None
     hold = {"material_id": None}
-    intents = list(db.scalars(select(NotebookAutoIntent).where(NotebookAutoIntent.job_id == job.id).limit(2)))
     if len(intents) != 1:
         return hold
     intent = intents[0]

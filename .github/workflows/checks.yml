@@ -130,6 +130,7 @@ jobs:
           'backend/tests/test_nonfinite_attempt_time.py::test_affected_round_stays_readable_with_unknown_attempt_and_assessment_times[nan]'
           backend/tests/test_retention_family_call_race.py::test_page_retention_defers_newly_linked_unit_until_next_ordered_pass
           backend/tests/test_notebook_auto_learning_status.py::test_secondary_source_must_be_current_before_offering_round
+          backend/tests/test_notebook_completed_link_origin.py::test_linked_intent_with_both_origin_markers_missing_holds_only_automatic_job
           'backend/tests/test_operations.py::test_expired_evidence_waits_for_child_without_blocking_another_child[child]'
           'backend/tests/test_operations.py::test_expired_evidence_waits_for_child_without_blocking_another_child[unit]'
           'backend/tests/test_fraction_practice_extended_worker.py::test_child_request_uses_exact_approved_plan_or_retains_two_task_path[three]'

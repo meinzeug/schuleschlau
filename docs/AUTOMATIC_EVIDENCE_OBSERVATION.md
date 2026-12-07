@@ -369,6 +369,13 @@ Unverknüpfte manuelle Aufträge bleiben unverändert. Fehlen bei alten
 Aufträgen sowohl die Verknüpfung als auch die interne Kennung, ist die
 Herkunft weiterhin nicht zuverlässig feststellbar.
 
+Auch der alte direkte Auftragslink für Kinder prüft die gespeicherte
+Intent-Verknüpfung, wenn beide Kennzeichnungen im Auftrag fehlen. Ein noch
+verknüpfter widersprüchlicher Auftrag hält sein Ergebnis zurück, statt sich
+als manueller Auftrag auszugeben. Ein echter manueller Auftrag ohne
+Verknüpfung und die Elternansicht bleiben unverändert. Die Prüfung
+schreibt weder das gespeicherte Ergebnis um noch startet sie etwas neu.
+
 ### Automatische Folgeetappen und Abrechnung bei Preisüberschreitung
 
 Der automatische Tagesplan sperrt vor der Reservierung zusätzlich Benutzer
