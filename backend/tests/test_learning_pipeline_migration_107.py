@@ -118,6 +118,7 @@ def test_learning_pipeline_migration_retains_history_seeds_and_scoped_cascades(t
     def assert_seeds(con):
         from schulpilot.competences import VERSION, catalogue, seed_connection
         from schulpilot.learning_labs import references as lab_references
+        from schulpilot.physics_circuit_followup_visuals import private_scene_recipes
         from schulpilot.visual_references import BUNDLE, digest, seed
 
         definitions = catalogue()
@@ -131,7 +132,15 @@ def test_learning_pipeline_migration_retains_history_seeds_and_scoped_cascades(t
             with Session(bind=con, join_transaction_mode="create_savepoint") as db:
                 seed(db)
                 db.commit()
-        expected = [*json.loads(BUNDLE.read_text())["references"], *lab_references()]
+        private = private_scene_recipes()
+        assert {row["id"] for row in private} == {
+            "physics.circuit.practice.battery", "physics.circuit.practice.wires",
+            "physics.circuit.practice.lamp", "physics.circuit.practice.path",
+            "physics.circuit.practice.recall_closed",
+        }
+        assert all(row["version"] == 1 and row["scope"] == "unit_composition_only"
+                   and row["subjects"] == [] and row["planner"] for row in private)
+        expected = [*json.loads(BUNDLE.read_text())["references"], *lab_references(), *private]
         assert {(row["id"], row["version"]): (row["digest"], row["recipe"]) for row in rows(con, "visual_reference_versions")} == {
             (row["id"], row["version"]): (digest(row), row) for row in expected
         }
