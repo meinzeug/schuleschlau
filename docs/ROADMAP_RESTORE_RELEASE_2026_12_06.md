@@ -8,6 +8,23 @@ künstliche Releases und, wo genannt, simulierte Dienste. Kein Zugriff auf die
 Produktionsdatenbank, keine Kopie produktiver Sicherungen, kein Deployment
 und kein produktiver Rückweg wurden für diesen Bericht ausgeführt.
 
+## Nachprüfung am 07.12.2026
+
+Auf `8afb9adc` bestand der lokale Wechsel alt → neu → alt erneut mit
+echter API, echtem Worker, Caddy über Loopback, temporären
+systemd-Benutzereinheiten und isoliertem PostgreSQL. Die künstlichen
+Lernrunden blieben lesbar; die anonyme Gegenprobe blieb gesperrt. Der
+vollständige lokale PostgreSQL-Prüfblock bestätigte 153 eindeutige Fälle,
+darunter den neuen Nur-Lese-Test für das Löschjournal. Das sind keine
+Nachweise für den echten Installer, produktive Systemdienste oder eine
+lückenlose Journalhistorie.
+
+Die Operationsprüfung nimmt zusätzlich die gezielten Fehlerfälle des
+Aktivierers und die Auswahl der Wiederherstellungs-Runtime auf. Sie
+prüfen unter anderem, dass ein fehlgeschlagener Wechsel die Schreibdienste
+nicht erneut startet und ein vermeintlich passender, aber unvollständiger
+Lesestand abgewiesen wird. Diese Fälle verwenden simulierte Dienste.
+
 ## Wiederherstellung bleibt offen
 
 - Der bereits dokumentierte Wiederherstellungscheck nach Version

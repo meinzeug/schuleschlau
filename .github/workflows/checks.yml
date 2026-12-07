@@ -40,6 +40,10 @@ jobs:
           scripts/tests/test_audit_maven_licenses.py
           scripts/tests/test_audit_codex_container_packages.py
           scripts/tests/test_audit_flutter_license_evidence.py
+      - name: Check that activation failures leave writers stopped
+        run: >-
+          python -m pytest -q scripts/tests/test_activation_failure_quiescence.py
+          scripts/tests/test_restore_release_guard.py
       - name: Check loss and tampering in synthetic erasure journals
         run: >-
           python -m pytest -q scripts/tests/test_audit_erasure_journal.py
