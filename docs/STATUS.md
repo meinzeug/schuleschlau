@@ -1,6 +1,33 @@
 # Produktions- und Prüfstand
 
-**Aktualisierung 29.11.2026:** Aktiv ist Release
+**Aktualisierung 07.12.2026:** Auf `schuleschlau.dorfspy.de` ist Release
+`20261207T154802Z-238176ce` mit Version `1.38.177+332` und Quellcommit
+`238176ce7fa6f39ae45e5be925be82fbd8ef9c8b` aktiv. Der öffentliche
+Healthcheck meldete genau diese Version und Quelle. Startseite, Datenschutz
+und Impressum antworteten mit HTTP 200. API, Worker, Caddy, Fotodienst,
+Repair und Sicherungstimer waren aktiv. Die sechs neuen optionalen Schalter
+für Brüche, Fotosynthese und Stromkreise waren in API und Worker nicht
+aktiviert.
+
+Die öffentliche [Direct-APK](https://schuleschlau.dorfspy.de/downloads/schulpilot-android.apk)
+entspricht vollständig dem lokal signierten Build; SHA-256:
+`8ea7c86974ce3ea6a17c7de42ef093b11d767f502ac0b398adcb46abdcbf2ec7`.
+Das Signaturzertifikat entspricht dem der Vorgängerversion. Kein
+Play-Store-Upload und kein Android-Gerätetest für dieses Update.
+Alle 11 Jobs der [Release-CI](https://github.com/meinzeug/schuleschlau/actions/runs/47848064241)
+und alle 22 lokalen Browserfälle des Webbuilds bestanden.
+
+Die unabhängige Wiederherstellungsroutine zum neuen Quellstand bestand
+vor der Freischaltung eine authentifizierte Wiederherstellung in einer
+separaten temporären Datenbank. Nach der Freischaltung liefen eine neue
+verschlüsselte Serversicherung und eine weitere isolierte
+Serverwiederherstellung erfolgreich. Das vorherige Release bleibt als
+Rückkehrziel erhalten. Es gab keinen tatsächlichen Rückweg im laufenden
+Betrieb, keinen unabhängigen Offsite-Restore und keinen Nachweis einer
+lückenlosen historischen Löschjournal-Kette. Der planmäßige Offsite-Abgleich
+der Sicherung nach der Freischaltung stand bei dieser Prüfung noch aus.
+
+**Vorheriger Stand 29.11.2026:** Aktiv war Release
 `20261129T065516Z-a4bd7474`, Version `1.38.176+331`, Quellcommit
 `a4bd7474ae192ba0c7f7e12a34ea33a5d43cac7f`. API, Worker, Repair-Dienste und
 Restore-Timer sind aktiv; die Startseite wurde im Browser geöffnet. Die
