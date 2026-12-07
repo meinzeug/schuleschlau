@@ -72,8 +72,8 @@ def candidates(db, subject, text="", *, package_prepared=False, decimal_prepared
                 continue
         if row.id in ("math.fraction.wholes_remainder", "math.fraction.expansion", "math.fraction.integer_product", "math.fraction.reduction", "math.fraction.comparison", "math.multiples.common", "math.multiples.verified_sequence", "math.divisibility.verified_product", "math.divisibility.verified_set", "biology.photosynthesis.light_capture", "biology.photosynthesis.stem_water", "biology.photosynthesis.root_water", "biology.photosynthesis.sugar_use"):
             continue  # Only the dedicated Unit proof binder may offer this recipe.
-        # AI exploration templates are NEVER a vetted source-bound recipe.
-        if recipe.get("scope") == "exploration_only":
+        # These recipes require their dedicated selection, not a generic prompt.
+        if recipe.get("scope") in ("exploration_only", "longer_biology_only"):
             continue
         if canonical_profile(subject) not in recipe["subjects"] and "*" not in recipe["subjects"]:
             continue
@@ -434,6 +434,8 @@ def validate_steps(db, steps, subject, context, *, question=None, group_id=None,
         if (not selection or not isinstance(stored.recipe, dict) or
                 selection.get("digest") != stored.digest or digest(stored.recipe) != stored.digest):
             raise ValueError("Die ausgewählte Grafikreferenz wurde geändert oder ist beschädigt.")
+        if stored.recipe.get("scope") == "longer_biology_only":
+            raise ValueError("Diese Fotosynthese-Grafik benötigt ihren eigenen geprüften Plan.")
         texts = [refs[ref]["content"] for ref in step.source_refs]
         # The generated prose never serves as new source evidence for its graphic.
         fake = question or {"prompt": "", "type": "short", "answer": "", "accepted": []}
@@ -610,14 +612,25 @@ def _hydrate(steps, context):
     return result
 
 
-def remember(db, unit, data, payload):
+def remember(db, unit, data, payload, *, longer_biology=None):
     context = payload.get("visual_context")
     if context is None:
+        if longer_biology is not None:
+            raise ValueError("Für den Fotosynthese-Plan fehlt der geprüfte Grafikkontext.")
         return
     guard_context(db, unit.child_id, context)
     signature = digest([[row.get("material_id") or row.get("reference_id"), row.get("revision") or row.get("version"), row["content"]] for row in context["sources"]])
     reason, steps, question_steps = context.get("reason"), [], {}
-    if context.get("required"):
+    if longer_biology is not None:
+        from .biology_longer_visuals import validate as validate_longer
+
+        validate_longer(db, data, context, **longer_biology)
+        keys = ("subject", "topic", "explanation", "questions")
+        if digest({key: getattr(unit, key) for key in keys}) != digest({key: data[key] for key in keys}):
+            raise ValueError("Die gespeicherten Aufgaben stimmen nicht mit den Fotosynthese-Belegen überein.")
+        steps = _hydrate(data["explanation_steps"], context)
+        question_steps = {question["id"]: _hydrate(question["explanation_steps"], context) for question in unit.questions}
+    elif context.get("required"):
         try:
             validate_output(db, data, payload)
             steps = _hydrate(data.get("explanation_steps"), context)

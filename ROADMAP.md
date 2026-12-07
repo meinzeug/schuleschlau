@@ -54,8 +54,13 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     Antwort unterschieden. Schmale Browseransicht und Anwendung
     desselben Wissens auf eine neue Aufgabe sind nicht abgenommen.
     Lokale Grafikbelege binden jede Lösung an ihren eigenen bestätigten
-    Satz und verwerfen vertauschte Aufgaben. Die drei zusätzlichen
-    Szenen sind noch nicht im Referenzkatalog hinterlegt.
+    Satz und verwerfen vertauschte Aufgaben. Die zusätzlichen Szenen
+    sind nur für diesen geprüften Plan im Referenzkatalog hinterlegt.
+    Beim Öffnen sind nur die Wiederholung vom bekannten Einstieg, nicht
+    die Lösungen sichtbar. Nach richtiger Antwort erscheint die passende
+    Grafik. Bei Änderung der Heftseite blendet die App die alte Grafik aus,
+    die gespeicherte Antwort bleibt erhalten. Der reguläre Erstellungsweg
+    ist noch nicht angebunden.
 
   - [x] **Tatsächliche Aufgabenzahl vor dem Öffnen einer Anschlussrunde zeigen.**
     Die Kindersicht zeigt die bestätigte Zahl der gespeicherten Runde und

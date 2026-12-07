@@ -359,6 +359,50 @@
       "variant": null
     },
     {
+      "id": "biology.photosynthesis.carbon_to_leaves",
+      "version": 1,
+      "subjects": ["Biologie"],
+      "kind": "scene",
+      "purpose": "Die wörtlich belegte Aufnahme von Kohlenstoffdioxid aus der Luft durch die Blätter.",
+      "terms": [],
+      "interaction": "Die Stationen nacheinander betrachten.",
+      "scope": "longer_biology_only",
+      "variant": null
+    },
+    {
+      "id": "biology.photosynthesis.requires_light",
+      "version": 1,
+      "subjects": ["Biologie"],
+      "kind": "scene",
+      "purpose": "Die wörtlich belegte Abhängigkeit der Fotosynthese von Licht.",
+      "terms": [],
+      "interaction": "Die Stationen nacheinander betrachten.",
+      "scope": "longer_biology_only",
+      "variant": null
+    },
+    {
+      "id": "biology.photosynthesis.starting_materials",
+      "version": 1,
+      "subjects": ["Biologie"],
+      "kind": "scene",
+      "purpose": "Die wörtlich belegten Ausgangsstoffe der Fotosynthese.",
+      "terms": [],
+      "interaction": "Die Stationen nacheinander betrachten.",
+      "scope": "longer_biology_only",
+      "variant": null
+    },
+    {
+      "id": "biology.photosynthesis.prior_sugar",
+      "version": 1,
+      "subjects": ["Biologie"],
+      "kind": "scene",
+      "purpose": "Den vorangegangenen Beleg zur Nutzung von Zucker als Einstieg wiederholen.",
+      "terms": [],
+      "interaction": "Die Stationen nacheinander betrachten.",
+      "scope": "longer_biology_only",
+      "variant": null
+    },
+    {
       "id": "biology.photosynthesis.exchange",
       "version": 1,
       "subjects": ["Biologie"],

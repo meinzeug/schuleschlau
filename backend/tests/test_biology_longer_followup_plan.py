@@ -255,3 +255,78 @@ def test_larger_local_round_has_one_distinct_solution_graphic_per_verified_fact(
     plan["tasks"][2]["fact_id"] = "water_roots"
     with pytest.raises(ValueError, match="nicht mehr gültig"):
         longer_solution_proofs(plan, payload, PREVIOUS, prior_sources=PRIOR_SOURCES)
+
+
+@pytest.mark.parametrize("count", (3, 4, 5))
+def test_longer_scenes_persist_only_with_dedicated_checked_context(household, count):
+    from conftest import HEADERS
+    from fastapi.testclient import TestClient
+    from schulpilot import visual_references
+    from schulpilot.biology_longer_visuals import LONGER_REFERENCES, render
+    from schulpilot.db import DB, Child, LearningUnit, Material, UnitSource
+    from schulpilot.learning import unit_data
+    from schulpilot.main import app
+
+    pupil = household[1]["id"]
+    payload = _request(count)
+    with DB.begin() as db:
+        child = db.get(Child, pupil)
+        source = Material(child_id=pupil, title="Künstliche Grafikseite", subject="Biologie",
+                          topic="Fotosynthese", content=CONTENT, confirmed=True, status="confirmed")
+        db.add(source)
+        db.flush()
+        incoming = {k: v for k, v in payload.items() if k != "visual_context"}
+        original = visual_references.with_visual_context(db, child, incoming, [source])
+        previous_sources = {(source.id, source.revision)}
+        offered = {ref["id"] for ref in original["visual_context"]["references"]}
+        assert REFERENCE in offered
+        assert not offered & set(LONGER_REFERENCES.values())
+        plan = longer_plan(original, PREVIOUS, prior_sources=previous_sources)
+        data, visual = render(db, plan, original, PREVIOUS, prior_sources=previous_sources)
+        assert not set(LONGER_REFERENCES.values()) & {ref["id"] for ref in
+               visual_references.candidates(db, "Biologie", CONTENT, package_prepared=True)}
+        request = {**original, "visual_context": visual}
+        with pytest.raises(ValueError, match="eigenen geprüften Plan"):
+            visual_references.validate_output(db, data, request)
+        assert visual["sources"][0]["material_id"] == source.id
+        assert len(visual["sources"]) == 1
+        unit = LearningUnit(**{k: data[k] for k in ("subject", "topic", "explanation", "questions")},
+                            child_id=pupil, status="active", introduction_seen=True, provider="local", synthetic=True)
+        db.add(unit)
+        db.flush()
+        uid, source_id = unit.id, source.id
+        db.add(UnitSource(unit_id=uid, material_id=source.id, revision=source.revision))
+        validation = {"saved": plan, "payload": original, "previous": PREVIOUS, "prior_sources": previous_sources}
+        wrong = copy.deepcopy(data)
+        wrong["questions"][2]["explanation_steps"] = wrong["questions"][0]["explanation_steps"]
+        with pytest.raises(ValueError, match="bestätigten längeren Fotosynthese-Plan"):
+            visual_references.remember(db, unit, wrong, request, longer_biology=validation)
+        visual_references.remember(db, unit, data, request, longer_biology=validation)
+    with DB() as db:
+        unit = db.get(LearningUnit, uid)
+        view = unit_data(db, unit)
+        assert view["explanation_visual_status"] == "ready"
+        assert view["explanation_steps"][0]["reference"]["id"] == LONGER_REFERENCES["sugar_use"]
+        assert all(not q["explanation_steps"] for q in view["questions"])
+        parent_view = unit_data(db, unit, include_answers=True)
+        assert parent_view["questions"][2]["explanation_steps"][0]["reference"]["id"] == LONGER_REFERENCES["carbon_leaves"]
+
+    with TestClient(app, headers=HEADERS) as client:
+        login = client.post("/api/auth/login", json={"username": "test-child", "password": "secure-child-pass-123"})
+        assert login.status_code == 200
+        client.headers["Authorization"] = "Bearer " + login.json()["token"]
+        url = f"/api/units/{uid}"
+        for task in plan["tasks"][:3]:
+            answered = client.post(f"{url}/questions/{task['id']}/answer", json={"answer": task["answer"]})
+            assert answered.status_code == 200, answered.text
+        reopened = client.get(url)
+        assert reopened.status_code == 200
+        questions = reopened.json()["questions"]
+        assert questions[2]["explanation_steps"][0]["reference"]["id"] == LONGER_REFERENCES["carbon_leaves"]
+        assert all(not q["explanation_steps"] for q in questions[3:])
+        with DB.begin() as db:
+            db.get(Material, source_id).revision += 1
+        changed = client.get(url)
+        assert changed.status_code == 200
+        assert all(not q["explanation_steps"] for q in changed.json()["questions"])
+        assert len(changed.json()["questions"][2]["attempts"]) == 1
