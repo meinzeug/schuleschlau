@@ -31,9 +31,13 @@ API und Worker als inaktiv, während eine unabhängige Verbindung in eine
 künstliche Tabelle schreibt, ohne abzuschließen. Die Datenbankprobe sieht
 die offene Transaktion, nach Rücknahme nur noch die untätige Verbindung
 und nach deren Ende keine fremde Sitzung mehr. Sie liest dafür nur
-Summen, keine SQL-Texte. Prepared Transactions waren in diesem Testcluster
-deaktiviert; ihr Gegenversuch mit aktiviertem Mechanismus und ein
-dauerhafter Schreibstopp auf beiden Hosts sind weiterhin offen.
+Summen, keine SQL-Texte. Der separate Prüflauf aktiviert vorbereitete
+Transaktionen nur im isolierten Cluster. Eine vorbereitete Schreibtransaktion
+bleibt nach Schließen ihrer Verbindung nur noch in `pg_prepared_xacts`
+sichtbar; es wird keine fremde Sitzung mehr gezählt. Ihre Rücknahme löscht
+den Eintrag und lässt die künstliche Tabelle unverändert. Normale
+Testcluster behalten die deaktivierte Einstellung. Ein dauerhafter
+Schreibstopp auf beiden Hosts ist weiterhin offen.
 
 ## Wiederherstellung bleibt offen
 

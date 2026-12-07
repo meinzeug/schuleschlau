@@ -95,6 +95,9 @@ def main():
         f"postgresql+psycopg://{quote(username, safe='')}@/schulpilot_isolated_test"
         f"?host={quote(str(sock), safe='')}&port=55440"
     )
+    # Only the disposable cluster can opt into this fixture capability.
+    # No caller-supplied PostgreSQL flags or values are interpolated.
+    prepared_slots = 2 if os.environ.get("SCHULPILOT_TEST_PREPARED_XACT") == "1" else 0
     start_attempted = started = False
     try:
         subprocess.run(
@@ -121,7 +124,8 @@ def main():
                 "-l",
                 str(root / "postgres.log"),
                 "-o",
-                f"-F -k {shlex.quote(str(sock))} -c listen_addresses='' -c unix_socket_permissions=0700 -p 55440",
+                (f"-F -k {shlex.quote(str(sock))} -c listen_addresses='' -c unix_socket_permissions=0700"
+                 f" -c max_prepared_transactions={prepared_slots} -p 55440"),
                 "-w",
                 "start",
             ],

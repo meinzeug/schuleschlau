@@ -27,20 +27,23 @@ class PostgresCiResultsTest(unittest.TestCase):
                     report.write_text(f"<testsuites><testsuite>{bad}</testsuite></testsuites>")
                     check.verify_first_install(report)
 
-    def test_restore_evidence_requires_both_exact_successful_cases(self):
+    def test_restore_evidence_requires_all_exact_successful_cases(self):
         with tempfile.TemporaryDirectory() as directory:
             report = Path(directory) / "erasure-audit.xml"
             audit = ('<testcase classname="scripts.tests.test_audit_erasure_journal" '
                      'name="test_real_postgres_read_only_comparison" />')
             writer = ('<testcase classname="scripts.tests.test_restore_independent_writer" '
                       'name="test_stopped_units_do_not_hide_an_independent_postgres_writer" />')
-            good = audit + writer
+            prepared = ('<testcase classname="scripts.tests.test_restore_independent_writer" '
+                        'name="test_detached_prepared_writer_is_not_counted_as_a_connected_session" />')
+            good = audit + writer + prepared
             report.write_text(f"<testsuites><testsuite>{good}</testsuite></testsuites>")
-            self.assertEqual(check.verify_erasure_audit(report), 2)
-            for bad in ("", audit, writer, audit + audit, writer + writer,
+            self.assertEqual(check.verify_erasure_audit(report), 3)
+            for bad in ("", audit + writer, audit + prepared, writer + prepared,
+                        audit + writer + writer,
                         good.replace("read_only", "sqlite"),
                         good.replace("scripts.tests", "wrong.module"),
-                        *(audit + writer.replace(" />", f"><{tag} /></testcase>")
+                        *(audit + writer + prepared.replace(" />", f"><{tag} /></testcase>")
                           for tag in ("skipped", "failure", "error"))):
                 with self.subTest(case=bad), self.assertRaises(ValueError):
                     report.write_text(f"<testsuites><testsuite>{bad}</testsuite></testsuites>")

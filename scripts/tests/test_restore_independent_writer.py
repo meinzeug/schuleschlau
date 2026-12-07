@@ -1,5 +1,6 @@
 """Reproduce the difference between stopped units and a drained test database."""
 import os
+from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -29,7 +30,8 @@ def observe(connection_parameters):
         """).fetchone()
 
 
-def test_stopped_units_do_not_hide_an_independent_postgres_writer(monkeypatch):
+@pytest.fixture
+def parameters(monkeypatch):
     url_string = os.environ.get("TEST_DATABASE_URL")
     if not url_string:
         pytest.skip("Requires the isolated PostgreSQL runner")
@@ -52,7 +54,13 @@ def test_stopped_units_do_not_hide_an_independent_postgres_writer(monkeypatch):
         assert control.execute(
             "SELECT current_database(), inet_server_addr(), current_setting('data_directory')"
         ).fetchone() == (DATABASE, None, str(socket.parent / "database"))
-    assert observe(parameters) == (0, 0, 0, False)
+    return parameters
+
+
+def test_stopped_units_do_not_hide_an_independent_postgres_writer(parameters):
+    initial = observe(parameters)
+    assert initial[:3] == (0, 0, 0)
+    prepared_enabled = initial[3]
 
     # The release's current service check sees precisely its two inactive
     # fixture units, and does not ask PostgreSQL about a separate connection.
@@ -67,15 +75,40 @@ def test_stopped_units_do_not_hide_an_independent_postgres_writer(monkeypatch):
         control.execute("CREATE TABLE restore_writer_fixture (value integer)")
     try:
         with psycopg.connect(**parameters) as independent:
-            assert observe(parameters) == (1, 0, 0, False)
+            assert observe(parameters) == (1, 0, 0, prepared_enabled)
             independent.execute("INSERT INTO restore_writer_fixture VALUES (1)")
             require_stopped_writers(run=fake_systemd)
-            assert observe(parameters) == (1, 1, 0, False)
+            assert observe(parameters) == (1, 1, 0, prepared_enabled)
             independent.rollback()
-            assert observe(parameters) == (1, 0, 0, False)
-        assert observe(parameters) == (0, 0, 0, False)
+            assert observe(parameters) == (1, 0, 0, prepared_enabled)
+        assert observe(parameters) == (0, 0, 0, prepared_enabled)
         with psycopg.connect(**parameters) as control:
             assert control.execute("SELECT count(*) FROM restore_writer_fixture").fetchone() == (0,)
     finally:
         with psycopg.connect(**parameters) as cleanup:
             cleanup.execute("DROP TABLE restore_writer_fixture")
+
+def test_detached_prepared_writer_is_not_counted_as_a_connected_session(parameters):
+    assert observe(parameters) == (0, 0, 0, True), "Enable prepared transactions only in this test cluster"
+    with psycopg.connect(**parameters) as control:
+        control.execute("CREATE TABLE restore_prepared_fixture (value integer)")
+    xid = psycopg.Xid(42, "restore-test-global", "fixture-branch")
+    prepared = False
+    try:
+        with closing(psycopg.connect(**parameters)) as writer:
+            writer.tpc_begin(xid)
+            writer.execute("INSERT INTO restore_prepared_fixture VALUES (1)")
+            assert observe(parameters) == (1, 1, 0, True)
+            writer.tpc_prepare()
+            prepared = True
+        assert observe(parameters) == (0, 0, 1, True)
+        with psycopg.connect(**parameters) as control:
+            assert control.execute("SELECT count(*) FROM restore_prepared_fixture").fetchone() == (0,)
+    finally:
+        if prepared:
+            with closing(psycopg.connect(**parameters)) as resolver:
+                resolver.tpc_rollback(xid)
+        with psycopg.connect(**parameters) as cleanup:
+            assert cleanup.execute("SELECT count(*) FROM restore_prepared_fixture").fetchone() == (0,)
+            cleanup.execute("DROP TABLE restore_prepared_fixture")
+    assert observe(parameters) == (0, 0, 0, True)

@@ -51,9 +51,11 @@ def test_clean_environment_uses_unix_socket():
         name, remote, data = connection.execute("SELECT current_database(), inet_server_addr(), current_setting('data_directory')").fetchone()
         assert name == "schulpilot_isolated_test" and remote is None
         assert Path(data).parent == Path(os.environ["HOME"])
+        assert connection.execute("SHOW max_prepared_transactions").fetchone() == ("0",)
 ''')
     env = {**os.environ, 'TMPDIR': '/dev/shm', 'SCHULPILOT_TEST_MIGRATED_WORKER': '1',
-           'SCHULPILOT_TEST_CADDY_REAL_API': '1', 'PGHOSTADDR': '127.0.0.1', 'PGSERVICE': 'synthetic-invalid',
+           'SCHULPILOT_TEST_CADDY_REAL_API': '1', 'SCHULPILOT_TEST_PREPARED_XACT': 'synthetic-invalid',
+           'PGHOSTADDR': '127.0.0.1', 'PGSERVICE': 'synthetic-invalid',
            'PGSERVICEFILE': '/synthetic-invalid', 'PGOPTIONS': '-c default_transaction_read_only=on',
            'PGSSLMODE': 'disable', 'LD_LIBRARY_PATH': '/synthetic-invalid',
            'PYTHONSTARTUP': '/synthetic-invalid', 'PYTEST_ADDOPTS': '--invalid-synthetic-flag'}

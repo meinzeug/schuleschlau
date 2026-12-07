@@ -241,6 +241,8 @@ def verify_erasure_audit(path):
     return _verify_dedicated_cases(path, (
         ("scripts.tests.test_audit_erasure_journal", "test_real_postgres_read_only_comparison"),
         ("scripts.tests.test_restore_independent_writer", "test_stopped_units_do_not_hide_an_independent_postgres_writer"),
+        ("scripts.tests.test_restore_independent_writer",
+         "test_detached_prepared_writer_is_not_counted_as_a_connected_session"),
     ), "restore-evidence")
 
 
