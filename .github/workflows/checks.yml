@@ -154,6 +154,8 @@ jobs:
           'backend/tests/test_stage_evidence_writer_lock.py::test_writer_first_changes_marker_before_publication[controller_visual_example]'
           'backend/tests/test_stage_evidence_writer_lock.py::test_waiting_evidence_action_rechecks_revoked_session[controller_explain]'
           'backend/tests/test_stage_evidence_writer_lock.py::test_waiting_evidence_action_rechecks_revoked_session[controller_visual_example]'
+          'backend/tests/test_stage_evidence_writer_lock.py::test_waiting_evidence_action_rechecks_revoked_session[controller_offer_break]'
+          'backend/tests/test_stage_evidence_writer_lock.py::test_waiting_evidence_action_rechecks_revoked_session[controller_recommend_resource]'
           backend/tests/test_job_interruption_race_roadmap.py::test_interrupted_package_never_publishes_a_late_provider_result
           backend/tests/test_job_interruption_race_roadmap.py::test_completed_package_wins_over_an_already_selected_reaper
           backend/tests/test_package_worker_process_restart.py::test_real_worker_kill_preserves_parts_and_requires_explicit_retry

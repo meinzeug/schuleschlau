@@ -38,7 +38,7 @@ def call(study, unit_id, kind):
             return client.post(path + "/questions/evidence/answer", json={"answer": "nein"})
         if kind == "hint":
             return client.post(path + "/questions/evidence/hint")
-        if kind in ("controller_explain", "controller_visual_example"):
+        if kind.startswith("controller_"):
             return client.post(path + "/learning-session/action", json={
                 "kind": kind.removeprefix("controller_"), "revision": 0, "request_key": "test-stage-help-action",
             })
@@ -169,7 +169,8 @@ def test_writer_first_changes_marker_before_publication(study, stage_transport, 
     assert len(stage_transport["calls"]) == 1
 
 
-@pytest.mark.parametrize("kind", ["answer", "hint", "explanation", "controller_explain", "controller_visual_example"])
+@pytest.mark.parametrize("kind", ["answer", "hint", "explanation", "controller_explain", "controller_visual_example",
+                                  "controller_offer_break", "controller_recommend_resource"])
 def test_waiting_evidence_action_rechecks_revoked_session(study, kind):
     from schulpilot.db import Child, Session, User
     from sqlalchemy import update
@@ -200,9 +201,10 @@ def test_waiting_evidence_action_rechecks_revoked_session(study, kind):
             holder.rollback()
     assert response.status_code == 401, response.text
     with DB() as db:
+        assert db.get(LearningUnit, unit_id).status == "active"
         assert len(list(db.scalars(select(Attempt).where(Attempt.unit_id == unit_id)))) == 1
         assert not list(db.scalars(select(Activity).where(Activity.unit_id == unit_id,
-            Activity.kind.in_(("answer", "hint", "explanation")))))
+            Activity.kind.in_(("answer", "hint", "explanation", "unit_paused")))))
         assert not db.scalar(select(LearningEvent.id).where(
             LearningEvent.unit_id == unit_id, LearningEvent.kind == "action_selected"))
 

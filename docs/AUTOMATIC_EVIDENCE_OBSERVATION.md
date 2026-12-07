@@ -126,8 +126,11 @@ probieren“ kann nach einer anderen Erklärung Unterstützung erfassen. Dieser
 Aufruf und sein Replay warten daher ebenfalls auf die Kindersperre und
 prüfen die Anmeldung neu. In zwei künstlichen PostgreSQL-Fällen beließ ein
 Sitzungswiderruf Fragen, Antworten, Hilfebelege und den gespeicherten
-Schritt unverändert. Andere Aktionen und die vollständige Evidenzversion
-bleiben separat zu prüfen.
+Schritt unverändert. Auch die übrigen Auswahlen am selben Aktions-Endpunkt
+prüfen den Kinderzugang nach Unit → Child erneut. Die zusätzlichen
+PostgreSQL-Fälle decken Pause und das Anzeigen passender Lerntipps ab; eine
+widerrufene Sitzung speichert weder Aktionsmarker noch Pause. Andere
+Endpunkte und die vollständige Evidenzversion bleiben separat zu prüfen.
 
 ## Für einen belastbaren Versionszähler noch abzudecken
 
