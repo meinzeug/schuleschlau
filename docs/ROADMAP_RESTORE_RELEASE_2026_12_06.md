@@ -25,6 +25,16 @@ prüfen unter anderem, dass ein fehlgeschlagener Wechsel die Schreibdienste
 nicht erneut startet und ein vermeintlich passender, aber unvollständiger
 Lesestand abgewiesen wird. Diese Fälle verwenden simulierte Dienste.
 
+Ein zusätzlicher Gegenversuch auf dem isolierten PostgreSQL-Cluster
+belegt die Grenze der Dienstprüfung: Die simulierte Statusausgabe meldet
+API und Worker als inaktiv, während eine unabhängige Verbindung in eine
+künstliche Tabelle schreibt, ohne abzuschließen. Die Datenbankprobe sieht
+die offene Transaktion, nach Rücknahme nur noch die untätige Verbindung
+und nach deren Ende keine fremde Sitzung mehr. Sie liest dafür nur
+Summen, keine SQL-Texte. Prepared Transactions waren in diesem Testcluster
+deaktiviert; ihr Gegenversuch mit aktiviertem Mechanismus und ein
+dauerhafter Schreibstopp auf beiden Hosts sind weiterhin offen.
+
 ## Wiederherstellung bleibt offen
 
 - Der bereits dokumentierte Wiederherstellungscheck nach Version
