@@ -570,10 +570,26 @@ def view(day_id: str, p=Depends(authenticated), db=Depends(get_db)):
     return path_data(db, day, child)
 
 
+def _study_writer_child(db, p, child_id, *, automatic=False):
+    from .security import child_access, lock_session_after_child
+
+    lock_session_after_child(db, p.user.id, p.session.id)
+    if p.user.role not in (("child", "parent") if automatic else ("child",)):
+        raise HTTPException(403, "Nur mit einem Kinderzugang verfügbar.")
+    child = db.get(Child, child_id, populate_existing=True)
+    family = db.get(Family, child.family_id, populate_existing=True) if child else None
+    if not child or not family:
+        raise HTTPException(404, "Kind nicht gefunden.")
+    if family.expires and family.expires < now():
+        raise HTTPException(410, "Dieser Zugang ist abgelaufen. Gespeicherte Antworten bleiben erhalten.")
+    return child_access(db, p, child.id, write=p.user.role == "parent")
+
+
 @router.post("/school-days/{day_id}/study-path")
 def create(day_id: str, p=Depends(child_user), db=Depends(get_db)):
     day, child = get_day(db, p, day_id)
     db.execute(update(Child).where(Child.id == child.id).values(grade=Child.grade))
+    child = _study_writer_child(db, p, child.id)
     db.refresh(day)
     try:
         if (
@@ -611,6 +627,7 @@ def enqueue_block(db, p, day_id, block_id, idempotency, *, automatic=False):
     if not idempotency or len(idempotency) > 80:
         raise HTTPException(422, "Bitte einen eindeutigen Anfrageschlüssel verwenden.")
     db.execute(update(Child).where(Child.id == child.id).values(grade=Child.grade))
+    child = _study_writer_child(db, p, child.id, automatic=automatic)
     db.refresh(day)
     # Upgrade only a proven metadata-compatible fingerprint; keep every block,
     # failed attempt and saved round. A real source change still needs a replan.

@@ -1200,3 +1200,68 @@ def test_automatic_longer_photosynthesis_requires_current_prior_answers(study, s
         plan = db.get(SchoolDay, study["day_id"]).learning_plan
         assert not next(b for b in plan["blocks"] if b["id"] == block)["unit_id"]
         assert db.get(Attempt, old_id).outcome == ("incorrect" if condition == "changed_answer" else "correct")
+
+
+@pytest.mark.parametrize("route", ("plan", "generate", "replay"))
+@pytest.mark.parametrize("access", ("revoked", "expired"))
+def test_waiting_study_path_writer_rechecks_access(study, route, access):
+    from threading import Event
+
+    from schulpilot.db import Session, engine
+    from sqlalchemy import event, update
+    from test_stage_evidence_writer_lock import wait_for_db_lock
+
+    if engine.dialect.name != "postgresql":
+        pytest.skip("requires PostgreSQL row-level locks")
+    start_plan = create(study)
+    block = start_plan["next_block_id"]
+    key = uuid.uuid4().hex
+    if route == "replay":
+        first = generate(study, block, key)
+        assert first.status_code == 202, first.text
+
+    def snapshot(db):
+        day = db.get(SchoolDay, study["day_id"])
+        return (copy.deepcopy(day.learning_plan), set(db.scalars(select(Job.id))), set(db.scalars(select(Usage.id))))
+
+    with DB() as db:
+        initial = snapshot(db)
+
+    def send():
+        with TestClient(app, headers=dict(study["client"].headers)) as other:
+            if route == "plan":
+                return other.post(path(study))
+            return generate({**study, "client": other}, block, key)
+
+    waiting, writer_pid = Event(), []
+
+    def sql_gate(_conn, cursor, statement, _parameters, _context, _executemany):
+        if statement.lstrip().lower().startswith("update children"):
+            writer_pid.append(cursor.connection.info.backend_pid)
+            waiting.set()
+
+    with DB() as holder:
+        holder.execute(update(Child).where(Child.id == study["child"]["id"]).values(grade=Child.grade))
+        actor_id = holder.get(Child, study["child"]["id"]).user_id
+        event.listen(engine, "before_cursor_execute", sql_gate)
+        try:
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                future = pool.submit(send)
+                try:
+                    assert waiting.wait(8)
+                    wait_for_db_lock(writer_pid[0])
+                    with DB.begin() as revoker:
+                        if access == "revoked":
+                            revoker.execute(update(Session).where(Session.user_id == actor_id).values(revoked=True))
+                        else:
+                            family_id = study["parent"]["families"][0]["id"]
+                            revoker.get(Family, family_id).expires = int(now()) - 1
+                finally:
+                    holder.rollback()
+                response = future.result(timeout=15)
+        finally:
+            event.remove(engine, "before_cursor_execute", sql_gate)
+            holder.rollback()
+    assert response.status_code == (401 if access == "revoked" else 410), response.text
+    with DB() as db:
+        assert snapshot(db) == initial

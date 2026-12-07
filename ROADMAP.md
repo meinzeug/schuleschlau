@@ -104,6 +104,13 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
   vorbereitung angepasst; Lernbeginn und weitere Antworten bleiben bewusst.
   [Architektur, Reihenfolge und offene Abnahme](docs/AUTO_ROUND_PLAN_2026_11_28.md).
 
+  - [x] **Lernreise nur mit aktuellem Zugang planen, starten oder wiederholen.**
+    Nach dem Warten auf die Kindersperre werden Sitzung, Rolle und
+    Familienzugang erneut geprüft. Sechs künstliche PostgreSQL-Fälle
+    decken Sitzungswiderruf und Familienablauf beim Planen, Beauftragen
+    und Wiederholen ab. Vorhandene Pläne und Aufträge bleiben unverändert;
+    neue Aufträge oder Kostenreservierungen werden nicht angelegt.
+
   - [x] **Gespeicherte Rückmeldungen nur mit aktuellem Kinderzugang ändern.**
     Das Öffnen einer Erklärung, beide Bestätigungswege und der Einstieg
     in die ausdrückliche Wiederaufnahme prüfen den Zugang nach der Sperre.
