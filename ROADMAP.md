@@ -53,6 +53,9 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     Eine richtige Wiederholung wurde von einer unabhängigen richtigen
     Antwort unterschieden. Schmale Browseransicht und Anwendung
     desselben Wissens auf eine neue Aufgabe sind nicht abgenommen.
+    Lokale Grafikbelege binden jede Lösung an ihren eigenen bestätigten
+    Satz und verwerfen vertauschte Aufgaben. Die drei zusätzlichen
+    Szenen sind noch nicht im Referenzkatalog hinterlegt.
 
   - [x] **Tatsächliche Aufgabenzahl vor dem Öffnen einer Anschlussrunde zeigen.**
     Die Kindersicht zeigt die bestätigte Zahl der gespeicherten Runde und

@@ -225,3 +225,33 @@ def test_saved_synthetic_round_hides_literal_solutions_from_child_until_answer(h
         with DB() as db:
             assert db.query(Attempt).count() == (3 if count == 5 else 1)
             assert db.query(Usage).count() == 0
+
+
+@pytest.mark.parametrize("count", (3, 4, 5))
+def test_larger_local_round_has_one_distinct_solution_graphic_per_verified_fact(count):
+    from schulpilot.biology_focused_graphics import REFERENCES, longer_solution_proofs, validate
+
+    payload = _request(count)
+    plan = longer_plan(payload, PREVIOUS, prior_sources=PRIOR_SOURCES)
+    proofs = longer_solution_proofs(plan, payload, PREVIOUS, prior_sources=PRIOR_SOURCES)
+    assert list(proofs) == [task["id"] for task in plan["tasks"]]
+    assert len({proof["id"] for proof in proofs.values()}) == count
+    expected = {
+        "carbon_leaves": (["Luft", "Blätter"], "Kohlenstoffdioxid"),
+        "light_needed": (["Ohne Licht", "Keine Fotosynthese"], ""),
+        "inputs": (["Wasser und Kohlenstoffdioxid", "Ausgangsstoffe"], ""),
+    }
+    assert not set(expected) & REFERENCES.keys()
+    for task in plan["tasks"]:
+        proof = proofs[task["id"]]
+        validate(proof, payload["visual_context"]["sources"][0], task["fact_id"])
+        assert proof["source_ref"] == plan["source_ref"]
+        assert proof["block"]["disclosure"] == "solution"
+        assert proof["block"]["source_excerpt"] == task["source_excerpt"]
+        if task["fact_id"] in expected:
+            labels, link = expected[task["fact_id"]]
+            assert proof["block"]["labels"] == labels
+            assert proof["block"]["scene"]["steps"][1]["edges"] == [{"start": "from", "end": "to", "label": link}]
+    plan["tasks"][2]["fact_id"] = "water_roots"
+    with pytest.raises(ValueError, match="nicht mehr gültig"):
+        longer_solution_proofs(plan, payload, PREVIOUS, prior_sources=PRIOR_SOURCES)

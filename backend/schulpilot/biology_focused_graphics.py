@@ -19,6 +19,11 @@ _SPECS = {
     "water_stem": ("Stängel", "Blätter", "Wasser"),
     "water_roots": ("Wasser", "Wurzeln", ""),
     "sugar_use": ("Zucker", "Wachstum und Energie", ""),
+    # Extra facts are used only by the staged longer plan. The active
+    # references and two-task selectors below deliberately stay unchanged.
+    "carbon_leaves": ("Luft", "Blätter", "Kohlenstoffdioxid"),
+    "light_needed": ("Ohne Licht", "Keine Fotosynthese", ""),
+    "inputs": ("Wasser und Kohlenstoffdioxid", "Ausgangsstoffe", ""),
 }
 
 
@@ -155,3 +160,22 @@ def validate_question_step(step, context, question, *, group_id=None):
                 "evidence_kind": "knowledge", "blocks": [selected["block"]]}}
     if _digest(raw) != _digest(expected):
         raise ValueError("Ungültiger quellgebundener Biologie-Szenenbeweis.")
+
+
+def longer_solution_proofs(saved, payload, previous, *, prior_sources):
+    """Build solution-only graphics in the exact verified task order.
+
+    These are internal proofs, not published visual reference records.
+    No extra fact is offered by the existing two-question runtime.
+    """
+    from .biology_followup_plan import validate_longer_plan
+
+    validate_longer_plan(saved, payload, previous, prior_sources=prior_sources)
+    source = next(row for row in payload["visual_context"]["sources"] if row["ref"] == saved["source_ref"])
+    result = {}
+    for task in saved["tasks"]:
+        proof = candidate(source, task["fact_id"])
+        if proof is None or proof["block"]["source_excerpt"] != task["source_excerpt"]:
+            raise ValueError("Für diese Aufgabe fehlt der passende geprüfte Fotosynthese-Beleg.")
+        result[task["id"]] = proof
+    return result
