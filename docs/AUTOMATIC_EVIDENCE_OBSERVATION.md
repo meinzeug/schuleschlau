@@ -212,6 +212,13 @@ mehrdeutiger Marker bedeutet unbekannt, nicht „aktuell“. Der Job kann nach
 Ablauf der Aufbewahrung fehlen. Die Anzeige ist deshalb keine Garantie für
 Aktualität und beantwortete oder bereits begonnene Runden bleiben unverändert.
 
+Beim ausdrücklichen Start prüft der Server Sitzung und Kinderzugang nach
+der Rundensperre erneut, auch wenn der Aufruf eine bereits aktive oder
+abgeschlossene Runde wieder öffnen würde. Ist die Sitzung in der Wartezeit
+widerrufen worden oder der Zugang abgelaufen, werden weder Rundeninhalte
+ausgeliefert noch Startaktivität oder Lernzeit erzeugt. Die Prüfung umfasst
+auch eine pausierte Runde, nicht pauschal alle anderen Schreibaktionen.
+
 Beim ausdrücklichen Start wird der private Marker für eine noch nicht
 begonnene Runde direkt vor deren Aktivierung erneut beobachtet. Wenn erst nach
 dem Öffnen der Rundenansicht eine Änderung erkennbar wurde, meldet die App sie

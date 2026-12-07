@@ -211,3 +211,63 @@ def test_excessively_long_historical_number_does_not_block_start(study):
     assert result.status_code == 200, result.text
     assert result.json()["status"] == "active"
     assert "practice_evidence_may_have_changed" not in result.json()
+
+
+@pytest.mark.skipif(engine.dialect.name != "postgresql", reason="Requires real PostgreSQL Unit and Session rows")
+@pytest.mark.parametrize("initial,access", [
+    ("not_started", "revoked"), ("paused", "expired"), ("active", "revoked"), ("completed", "revoked"),
+])
+def test_waiting_start_rechecks_session_and_access_before_round_changes(study, initial, access):
+    from schulpilot.db import Child, Family, Session, now
+    from sqlalchemy import event, update
+    from test_stage_evidence_writer_lock import wait_for_db_lock
+
+    _, unit_id, _ = prepared(study)
+    with DB.begin() as db:
+        unit = db.get(LearningUnit, unit_id)
+        unit.status = initial
+        if initial == "completed":
+            unit.completed = int(now())
+            db.add(Attempt(unit_id=unit_id, question_id="evidence", answer="ja", outcome="correct", assisted=False))
+        db.flush()
+        before = tuple(db.scalar(select(func.count()).select_from(model)) for model in (Activity, Job, Usage, Attempt))
+    assert study["client"].get(f"/api/units/{unit_id}").status_code == 200
+    waiting, backend_pids = Event(), []
+
+    def sql_gate(_conn, cursor, statement, _parameters, _context, _executemany):
+        if statement.lstrip().lower().startswith("update learning_units"):
+            backend_pids.append(cursor.connection.info.backend_pid)
+            waiting.set()
+
+    def start():
+        with TestClient(app, headers=dict(study["client"].headers)) as client:
+            return client.post(f"/api/units/{unit_id}/start")
+
+    with DB() as holder:
+        holder.execute(update(LearningUnit).where(LearningUnit.id == unit_id).values(status=LearningUnit.status))
+        event.listen(engine, "before_cursor_execute", sql_gate)
+        try:
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                waiting_start = pool.submit(start)
+                try:
+                    assert waiting.wait(15)
+                    wait_for_db_lock(backend_pids[0])
+                    with DB.begin() as revoke:
+                        child = revoke.get(Child, study["child"]["id"])
+                        if access == "revoked":
+                            revoke.execute(update(Session).where(Session.user_id == child.user_id).values(revoked=True))
+                        else:
+                            revoke.get(Family, child.family_id).expires = int(now()) - 1
+                finally:
+                    holder.rollback()
+                result = waiting_start.result(timeout=15)
+        finally:
+            holder.rollback()
+            event.remove(engine, "before_cursor_execute", sql_gate)
+
+    assert result.status_code == (401 if access == "revoked" else 410)
+    assert "questions" not in result.json()
+    with DB() as db:
+        unit = db.get(LearningUnit, unit_id)
+        assert unit.status == initial and unit.heartbeat is None
+        assert tuple(db.scalar(select(func.count()).select_from(model)) for model in (Activity, Job, Usage, Attempt)) == before

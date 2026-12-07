@@ -64,6 +64,13 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
   vorbereitung angepasst; Lernbeginn und weitere Antworten bleiben bewusst.
   [Architektur, Reihenfolge und offene Abnahme](docs/AUTO_ROUND_PLAN_2026_11_28.md).
 
+  - [x] **Startanfragen nach Sitzungsentzug nicht mehr ausführen.**
+    Der Server prüft beim Öffnen, Fortsetzen und erneuten Startaufruf nach
+    der Sperrwartezeit nochmals Sitzung und Kinderzugang. Künstliche
+    PostgreSQL-Fälle prüfen abgelaufenen Zugang und Widerruf in vier
+    Rundenständen. Antworten, Lernzeit und der gespeicherte Rundenstand
+    bleiben dabei unverändert. Kein allgemeiner Nachweis aller Schreibpfade.
+
   - [x] **Gleichwertig geschriebene Bruchvergleiche nicht wiederholen.**
     Neue quellgebundene Heftpläne schließen bekannte Bruchwerte aus
     Beispielen und gleichwertige Vergleichspaare aus dem Verlauf aus.

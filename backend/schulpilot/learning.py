@@ -1636,6 +1636,8 @@ def unit_source_image(unit_id: str, material_id: str, revision: int = Query(ge=1
 def start(unit_id: str, p=Depends(child_user), db=Depends(get_db),
           capabilities: str | None = Header(None, alias="X-Schulpilot-Capabilities")):
     unit = get_unit(db, p, unit_id, True, True)
+    # A queued start or replay may outlive its original child session.
+    lock_evidence_writer(db, p, unit)
     language_capability(unit, capabilities, db)
     if unit.status == "completed":
         return unit_data(db, unit)
