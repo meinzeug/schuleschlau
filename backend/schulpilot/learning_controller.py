@@ -563,14 +563,10 @@ class RestoreRound(Strict):
 
 
 def _round_action_context(db, p, unit_id):
-    from sqlalchemy import update
-
-    from .learning import get_unit
-    from .security import lock_session_after_child
+    from .learning import get_unit, lock_evidence_writer
 
     unit = get_unit(db, p, unit_id, True, True, allow_deferred=True)
-    db.execute(update(Child).where(Child.id == unit.child_id).values(grade=Child.grade))
-    lock_session_after_child(db, p.user.id, p.session.id)
+    lock_evidence_writer(db, p, unit)
     return unit
 
 

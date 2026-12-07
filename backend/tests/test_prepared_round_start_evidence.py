@@ -213,9 +213,9 @@ def test_excessively_long_historical_number_does_not_block_start(study):
     assert "practice_evidence_may_have_changed" not in result.json()
 
 
-def _wait_for_unit_then_change_access(study, unit_id, action, access):
+def _wait_for_unit_then_change_access(study, unit_id, action, access, *, body=None):
     """Perform a real Unit-lock wait before changing the artificial session."""
-    from schulpilot.db import Child, Family, Session, now
+    from schulpilot.db import Child, Family, Session, User, now
     from sqlalchemy import event, update
     from test_stage_evidence_writer_lock import wait_for_db_lock
 
@@ -228,7 +228,7 @@ def _wait_for_unit_then_change_access(study, unit_id, action, access):
 
     def perform():
         with TestClient(app, headers=dict(study["client"].headers)) as client:
-            return client.post(f"/api/units/{unit_id}/{action}")
+            return client.post(f"/api/units/{unit_id}/{action}", json=body)
 
     with DB() as holder:
         holder.execute(update(LearningUnit).where(LearningUnit.id == unit_id).values(status=LearningUnit.status))
@@ -243,7 +243,10 @@ def _wait_for_unit_then_change_access(study, unit_id, action, access):
                         child = revoke.get(Child, study["child"]["id"])
                         if access == "revoked":
                             revoke.execute(update(Session).where(Session.user_id == child.user_id).values(revoked=True))
+                        elif access == "role_changed":
+                            revoke.get(User, child.user_id).role = "parent"
                         else:
+                            assert access == "expired"
                             revoke.get(Family, child.family_id).expires = int(now()) - 1
                 finally:
                     holder.rollback()
@@ -307,3 +310,40 @@ def test_waiting_active_round_write_rechecks_session_and_access(study, action, a
             "active", heartbeat, 42, 17, False,
         )
         assert tuple(db.scalar(select(func.count()).select_from(model)) for model in (Activity, Job, Usage, Attempt)) == before
+
+
+@pytest.mark.skipif(engine.dialect.name != "postgresql", reason="Requires real PostgreSQL Unit and access rows")
+@pytest.mark.parametrize("action", ["defer", "restore"])
+@pytest.mark.parametrize("access", ["expired", "role_changed"])
+def test_waiting_round_deferral_rechecks_current_child_access(study, action, access):
+    from schulpilot.db import LearningEvent, LearningMemory
+
+    _, unit_id, _ = prepared(study)
+    path = f"/api/units/{unit_id}/learning-session"
+    client = study["client"]
+    assert client.post(f"/api/units/{unit_id}/start").status_code == 200
+    state = client.get(path).json()
+    draft = client.put(path + "/draft", json={"request_key": "test-existing-deferral-draft",
+        "revision": state["draft_revision"], "question_id": "evidence", "answer": "ja"})
+    assert draft.status_code == 200, draft.text
+    if action == "restore":
+        seeded = client.post(path + "/defer", json={"request_key": "test-initial-deferral",
+            "revision": client.get(path).json()["revision"], "reason": "already_done"})
+        assert seeded.status_code == 200 and seeded.json()["round_deferred"] is True
+    body = {"request_key": "test-waiting-deferral", "revision": client.get(path).json()["revision"]}
+    if action == "defer":
+        body["reason"] = "already_done"
+    with DB() as db:
+        initial = db.get(LearningUnit, unit_id).status
+        working = db.get(LearningMemory, unit_id).working
+        assert working["draft"]["answer"] == "ja"
+        before = tuple(db.scalar(select(func.count()).select_from(model))
+                       for model in (Activity, Job, Usage, Attempt, LearningEvent))
+    result = _wait_for_unit_then_change_access(study, unit_id, f"learning-session/{action}", access, body=body)
+    assert result.status_code == (403 if access == "role_changed" else 410)
+    assert "questions" not in result.json()
+    with DB() as db:
+        assert db.get(LearningUnit, unit_id).status == initial
+        assert db.get(LearningMemory, unit_id).working == working
+        assert tuple(db.scalar(select(func.count()).select_from(model))
+                     for model in (Activity, Job, Usage, Attempt, LearningEvent)) == before

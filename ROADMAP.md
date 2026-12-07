@@ -64,6 +64,12 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
   vorbereitung angepasst; Lernbeginn und weitere Antworten bleiben bewusst.
   [Architektur, Reihenfolge und offene Abnahme](docs/AUTO_ROUND_PLAN_2026_11_28.md).
 
+  - [x] **Zurückstellen und Zurückholen nur mit aktuellem Kinderzugang.**
+    Beide Aktionen prüfen nach einer Wartezeit zusätzlich die aktuelle
+    Kinderrolle und den Familienzugang. Vier künstliche PostgreSQL-Fälle
+    prüfen abgelaufenen Zugang und Rollenwechsel. Rundenstand, Entwürfe
+    und gespeicherte Entscheidungen bleiben bei Ablehnung unverändert.
+
   - [x] **Laufende Lernrunde nach Sitzungsentzug nicht mehr verändern.**
     Pause, Einführung und Lernzeiterfassung prüfen nach einer Wartezeit
     den Zugang erneut. In sechs künstlichen PostgreSQL-Fällen wurden weder

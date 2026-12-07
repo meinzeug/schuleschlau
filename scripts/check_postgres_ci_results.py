@@ -82,6 +82,11 @@ REQUIRED_LIFECYCLE_TESTS = {
     for access in ("revoked", "expired")
     for action in ("heartbeat", "pause", "introduction")
 } | {
+    ("backend.tests.test_prepared_round_start_evidence",
+     f"test_waiting_round_deferral_rechecks_current_child_access[{access}-{action}]")
+    for access in ("expired", "role_changed")
+    for action in ("defer", "restore")
+} | {
     ("backend.tests.test_stage_evidence_writer_lock", f"{name}[controller_{kind}]")
     for name in (
         "test_publication_first_keeps_writer_waiting_and_later_start_warns",
