@@ -71,3 +71,30 @@ def test_entry_does_not_replace_other_requests_or_borrow_multiple_pages():
     payload = _entry()
     payload["learning_entry"]["units"][0]["probes"] = [{"id": "already_chosen"}]
     assert entry_plan(payload, []) is None
+
+
+def test_entry_lamp_proof_rejects_relabelled_open_state_and_early_disclosure():
+    from schulpilot.physics_circuit_entry_plan import check_closed_lamp_solution, closed_lamp_solution
+
+    payload = _entry()
+    saved = entry_plan(payload, [])
+    data = render_entry(saved, payload, [])
+    first, second = data["questions"]
+    proof = closed_lamp_solution(saved, payload, [], second)
+    assert proof["source_ref"] == saved["source_ref"]
+    assert proof["block"]["variant"] == "closed"
+    assert proof["block"]["disclosure"] == "solution"
+    assert not data["explanation_steps"]
+    assert not first["explanation_steps"] and not second["explanation_steps"]
+    check_closed_lamp_solution(saved, payload, [], second, proof)
+    for block in ({**proof["block"], "variant": "open"},
+                  {**proof["block"], "disclosure": "given"}):
+        with pytest.raises(ValueError, match="nicht mehr"):
+            check_closed_lamp_solution(saved, payload, [], second, {**proof, "block": block})
+    for question in (first, {**second, "options": list(reversed(second["options"]))}):
+        with pytest.raises(ValueError, match="nicht mehr"):
+            check_closed_lamp_solution(saved, payload, [], question, proof)
+    changed = copy.deepcopy(payload)
+    changed["visual_context"]["sources"][0]["revision"] += 1
+    with pytest.raises(ValueError, match="nicht mehr"):
+        check_closed_lamp_solution(saved, changed, [], second, proof)

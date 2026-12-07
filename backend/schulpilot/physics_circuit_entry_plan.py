@@ -1,10 +1,11 @@
 """Staged two-question entry from one confirmed simple-circuit page."""
 import re
 
-from .package_prepared_circuit import REFERENCE, bases
+from .package_prepared_circuit import REFERENCE, bases, validate
 from .package_prepared_graphics import _digest
 from .physics_circuit_followup_plan import ENTRY_PROMPTS, _literal
 from .schemas import UnitOutput
+from .subject_content import Graphic
 
 REVISION = "circuit-entry-local-1"
 ERROR = "Der Stromkreis-Einstieg ist nicht mehr durch die aktuelle Seite belegt."
@@ -66,7 +67,7 @@ def entry_plan(payload, previous_prompts):
     ]
     return {"revision": REVISION, "source_ref": source["ref"], "source_material_id": material,
             "source_revision": revision, "source_digest": _digest(content), "group_id": group_id,
-            "entry_source_digest": bindings[0]["source_digest"],
+            "entry_source_digest": bindings[0]["source_digest"], "base_excerpt": anchor,
             "reference": {key: ref[key] for key in ("id", "version", "digest")}, "tasks": tasks}
 
 
@@ -81,3 +82,27 @@ def render_entry(saved, payload, previous_prompts):
         "questions": [{**{key: task[key] for key in fields}, "explanation": task["source_excerpt"]}
                       for task in expected["tasks"]],
     }).model_dump(mode="json")
+
+def closed_lamp_solution(saved, payload, previous_prompts, question):
+    """Build the exact second question's private closed-state evidence."""
+    data = render_entry(saved, payload, previous_prompts)
+    expected = data["questions"][1]
+    core = ("id", "type", "prompt", "answer", "options", "accepted", "hints", "explanation")
+    if not isinstance(question, dict) or any(question.get(key) != expected[key] for key in core):
+        raise ValueError(ERROR)
+    anchor = saved["base_excerpt"]
+    base = next((base for base in bases(anchor)
+                 if base["variant"] == "closed" and base["source_excerpt"] == anchor), None)
+    if base is None:
+        raise ValueError(ERROR)
+    graphic = Graphic.model_validate({**base, "disclosure": "solution"})
+    validate(graphic, [payload["visual_context"]["sources"][0]["content"]])
+    return {"question_id": expected["id"], "source_ref": saved["source_ref"],
+            "reference": dict(saved["reference"]), "block": graphic.model_dump(mode="json")}
+
+
+def check_closed_lamp_solution(saved, payload, previous_prompts, question, proof):
+    """Validate persisted evidence by rederiving its complete expected shape."""
+    expected = closed_lamp_solution(saved, payload, previous_prompts, question)
+    if proof != expected:
+        raise ValueError(ERROR)
