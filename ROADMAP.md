@@ -2877,6 +2877,14 @@ Bestandteil des bestehenden Buildvertrags.
     Dienste, signierte APK und öffentliche TLS-Zertifikate sind damit
     nicht geprüft.
 
+  - [x] **Identität des veröffentlichten Aktivierungsziels vorab prüfen.**
+    Aktivierung und kompatibler Rückweg verlangen ein direktes
+    Release-Verzeichnis im Veröffentlichungsbaum. Die unveränderte
+    Identität von Verzeichnissen und beiden Einstiegsdateien wird nach
+    Übernahme der Releasesperre erneut geprüft. Künstliche Tests umfassen
+    den echten Staging-Publisher, Dateiverweise und Dateiaustausch. Das
+    ist keine Inhaltsattestierung oder vollständige Aktivierungsprobe.
+
   - [x] **Ältere API nach einer Vorwärtsmigration wieder starten.**
     Drei Starts mit echter API aus dem alten, neuen und wieder alten
     Quellstand wurden gegen getrennt eingerichtetes PostgreSQL geprüft.

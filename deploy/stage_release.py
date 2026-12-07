@@ -20,7 +20,7 @@ import stat
 import sys
 import time
 import uuid
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 BASE = Path('/opt/schulpilot')
@@ -425,6 +425,34 @@ def _base(path, owner):
 def _check_id(release_id):
     if not RELEASE_ID.fullmatch(release_id):
         raise ValueError('Invalid release identifier')
+
+
+def activation_target(base: Path, release_id: str) -> tuple:
+    """Verify the published release entrance without changing files or services."""
+    _check_id(release_id)
+    owner = _resolve_owner(base, None)
+    with ExitStack() as stack:
+        def owned(fd):
+            stack.callback(os.close, fd)
+            return fd
+
+        base_fd = owned(_base(base, owner))
+        releases_fd = owned(_directory(base_fd, 'releases', owner))
+        release_fd = owned(_directory(releases_fd, release_id, owner))
+        web_fd = owned(_directory(release_fd, 'web', owner))
+        backend_fd = owned(_directory(release_fd, 'backend', owner))
+        records = [os.fstat(fd) for fd in (base_fd, releases_fd, release_fd, web_fd, backend_fd)]
+        files = []
+        for parent, name in ((web_fd, 'index.html'), (backend_fd, 'requirements.lock')):
+            info = os.stat(name, dir_fd=parent, follow_symlinks=False)
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid != owner
+                    or info.st_mode & 0o022 or info.st_nlink != 1 or info.st_size <= 0):
+                raise ValueError('Unsafe release entry file')
+            files.append(info)
+    # Directory metadata besides identity can change when a different release
+    # is published. Only compare file signatures and the enclosing identities.
+    return (tuple((r.st_dev, r.st_ino) for r in records),
+            tuple((r.st_dev, r.st_ino, r.st_mode, r.st_uid, r.st_size, r.st_mtime_ns, r.st_ctime_ns) for r in files))
 
 
 def prepare(base: Path, release_id: str, owner: int | None = None, *, token: str | None = None) -> str:

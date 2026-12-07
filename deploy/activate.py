@@ -26,6 +26,10 @@ try:
 except ImportError:
     from deploy.restore_release_guard import verify as verify_restore_configuration
 try:
+    from stage_release import activation_target
+except ImportError:
+    from deploy.stage_release import activation_target
+try:
     from first_install_guard import previous_release, read_first_environment, verify_first_install
 except ImportError:
     from deploy.first_install_guard import previous_release, read_first_environment, verify_first_install
@@ -57,12 +61,12 @@ release_id = args.release_id
 rollback_compatible = args.rollback_compatible
 token = args.token
 
-if not re.fullmatch(r"[a-zA-Z0-9._-]+", release_id):
-    raise SystemExit("Invalid release identifier")
 base = Path("/opt/schulpilot")
+try:
+    target_identity = activation_target(base, release_id)
+except (OSError, ValueError) as error:
+    raise SystemExit("Published release is incomplete or not in the trusted release tree") from error
 release = base / "releases" / release_id
-if not (release / "web/index.html").is_file() or not (release / "backend/requirements.lock").is_file():
-    raise SystemExit("Release is incomplete")
 current = base / "current"
 caddy = Path("/etc/caddy/Caddyfile")
 fragment = Path("/etc/caddy/schulpilot.caddy")
@@ -187,8 +191,8 @@ try:
     with release_operation(base, operation, release_id, token=token, stage="activating"):
         # The target could have disappeared after the initial check. In a
         # rollback the legacy-prune guard is now in place before we use it.
-        if not (release / "web/index.html").is_file() or not (release / "backend/requirements.lock").is_file():
-            raise RuntimeError("Release disappeared before activation")
+        if activation_target(base, release_id) != target_identity:
+            raise RuntimeError("Published release changed before activation")
         previous = previous_release(current)
         first_environment = first_environment_hash = None
         if previous is None:

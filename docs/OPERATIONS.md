@@ -255,6 +255,14 @@ ssh dorfspy 'python3 /opt/schulpilot/current/deploy/activate.py <vorherige-relea
 
 Das verwendet denselben Aktivierungsweg, überspringt beim ausdrücklich bestätigten kompatiblen Code-Rollback jedoch die Migration aus dem alten Release. **Nur verwenden, wenn das aktuelle Schema mit dem alten Code kompatibel ist.** Caddy-Sicherungen liegen unter `/etc/caddy/Caddyfile.before-schulpilot-<zeit>`; keine Sicherung einer fremden Anwendung blind zurückspielen. Ein Datenbankupgrade kann bereits erfolgreich committed sein, bevor ein späterer Healthcheck scheitert. Ein automatischer oder manueller Releasewechsel ersetzt dann keine Datenrücksicherung. Migration 0002 ergänzt kompatible Spalten mit Serverdefaults; für inkompatible Migrationen gelten die zusätzlichen Schritte unten.
 
+Die Aktivierungsvorprüfung verlangt die kanonische Release-Kennung im
+veröffentlichten Verzeichnisbaum und prüft dort die Identität von
+Verzeichnissen, Web-Einstieg und Backend-Abhängigkeitssperrdatei zweimal:
+vor und unter der Releasesperre. Ein unveröffentlichtes Paket, ein Verweis,
+unsichere Dateirechte oder ein Austausch beim Sperrwechsel führen zum
+Abbruch vor Änderungen an Diensten oder Caddy. Der Test belegt nicht die
+vollständige Inhaltsattestierung und ersetzt keinen Test der Aktivierung.
+
 **Aktuelles Fehlerverhalten (06.12.2026):** Hat die Aktivierung versucht, API
 und Worker anzuhalten, oder könnten bereits neue Schreiber laufen, versucht
 der Fehlerpfad erneut, die betroffenen Dienste zu stoppen. Ein unverändertes
