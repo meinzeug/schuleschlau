@@ -537,3 +537,91 @@ def test_failed_drained_start_is_not_retried(tmp_path, monkeypatch):
     assert activation.backup_starts == 2 and activation.backup_checks == 1
     assert activation.current.resolve() == activation.old
     assert not any("schulpilot.migrate" in command for command in activation.commands)
+
+
+@pytest.mark.parametrize("failure", ["stage", "replace"])
+def test_failed_previous_pointer_publication_preserves_the_existing_link(tmp_path, monkeypatch, capsys, failure):
+    activation = Activation(tmp_path)
+    previous = activation.prior.readlink()
+    symlink, replace = os.symlink, os.replace
+
+    def fail_link(target, link, *args, **kwargs):
+        if failure == "stage" and Path(target) == activation.old:
+            raise OSError("synthetic previous pointer write failure")
+        return symlink(target, link, *args, **kwargs)
+
+    def fail_replace(source, dest, *args, **kwargs):
+        if failure == "replace" and Path(dest).name == "previous":
+            # The replacement must have been built while the old pointer is
+            # still present. A failed syscall must not remove either release.
+            assert activation.prior.readlink() == previous
+            raise OSError("synthetic previous pointer write failure")
+        return replace(source, dest, *args, **kwargs)
+
+    monkeypatch.setattr(os, "symlink", fail_link)
+    monkeypatch.setattr(os, "replace", fail_replace)
+    with pytest.raises(OSError, match="synthetic previous pointer write failure"):
+        activation.execute(monkeypatch)
+    assert activation.prior.is_symlink() and activation.prior.readlink() == previous
+    assert activation.current.resolve() == activation.new and activation.old.is_dir()
+    assert activation.commands.count(["systemctl", "stop", *WRITERS]) == 2
+    assert not list(activation.base.glob(".schulpilot-pointer-*"))
+    assert f"SCHULPILOT activated: {NEW}" not in capsys.readouterr().out
+
+
+def test_unexpected_previous_file_causes_no_service_or_pointer_changes(tmp_path, monkeypatch):
+    activation = Activation(tmp_path)
+    activation.prior.unlink()
+    activation.prior.write_text("operator file")
+    with pytest.raises(RuntimeError, match="Release pointer is not a symbolic link"):
+        activation.execute(monkeypatch)
+    assert activation.prior.read_text() == "operator file"
+    assert activation.current.resolve() == activation.old
+    assert activation.commands == []
+
+
+def test_pointer_updates_use_one_directory_and_are_synced_in_order(tmp_path, monkeypatch):
+    activation = Activation(tmp_path)
+    events = []
+    replace, fsync = os.replace, os.fsync
+
+    def observe_replace(source, dest, *args, **kwargs):
+        result = replace(source, dest, *args, **kwargs)
+        if Path(source).name.startswith(".schulpilot-pointer-"):
+            fd = kwargs["src_dir_fd"]
+            assert fd == kwargs["dst_dir_fd"] and Path(os.readlink(f"/proc/self/fd/{fd}")) == activation.base
+            events.append(("rename", dest))
+        return result
+
+    def observe_sync(fd):
+        result = fsync(fd)
+        if Path(os.readlink(f"/proc/self/fd/{fd}")) == activation.base and events and events[-1][0] == "rename":
+            events.append(("fsync", events[-1][1]))
+        return result
+
+    monkeypatch.setattr(os, "replace", observe_replace)
+    monkeypatch.setattr(os, "fsync", observe_sync)
+    activation.execute(monkeypatch)
+    assert events == [("rename", "current"), ("fsync", "current"), ("rename", "previous"), ("fsync", "previous")]
+    assert activation.current.resolve() == activation.new and activation.prior.resolve() == activation.old
+    assert not list(activation.base.glob(".schulpilot-pointer-*"))
+
+
+def test_current_pointer_sync_failure_leaves_writers_stopped_before_migration(tmp_path, monkeypatch, capsys):
+    activation = Activation(tmp_path)
+    previous = activation.prior.readlink()
+    fsync = os.fsync
+
+    def fail_sync(fd):
+        if (Path(os.readlink(f"/proc/self/fd/{fd}")) == activation.base
+                and activation.current.resolve() == activation.new):
+            raise OSError("synthetic pointer directory sync failure")
+        return fsync(fd)
+
+    monkeypatch.setattr(os, "fsync", fail_sync)
+    with pytest.raises(OSError, match="synthetic pointer directory sync failure"):
+        activation.execute(monkeypatch)
+    assert activation.current.resolve() == activation.new and activation.prior.readlink() == previous
+    assert activation.commands.count(["systemctl", "stop", *WRITERS]) == 2
+    assert activation.restarts == [] and not any("schulpilot.migrate" in cmd for cmd in activation.commands)
+    assert f"SCHULPILOT activated: {NEW}" not in capsys.readouterr().out

@@ -281,3 +281,17 @@ temporären systemd-Benutzereinheit; API und Worker bleiben isolierte
 Testprozesse. Dafür einen kurzen, privaten `--basetemp`-Pfad angeben.
 Der produktive Release-Installer und der Rückweg auf einem zweiten Host
 sind damit weiterhin nicht abgenommen.
+
+### Release-Zeiger ohne Lücke aktualisieren
+
+Die Aktivierung legt neue Verweise zunächst separat im geöffneten
+Release-Wurzelverzeichnis an. Sie ersetzt jeden Zeiger atomar und meldet
+erst nach erfolgreichem Verzeichnisabgleich die Aktivierung als abgeschlossen.
+Fehler vor dem Ersetzen lassen den bisherigen Rückkehr-Zeiger unverändert.
+Ist das Ersetzen des aktuellen Zeigers gelungen, aber die Synchronisierung
+fehlgeschlagen, bleibt der sichtbare Zustand zur manuellen Prüfung erhalten.
+Migration und Start neuer Schreibdienste bleiben aus. Eine unerwartete
+normale Datei statt eines Rückkehr-Zeigers führt vor Dienständerungen zum
+Abbruch. Die künstlichen Fehlerfälle wurden auch auf dem lokalen Dateisystem
+geprüft; Stromausfall, physische Datenträgerfehler oder produktive Aktivierung
+sind damit nicht nachgewiesen.

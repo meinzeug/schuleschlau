@@ -2938,6 +2938,14 @@ Bestandteil des bestehenden Buildvertrags.
     Dienste, signierte APK und öffentliche TLS-Zertifikate sind damit
     nicht geprüft.
 
+  - [x] **Release-Zeiger in einem Schritt ersetzen und das Verzeichnis sichern.**
+    Der bisherige Rückkehr-Zeiger bleibt vorhanden, wenn Vorbereitung oder
+    Ersetzen fehlschlagen. Aktueller und vorheriger Zeiger werden im gleichen
+    Verzeichnis ersetzt und danach synchronisiert. Scheitert die Bestätigung
+    des aktuellen Zeigers, werden weder Migration noch Schreibdienste
+    gestartet. Eine echte Stromausfall- oder Produktionsprüfung wurde
+    damit nicht durchgeführt.
+
   - [x] **Identität des veröffentlichten Aktivierungsziels vorab prüfen.**
     Aktivierung und kompatibler Rückweg verlangen ein direktes
     Release-Verzeichnis im Veröffentlichungsbaum. Die unveränderte

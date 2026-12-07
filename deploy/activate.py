@@ -3,6 +3,7 @@
 import argparse
 import os
 import re
+import secrets
 import shutil
 import stat
 import subprocess
@@ -90,6 +91,35 @@ UNIT_NAMES = (
     "schulpilot-restore-retention.service", "schulpilot-restore-retention.timer",
 )
 TURN_NAMES = ("schulpilot-turn.service", "schulpilot-turn-cert.service", "schulpilot-turn-cert.timer")
+
+
+def check_pointer_slot(path, *, dir_fd=None):
+    try:
+        mode = os.stat(path, dir_fd=dir_fd, follow_symlinks=False).st_mode
+    except FileNotFoundError:
+        return
+    if not stat.S_ISLNK(mode):
+        raise RuntimeError("Release pointer is not a symbolic link; refusing replacement")
+
+
+def publish_pointer(pointer, target):
+    """Atomically replace a release link and persist the directory entry."""
+    directory = os.open(pointer.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    try:
+        check_pointer_slot(pointer.name, dir_fd=directory)
+        staged = ".schulpilot-pointer-" + secrets.token_hex(16)
+        os.symlink(str(target), staged, dir_fd=directory)
+        try:
+            os.replace(staged, pointer.name, src_dir_fd=directory, dst_dir_fd=directory)
+        except BaseException:
+            try:
+                os.unlink(staged, dir_fd=directory)
+            except FileNotFoundError:
+                pass
+            raise
+        os.fsync(directory)
+    finally:
+        os.close(directory)
 
 
 def snapshot_files(paths):
@@ -199,6 +229,9 @@ try:
                 or expected_commit(release, release_id) != source_commit):
             raise RuntimeError("Published release changed before activation")
         previous = previous_release(current)
+        prior = base / "previous"
+        if previous is not None and previous != release:
+            check_pointer_slot(prior)
         first_environment = first_environment_hash = None
         if previous is None:
             if rollback_compatible:
@@ -260,10 +293,7 @@ try:
                 checked_backup()
             if not photo_supported and photo_previous.loaded:
                 subprocess.run(["systemctl", "disable", "schulpilot-photo.service"], check=True)
-            temporary = base / ".current-new"
-            temporary.unlink(missing_ok=True)
-            temporary.symlink_to(release)
-            temporary.replace(current)
+            publish_pointer(current, release)
             for name in UNIT_NAMES:
                 source = release / "deploy" / name
                 if source.is_file():
@@ -339,9 +369,7 @@ try:
             wait_for_release(release, release_id, source_commit)
             subprocess.run(["systemctl", "reload", "caddy"], check=True)
             if previous and previous != release:
-                prior = base / "previous"
-                prior.unlink(missing_ok=True)
-                prior.symlink_to(previous)
+                publish_pointer(prior, previous)
             if token:
                 update_lock(base, token, stage="activated", release_id=release_id)
             print("SCHULPILOT activated: " + release_id)
