@@ -36,14 +36,16 @@ class PostgresCiResultsTest(unittest.TestCase):
                       'name="test_stopped_units_do_not_hide_an_independent_postgres_writer" />')
             prepared = ('<testcase classname="scripts.tests.test_restore_independent_writer" '
                         'name="test_detached_prepared_writer_is_not_counted_as_a_connected_session" />')
-            good = audit + writer + prepared
+            admission = ('<testcase classname="scripts.tests.test_restore_independent_writer" '
+                         'name="test_disabling_login_leaves_existing_writer_until_connection_drains" />')
+            good = audit + writer + prepared + admission
             report.write_text(f"<testsuites><testsuite>{good}</testsuite></testsuites>")
-            self.assertEqual(check.verify_erasure_audit(report), 3)
-            for bad in ("", audit + writer, audit + prepared, writer + prepared,
+            self.assertEqual(check.verify_erasure_audit(report), 4)
+            for bad in ("", *(good.replace(case, "") for case in (audit, writer, prepared, admission)),
                         audit + writer + writer,
                         good.replace("read_only", "sqlite"),
                         good.replace("scripts.tests", "wrong.module"),
-                        *(audit + writer + prepared.replace(" />", f"><{tag} /></testcase>")
+                        *(audit + writer + admission + prepared.replace(" />", f"><{tag} /></testcase>")
                           for tag in ("skipped", "failure", "error"))):
                 with self.subTest(case=bad), self.assertRaises(ValueError):
                     report.write_text(f"<testsuites><testsuite>{bad}</testsuite></testsuites>")

@@ -112,3 +112,34 @@ def test_detached_prepared_writer_is_not_counted_as_a_connected_session(paramete
             assert cleanup.execute("SELECT count(*) FROM restore_prepared_fixture").fetchone() == (0,)
             cleanup.execute("DROP TABLE restore_prepared_fixture")
     assert observe(parameters) == (0, 0, 0, True)
+
+
+def test_disabling_login_leaves_existing_writer_until_connection_drains(parameters):
+    # A reversible database admission gate is not proof of complete drain.
+    # Run only with the verified loopback cluster and a synthetic role.
+    with psycopg.connect(**parameters) as control:
+        control.execute("CREATE ROLE restore_admission_fixture LOGIN")
+        control.execute("CREATE TABLE restore_admission_fixture (value integer)")
+        control.execute("GRANT INSERT ON TABLE restore_admission_fixture TO restore_admission_fixture")
+    writer_parameters = {**parameters, "user": "restore_admission_fixture"}
+    try:
+        assert observe(parameters)[:3] == (0, 0, 0)
+        with closing(psycopg.connect(**writer_parameters)) as existing:
+            with psycopg.connect(**parameters) as control:
+                control.execute("ALTER ROLE restore_admission_fixture NOLOGIN")
+            with pytest.raises(psycopg.OperationalError, match="not permitted to log in"):
+                psycopg.connect(**writer_parameters)
+            # Even without a new login and with no earlier transaction, the
+            # old socket can still begin a new write. Closing rolls it back.
+            existing.execute("INSERT INTO restore_admission_fixture VALUES (1)")
+            assert observe(parameters)[:3] == (1, 1, 0)
+        assert observe(parameters)[:3] == (0, 0, 0)
+        with psycopg.connect(**parameters) as control:
+            assert control.execute("SELECT count(*) FROM restore_admission_fixture").fetchone() == (0,)
+            control.execute("ALTER ROLE restore_admission_fixture LOGIN")
+        with psycopg.connect(**writer_parameters) as reopened:
+            assert reopened.execute("SELECT current_user").fetchone() == ("restore_admission_fixture",)
+    finally:
+        with psycopg.connect(**parameters) as cleanup:
+            cleanup.execute("DROP TABLE restore_admission_fixture")
+            cleanup.execute("DROP ROLE restore_admission_fixture")

@@ -36,8 +36,13 @@ Transaktionen nur im isolierten Cluster. Eine vorbereitete Schreibtransaktion
 bleibt nach Schließen ihrer Verbindung nur noch in `pg_prepared_xacts`
 sichtbar; es wird keine fremde Sitzung mehr gezählt. Ihre Rücknahme löscht
 den Eintrag und lässt die künstliche Tabelle unverändert. Normale
-Testcluster behalten die deaktivierte Einstellung. Ein dauerhafter
-Schreibstopp auf beiden Hosts ist weiterhin offen.
+Testcluster behalten die deaktivierte Einstellung. Ein weiterer Test
+zeigt, dass eine reversible PostgreSQL-Anmeldesperre neue Verbindungen
+abweist, aber eine schon offene Testverbindung selbst danach eine neue
+Schreibtransaktion beginnen kann. Nach kontrolliertem Trennen blieb kein
+Testdatensatz zurück; nach Aufheben der Sperre funktionierte die Anmeldung
+wieder. Weder das Sperren neuer Anmeldungen noch ein leerer Schnappschuss
+belegt für sich einen dauerhaften Schreibstopp auf beiden Hosts.
 
 ## Wiederherstellung bleibt offen
 
