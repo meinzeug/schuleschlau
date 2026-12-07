@@ -1,0 +1,111 @@
+"""Artificial DB fixture from the real longer-Biology generation path."""
+from dataclasses import replace
+
+import pytest
+from schulpilot import study_path
+from schulpilot.biology_transfer_preview import preview
+from schulpilot.config import settings
+from schulpilot.db import DB, Attempt, AttemptAssessment, Job, LearningUnit, Material
+from schulpilot.visual_reference_models import UnitVisualSnapshot
+from test_study_path import _photosynthesis_stage, finish, generate
+from test_study_path import stage_transport as stage_transport
+from test_study_path import study as study
+
+
+@pytest.fixture
+def prepared(study, stage_transport, monkeypatch):
+    monkeypatch.setattr(study_path, "settings", replace(settings, extended_biology_study_enabled=True))
+    block, _ = _photosynthesis_stage(study, 5)
+    assert generate(study, block).status_code == 202
+    identifier = finish()
+    assert stage_transport["calls"] == []
+    with DB() as db:
+        job = db.get(Job, identifier)
+        assert job.status == "completed", job.error
+        uid = job.result["unit_id"]
+    return study["client"], uid
+
+
+@pytest.fixture
+def ready(prepared):
+    _, uid = prepared
+    with DB.begin() as db:
+        unit = db.get(LearningUnit, uid)
+        unit.status = "completed"
+        q = unit.questions[3]
+        row = Attempt(unit_id=unit.id, question_id=q["id"], outcome="correct", assisted=True,
+                      answer=q["answer"], created=100.0, evaluation={"support_reasons": ["hint"]})
+        db.add(row)
+        db.flush()
+        return unit.child_id, unit.id, unit.material_id, row.id
+
+
+def test_preview_only_exposes_question_and_keeps_db_untouched(ready):
+    cid, uid, _, _ = ready
+    with DB() as db:
+        proposed = preview(db, cid, uid)
+        assert set(proposed) == {"prompt", "options"}
+        assert "völliger Dunkelheit" in proposed["prompt"]
+        assert len(proposed["options"]) == 3
+        assert preview(db, cid, uid) == proposed
+        assert not db.new and not db.dirty and not db.deleted
+
+
+@pytest.mark.parametrize("damage", (
+    "child", "source_revision", "source_content", "source_unconfirmed", "snapshot", "question",
+    "new_wrong", "ambiguous_order", "corrected", "unassisted", "no_hint", "still_active",
+))
+def test_preview_rejects_stale_or_unverifiable_current_evidence(ready, damage):
+    cid, uid, mid, aid = ready
+    with DB.begin() as db:
+        if damage == "child":
+            cid = "not-allowed"
+        elif damage == "source_revision":
+            db.get(Material, mid).revision += 1
+        elif damage == "source_content":
+            db.get(Material, mid).content += "\nNachtrag."
+        elif damage == "source_unconfirmed":
+            db.get(Material, mid).confirmed = False
+        elif damage == "snapshot":
+            db.get(UnitVisualSnapshot, uid).source_signature = "changed"
+        elif damage == "question":
+            unit = db.get(LearningUnit, uid)
+            unit.questions = [{**q, "prompt": "Andere Frage."} if q["id"] == "q4" else q
+                              for q in unit.questions]
+        elif damage in ("new_wrong", "ambiguous_order"):
+            db.add(Attempt(unit_id=uid, question_id="q4", outcome="incorrect", answer="Andere Antwort.",
+                           created=101.0 if damage == "new_wrong" else 100.0))
+        elif damage == "corrected":
+            db.add(AttemptAssessment(attempt_id=aid, rules_version="synthetic", previous_outcome="correct",
+                                     outcome="incorrect", evaluation={}))
+        elif damage == "unassisted":
+            db.get(Attempt, aid).assisted = False
+        elif damage == "no_hint":
+            db.get(Attempt, aid).evaluation = {"support_reasons": ["another_attempt"]}
+        elif damage == "still_active":
+            db.get(LearningUnit, uid).status = "active"
+    with DB() as db:
+        assert preview(db, cid, uid) is None
+
+def test_preview_after_really_tipped_completed_child_api_round(prepared):
+    client, uid = prepared
+    with DB() as db:
+        unit = db.get(LearningUnit, uid)
+        cid, questions = unit.child_id, unit.questions
+    route = f"/api/units/{uid}"
+    assert client.post(f"{route}/start").status_code == 200
+    for q in questions:
+        path = f"{route}/questions/{q['id']}"
+        if q["id"] == "q4":
+            wrong = next(option for option in q["options"] if option != q["answer"])
+            wrong_response = client.post(f"{path}/answer", json={"answer": wrong})
+            assert wrong_response.status_code == 200 and wrong_response.json()["outcome"] == "incorrect"
+            assert client.post(f"{path}/hint").status_code == 200
+        result = client.post(f"{path}/answer", json={"answer": q["answer"]})
+        assert result.status_code == 200 and result.json()["outcome"] == "correct", result.text
+        if q["id"] == "q4":
+            assert result.json()["assisted"] is True
+            assert "hint" in result.json()["evaluation"]["support_reasons"]
+    with DB() as db:
+        assert db.get(LearningUnit, uid).status == "completed"
+        assert set(preview(db, cid, uid)) == {"prompt", "options"}
