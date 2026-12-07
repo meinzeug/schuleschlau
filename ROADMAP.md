@@ -2974,6 +2974,13 @@ Bestandteil des bestehenden Buildvertrags.
     Dienste, signierte APK und öffentliche TLS-Zertifikate sind damit
     nicht geprüft.
 
+  - [x] **Worker-Dienststarts über einen isolierten Versionswechsel prüfen.**
+    Alte, neue und wieder alte Version verarbeiten je einen künstlichen
+    Auftrag über drei getrennte systemd-Benutzerdienste. Caddy bleibt als
+    eigener Testdienst aktiv. Die laufenden Arbeitsordner und das Ende
+    aller Testdienste werden geprüft. Die echte API läuft als isolierter
+    Prozess; der produktive Aktivierer wurde nicht ausgeführt.
+
   - [x] **Release-Zeiger in einem Schritt ersetzen und das Verzeichnis sichern.**
     Der bisherige Rückkehr-Zeiger bleibt vorhanden, wenn Vorbereitung oder
     Ersetzen fehlschlagen. Aktueller und vorheriger Zeiger werden im gleichen

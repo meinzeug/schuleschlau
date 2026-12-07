@@ -276,11 +276,14 @@ TMPDIR=/dev/shm SCHULPILOT_TEST_CADDY_DB=1 SCHULPILOT_TEST_CADDY_REAL_API=1 \
   scripts/tests/test_caddy_release_loopback.py::test_real_caddy_reaches_actual_api_and_worker_rounds_through_release_reversal
 ```
 
-Mit `SCHULPILOT_TEST_CADDY_SYSTEMD=1` läuft nur Caddy in einer separaten
-temporären systemd-Benutzereinheit; API und Worker bleiben isolierte
-Testprozesse. Dafür einen kurzen, privaten `--basetemp`-Pfad angeben.
-Der produktive Release-Installer und der Rückweg auf einem zweiten Host
-sind damit weiterhin nicht abgenommen.
+Mit `SCHULPILOT_TEST_CADDY_SYSTEMD=1` startet Caddy als temporäre
+systemd-Benutzereinheit. Der Worker startet für jede der drei Versionen in
+einer eigenen Benutzereinheit. Die Probe prüft den Arbeitsordner des aktiven
+Hauptprozesses und bestätigt das Ende und die Entfernung aller vier
+Testeinheiten. Die API bleibt ein isolierter Testprozess. Dafür einen kurzen,
+privaten `--basetemp`-Pfad angeben. Der produktive Release-Installer, die
+tatsächlichen Systemdienste und der Rückweg auf einem zweiten Host sind
+damit weiterhin nicht abgenommen.
 
 ### Release-Zeiger ohne Lücke aktualisieren
 

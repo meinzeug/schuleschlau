@@ -42,8 +42,9 @@ def loopback_config(source, *, port, upstream, data):
 
 
 @contextmanager
-def run_proxy(command, *, root, env, logfile, runtime_seconds=45):
-    systemd = os.environ.get("SCHULPILOT_TEST_CADDY_SYSTEMD") == "1"
+def run_disposable_service(command, *, root, env, logfile, service,
+                           systemd=False, runtime_seconds=45):
+    assert service in ("caddy", "worker")
     command_env = env
     unit = None
     if systemd:
@@ -54,7 +55,7 @@ def run_proxy(command, *, root, env, logfile, runtime_seconds=45):
             "PATH": "/usr/bin:/bin", "XDG_RUNTIME_DIR": runtime,
             "DBUS_SESSION_BUS_ADDRESS": f"unix:path={socket_path}",
         }
-        unit = f"schuleschlau-caddy-fixture-{uuid.uuid4().hex}.service"
+        unit = f"schuleschlau-{service}-fixture-{uuid.uuid4().hex}.service"
         command = [
             "/usr/bin/systemd-run", "--user", "--quiet", "--wait", "--collect", f"--unit={unit}",
             f"--property=RuntimeMaxSec={runtime_seconds}s", "--property=TimeoutStopSec=5s", f"--property=WorkingDirectory={root}",
@@ -66,6 +67,26 @@ def run_proxy(command, *, root, env, logfile, runtime_seconds=45):
             command, cwd=root, env=command_env, stdin=subprocess.DEVNULL, stdout=stream, stderr=stream,
         )
         try:
+            if unit is not None:
+                deadline = time.monotonic() + 10
+                while time.monotonic() < deadline and process.poll() is None:
+                    shown = subprocess.run(
+                        ["/usr/bin/systemctl", "--user", "show", "-p", "MainPID", "-p", "ActiveState", unit],
+                        check=True, capture_output=True, text=True, env=command_env, timeout=5,
+                    ).stdout
+                    state = dict(line.split("=", 1) for line in shown.splitlines())
+                    pid = int(state.get("MainPID", "0"))
+                    if state.get("ActiveState") == "active" and pid:
+                        try:
+                            actual_root = Path(f"/proc/{pid}/cwd").resolve(strict=True)
+                        except FileNotFoundError:
+                            pass
+                        else:
+                            assert actual_root == root.resolve(strict=True)
+                            break
+                    time.sleep(0.05)
+                else:
+                    pytest.fail(f"The disposable {service} unit did not start in its fixture directory")
             yield process
         finally:
             if unit is not None:
@@ -89,7 +110,7 @@ def run_proxy(command, *, root, env, logfile, runtime_seconds=45):
                 ).stdout
                 assert dict(line.split("=", 1) for line in status.splitlines()) == {
                     "LoadState": "not-found", "ActiveState": "inactive", "MainPID": "0",
-                }, "The disposable Caddy unit was not fully collected"
+                }, f"The disposable {service} unit was not fully collected"
 
 
 class FixtureMigration:
@@ -215,7 +236,8 @@ def _rehearse_older_api(tmp_path, fixture_migration, *, run_worker, probe=None):
         archive.extractall(old, filter="data")
 
     program = """
-import subprocess
+import os
+import runpy
 import sys
 import time
 from pathlib import Path
@@ -266,14 +288,19 @@ with TestClient(main.app, base_url="https://school-old.test",
             job_id = str(phase + 2) * 32
             db.add(Job(id=job_id, child_id=child_id, kind="unit", idempotency="worker-fixture-" + job_id,
                        payload={"material_id": material.id, "material_revision": material.revision}))
-        proc = subprocess.Popen([sys.executable, "-IB", "-c", sys.argv[3], str(root)], cwd=root / "backend",
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        try:
+        launch = runpy.run_path(sys.argv[4])["run_disposable_service"]
+        worker_log = Path(os.environ["HOME"]) / f"worker-{phase}.log"
+        worker_env = {key: os.environ[key] for key in
+                      ("PATH", "HOME", "DATA_DIR", "ENVIRONMENT", "MASTER_KEY", "PUBLIC_URL", "DATABASE_URL")}
+        with launch([sys.executable, "-IB", "-c", sys.argv[3], str(root)], root=root / "backend",
+                    env=worker_env, logfile=worker_log, service="worker", systemd=sys.argv[5] == "1",
+                    runtime_seconds=25) as proc:
             deadline = time.monotonic() + 15
             while time.monotonic() < deadline:
                 with DB() as db:
                     job = db.get(Job, job_id)
                     if job.status in ("completed", "failed"):
+                        assert proc.poll() is None, worker_log.read_text(errors="replace")[-8192:]
                         assert job.status == "completed", (job.error_code, job.error)
                         assert job.attempts == 1
                         result_id = job.result["unit_id"]
@@ -285,17 +312,10 @@ with TestClient(main.app, base_url="https://school-old.test",
                             assert saved.synthetic and saved.child_id == child_id and saved.questions
                         assert db.scalar(select(func.count()).select_from(Usage)) == 0
                         break
-                assert proc.poll() is None, proc.stderr.read().decode()
+                assert proc.poll() is None, worker_log.read_text(errors="replace")[-8192:]
                 time.sleep(0.1)
             else:
                 raise AssertionError("Synthetic job did not finish")
-        finally:
-            proc.terminate()
-            try:
-                proc.communicate(timeout=5)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.communicate(timeout=5)
     path = "/api/units/" + unit_id
     assert client.get(path).status_code == 401
     login = client.post("/api/auth/login", json={"username": "isolated-child", "password": password})
@@ -331,7 +351,8 @@ with TestClient(main.app, base_url="https://school-old.test",
         }
         run = subprocess.run(
             [sys.executable, "-IB", "-c", program, str(root), str(phase),
-             MIGRATED_WORKER_PROGRAM if run_worker else ""],
+             MIGRATED_WORKER_PROGRAM if run_worker else "", str(Path(__file__).resolve()),
+             os.environ.get("SCHULPILOT_TEST_CADDY_SYSTEMD", "0")],
             cwd=tmp_path, env=environment, capture_output=True, text=True, timeout=45,
         )
         assert run.returncode == 0, run.stderr
@@ -422,7 +443,8 @@ def local_https_proxy(tmp_path, upstream, *, runtime_seconds=45):
     runtime_cfg.write_bytes(decoded)
 
     logfile = tmp_path / "caddy.log"
-    with run_proxy([str(caddy), "run", "--config", str(runtime_cfg)], root=tmp_path, env=env,
+    with run_disposable_service([str(caddy), "run", "--config", str(runtime_cfg)], root=tmp_path, env=env,
+                                service="caddy", systemd=os.environ.get("SCHULPILOT_TEST_CADDY_SYSTEMD") == "1",
                    logfile=logfile, runtime_seconds=runtime_seconds) as process:
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline:
