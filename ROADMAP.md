@@ -75,6 +75,15 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     wird nicht durch einen alten richtigen Versuch überdeckt. Die Prüfung
     belegt keine allgemeine fachliche oder geräteübergreifende Live-Freigabe.
 
+  - [x] **Längere Physik-Anschlussrunden zu einfachen Stromkreisen planen.**
+    Der isolierte Planer bindet drei bis fünf unterschiedliche Aufgaben an
+    eine bestätigte Heftseite, deren Revision und die vorhandene
+    Stromkreisgrafik. Er erkennt die festgelegten beiden Einstiegsfragen
+    und lässt sie nicht erneut stellen. Zitate, widerrufene Aussagen oder
+    Ergänzungen aus anderen Seiten zählen nicht als Beleg. Reale
+    Auftragsverarbeitung, fertige Schaubilder und Geräteabnahme bleiben
+    offen; die vorhandene Physik-Erstellung wird nicht verändert.
+
   - [x] **Tatsächliche Aufgabenzahl vor dem Öffnen einer Anschlussrunde zeigen.**
     Die Kindersicht zeigt die bestätigte Zahl der gespeicherten Runde und
     nennt einen vorgesehenen Zweier-Ersatz ausdrücklich. Die API lässt die

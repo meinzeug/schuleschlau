@@ -1,0 +1,119 @@
+"""Artificial page anchors only; this does not enable generating rounds."""
+import copy
+
+import pytest
+from schulpilot.package_prepared_circuit import REFERENCE
+from schulpilot.physics_circuit_followup_plan import ENTRY_PROMPTS, REVISION, longer_plan, validate_plan
+
+PREVIOUS = list(ENTRY_PROMPTS)
+PRIOR = {("artificial-page", 2)}
+BASE = ("Ein Stromkreis enthält eine Batterie, eine Lampe und Leitungen. "
+        "Die Lampe leuchtet, wenn der Stromkreis geschlossen ist. "
+        "Ein geöffneter Schalter unterbricht den Stromkreis.")
+ENERGY = "Die Batterie liefert elektrische Energie."
+WIRES = "Die Leitungen verbinden die Bauteile."
+LAMP = "Die Lampe wandelt elektrische Energie in Licht und Wärme um."
+PATH = "Der Strom fließt vom einen Pol der Batterie durch den Stromkreis zum anderen Pol."
+CONTENT = "\n".join((BASE, ENERGY, WIRES, LAMP, PATH))
+
+
+def _payload(count=5, content=CONTENT):
+    return {"required_subject": "Physik", "required_topic": "Der einfache Stromkreis",
+            "study_block": {"mode": "understand", "question_count": count},
+            "visual_context": {"required": True, "references": [
+                {"id": REFERENCE, "version": 1, "digest": "a" * 64, "subject": "Physik"}],
+                "sources": [{"ref": "p1", "material_id": "artificial-page", "revision": 2,
+                             "subject": "Physik", "content": content}]}}
+
+
+@pytest.mark.parametrize("count", (3, 4, 5))
+def test_exact_count_matches_separate_literal_facts_on_same_prior_page(count):
+    payload = _payload(count)
+    plan = longer_plan(payload, PREVIOUS, prior_sources=PRIOR)
+    assert plan["revision"] == REVISION and len(plan["tasks"]) == count
+    assert [task["fact_id"] for task in plan["tasks"]] == ["open_switch", "battery", "wires", "lamp", "path"][:count]
+    assert len({task["prompt"] for task in plan["tasks"]} | set(ENTRY_PROMPTS)) == count + 2
+    assert all(task["source_excerpt"] in CONTENT and task["options"].count(task["answer"]) == 1
+               for task in plan["tasks"])
+    assert payload == _payload(count)
+    validate_plan(plan, payload, PREVIOUS, prior_sources=PRIOR)
+
+
+@pytest.mark.parametrize("change", ("revision", "other_page", "reference", "source_text", "prompt", "answer", "phase"))
+def test_plan_refuses_changed_evidence_binding_or_output(change):
+    payload = _payload()
+    plan = longer_plan(payload, PREVIOUS, prior_sources=PRIOR)
+    context = payload["visual_context"]
+    if change == "revision":
+        context["sources"][0]["revision"] += 1
+    elif change == "other_page":
+        context["sources"][0]["material_id"] = "elsewhere"
+    elif change == "reference":
+        context["references"][0]["digest"] = "b" * 64
+    elif change == "source_text":
+        context["sources"][0]["content"] += "\nDas ist eine zusätzliche Zeile."
+    elif change == "prompt":
+        plan["tasks"][1]["prompt"] = "Eine andere Aufgabe"
+    elif change == "phase":
+        payload["study_block"]["mode"] = "apply"
+    else:
+        plan["tasks"][1]["answer"] = plan["tasks"][1]["options"][0]
+    with pytest.raises(ValueError, match="nicht mehr"):
+        validate_plan(plan, payload, PREVIOUS, prior_sources=PRIOR)
+
+
+@pytest.mark.parametrize("replacement", (
+    "„" + PATH + "“",
+    PATH + " Diese Aussage ist falsch.",
+    "Aufgabe: Schreibe ab.\n„" + PATH + "“",
+    "Gegenbeispiel:\n" + PATH,
+    PATH.rstrip(".") + "?",
+    PATH.replace("fließt", "fließt nicht"),
+))
+def test_unsupported_fifth_fact_does_not_shrink_or_borrow_from_another_page(replacement):
+    payload = _payload(content=CONTENT.replace(PATH, replacement))
+    assert longer_plan(payload, PREVIOUS, prior_sources=PRIOR) is None
+    separate = copy.deepcopy(payload["visual_context"]["sources"][0])
+    separate.update(ref="p2", material_id="another-page", content=PATH)
+    payload["visual_context"]["sources"].append(separate)
+    assert longer_plan(payload, PREVIOUS, prior_sources=PRIOR) is None
+
+
+def test_base_is_not_a_premise_if_quoted_or_introduced_as_a_task():
+    for opening in ("„" + BASE + "“", "Aufgabe zum Überprüfen:\n" + BASE, BASE + " Das ist falsch."):
+        assert longer_plan(_payload(content=CONTENT.replace(BASE, opening)), PREVIOUS, prior_sources=PRIOR) is None
+
+
+@pytest.mark.parametrize("count", [True, 1, 2, 6, 3.0, "4"])
+def test_baseline_and_unrecognized_counts_are_left_alone(count):
+    assert longer_plan(_payload(count), PREVIOUS, prior_sources=PRIOR) is None
+
+
+def test_nonmatching_entry_and_other_practice_routes_are_left_alone():
+    assert longer_plan(_payload(), PREVIOUS + ["Eine weitere Aufgabe"], prior_sources=PRIOR) is None
+    assert longer_plan(_payload(), PREVIOUS, prior_sources={("another-page", 2)}) is None
+    for permit in ("review", "selected_groups", "notebook_practice", "homework_practice", "exam_preparation"):
+        assert longer_plan({**_payload(), permit: True}, PREVIOUS, prior_sources=PRIOR) is None
+
+
+def test_confirmed_artificial_page_and_registered_circuit_reference_are_accepted(household):
+    from schulpilot.db import DB, Material
+    from schulpilot.source_lineage import learning_source
+    from schulpilot.visual_references import candidates
+
+    with DB.begin() as db:
+        page = Material(child_id=household[1]["id"], subject="Physik", topic="Stromkreis",
+                        title="Künstliche Stromkreisseite", content=CONTENT,
+                        confirmed=True, status="confirmed", revision=2)
+        db.add(page)
+        db.flush()
+        safe = learning_source(db, page, revision=2)
+        registered = candidates(db, "Physik", safe["content"], package_prepared=True)
+        reference = next(row for row in registered if row["id"] == REFERENCE)
+        payload = _payload(content=safe["content"])
+        payload["visual_context"]["sources"][0]["material_id"] = page.id
+        payload["visual_context"]["references"] = [reference]
+        bound = {(page.id, 2)}
+        plan = longer_plan(payload, PREVIOUS, prior_sources=bound)
+        assert plan["source_material_id"] == page.id and len(plan["tasks"]) == 5
+        validate_plan(plan, payload, PREVIOUS, prior_sources=bound)
