@@ -257,3 +257,34 @@ def test_entry_lamp_snapshot_shows_only_after_correct_answer(household, invalida
         attempts = list(db.scalars(select(Attempt).where(Attempt.unit_id == uid)))
         assert sorted((attempt.question_id, attempt.outcome) for attempt in attempts) == sorted([
             (first["id"], "correct"), (second["id"], "incorrect"), (second["id"], "correct")])
+
+
+@pytest.mark.parametrize("change", ("none", "proof", "output", "bound_context"))
+def test_checked_solution_receipt_can_be_independently_rederived(household, change):
+    from schulpilot import package_partitions
+    from schulpilot.db import DB, Child
+    from schulpilot.physics_circuit_entry_receipt import KEY, prepare, recheck
+
+    with DB.begin() as db:
+        child = db.get(Child, household[1]["id"])
+        _, _, _, reserved, payload, saved = _actual_entry(db, child)
+        data, context = prepare(db, child, saved, payload, [], reserved)
+        kwargs = dict(job_id="artificial-job", provider="local", model="artificial-circuit", config_revision=32)
+        state = package_partitions.store_validated_part({}, reserved, 0, data, context=context, **kwargs)
+        receipt, = package_partitions.validated_parts(state, reserved)
+        recovered, marker = recheck(db, child, receipt, reserved)
+        assert recovered == {key: value for key, value in payload.items() if key != "materials"}
+        assert marker["plan"] == saved and marker["proof"]["block"]["variant"] == "closed"
+        if change == "none":
+            return
+        if change == "proof":
+            context["learning_entry"][KEY]["proof"]["block"]["variant"] = "open"
+        elif change == "output":
+            data["units"][0]["questions"].reverse()
+        else:
+            context["visual_context"]["sources"][0]["revision"] += 1
+        # A self-consistent stored checksum is not enough to prove the content.
+        rewritten = package_partitions.store_validated_part({}, reserved, 0, data, context=context, **kwargs)
+        invalid, = package_partitions.validated_parts(rewritten, reserved)
+        with pytest.raises(ValueError):
+            recheck(db, child, invalid, reserved)
