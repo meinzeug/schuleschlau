@@ -36,6 +36,7 @@ import 'knowledge_sheet.dart';
 import 'schulbuddy.dart';
 import 'feedback_recovery_sheet.dart';
 import 'child_question_text.dart';
+import 'biology_transfer_card.dart';
 
 class UnitScreen extends StatefulWidget {
   final AppState state;
@@ -2490,6 +2491,17 @@ class _UnitScreenState extends State<UnitScreen> with WidgetsBindingObserver {
           u['round_kind'] == 'vocabulary'
               ? vocabularyResult(u)
               : completedCoaching(u),
+          if (state.isChild && u['model'] == 'photosynthesis-followup-longer-1')
+            BiologyTransferCard(
+              key: ValueKey((
+                widget.unitId,
+                ownerAuthentication,
+                u['learning_session']?['source_signature'],
+              )),
+              api: state.api,
+              unitId: widget.unitId,
+              isCurrent: () => requestIsCurrent(widget.unitId, ownerAccount),
+            ),
           unitTips(u),
         ],
       );
