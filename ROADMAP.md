@@ -35,6 +35,15 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
   besitzen eigene Pläne. Diese Ausnahmen sind in den
   [Lernvorgaben](docs/SUBJECT_ROUND_COUNTS.md) benannt; der Hauptpunkt bleibt offen.
 
+  - [x] **Tatsächliche Aufgabenzahl vor dem Öffnen einer Anschlussrunde zeigen.**
+    Die Kindersicht zeigt die bestätigte Zahl der gespeicherten Runde und
+    nennt einen vorgesehenen Zweier-Ersatz ausdrücklich. Die API lässt die
+    Zahl bei einer fremden, anders langen oder widersprüchlich verknüpften
+    Runde weg. Kinder können die geprüften Drei-, Vier- und Fünfer-Runden
+    unterbrechen, wieder öffnen und ohne doppelte Antworten abschließen.
+    Künstliche Backend- und Flutter-Fälle belegen den Teilablauf; weitere
+    Fächer und die Abnahme auf physischen Geräten bleiben offen.
+
 - [x] **Fuxnoten-Druckansicht für wiederholten Notenimport lesen.** Das aktuelle
   zweigruppige Halbjahresformat wird lokal und mit Elternvorschau gelesen;
   Durchschnittswerte bleiben ausgeschlossen. Bekannte Tabellenpositionen,

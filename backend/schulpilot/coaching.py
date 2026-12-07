@@ -940,7 +940,21 @@ def view(db, unit):
                     and ((saved_plan.get("version") == 2 and effective == requested)
                          or (settings.extended_fraction_practice_enabled
                              and saved_plan.get("version") == 1 and effective == 2))):
-                plan_counts = {"practice_requested_count": requested, "practice_question_count": effective}
+                if practice_job.status == "completed":
+                    saved_questions = None
+                    if (item.next_unit_id and isinstance(practice_job.result, dict)
+                            and practice_job.result.get("unit_id") == item.next_unit_id):
+                        saved_questions = db.scalar(select(LearningUnit.questions).where(
+                            LearningUnit.id == item.next_unit_id, LearningUnit.child_id == unit.child_id,
+                            LearningUnit.followup_of == unit.id))
+                    counts_match = isinstance(saved_questions, list) and len(saved_questions) == effective
+                else:
+                    # An in-flight job must not label a different, existing round.
+                    counts_match = item.next_unit_id is None
+                if counts_match:
+                    plan_counts = {"practice_requested_count": requested, "practice_question_count": effective}
+                    if practice_job.status == "completed":
+                        plan_counts["practice_ready_question_count"] = effective
     # Only preparation state/attempt availability; ordinary source, access and
     # quota checks remain authoritative at the explicit request endpoint.
     practice_can_retry = (

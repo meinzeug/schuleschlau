@@ -490,6 +490,69 @@ void main() {
     });
   }
 
+  for (final count in [2, 3, 4, 5]) {
+    testWidgets('Ready practice shows its confirmed count of $count', (
+      t,
+    ) async {
+      final unit = savedRound(practiceStatus: 'completed', next: true);
+      final coach = unit['coaching'] as Json;
+      coach['practice_requested_count'] = count == 2 ? 5 : count;
+      coach['practice_question_count'] = count;
+      coach['practice_ready_question_count'] = count;
+      final h = Harness(data: unit);
+      await h.open(t, width: 320, scale: 2);
+      expect(
+        find.text(
+          count == 2
+              ? 'Diese Runde hat 2 statt 5 Aufgaben.'
+              : 'Deine Runde mit $count Aufgaben ist bereit.',
+        ),
+        findsOneWidget,
+      );
+      expect(h.calls, isEmpty);
+      await click(t, 'Weiter üben');
+      expect(find.text('Vorhandene Anschlussrunde'), findsOneWidget);
+      expect(h.calls.map((r) => '${r.method} ${r.url.path}'), [
+        'POST /api/units/existing-round/start',
+      ]);
+      expect(t.takeException(), isNull);
+      await h.close(t);
+    });
+  }
+
+  testWidgets('Ready practice hides a count belonging to a stale job', (
+    t,
+  ) async {
+    final unit = savedRound(practiceStatus: 'queued', next: true);
+    final coach = unit['coaching'] as Json;
+    coach['practice_requested_count'] = 5;
+    coach['practice_question_count'] = 5;
+    final h = Harness(data: unit);
+    await h.open(t);
+    expect(find.text('Deine Runde mit 5 Aufgaben ist bereit.'), findsNothing);
+    expect(
+      find.text('Deine Runde mit 5 Aufgaben wird vorbereitet.'),
+      findsNothing,
+    );
+    expect(h.calls, isEmpty);
+    await h.close(t);
+  });
+
+  testWidgets('Ready practice with an older backend does not guess the count', (
+    t,
+  ) async {
+    final unit = savedRound(practiceStatus: 'completed', next: true);
+    final coach = unit['coaching'] as Json;
+    coach['practice_requested_count'] = 5;
+    coach['practice_question_count'] = 5;
+    final h = Harness(data: unit);
+    await h.open(t);
+    expect(find.text('Deine Runde mit 5 Aufgaben ist bereit.'), findsNothing);
+    expect(find.text('Weiter üben'), findsOneWidget);
+    expect(h.calls, isEmpty);
+    await h.close(t);
+  });
+
   testWidgets('A running preparation has no failed status or repeat action', (
     t,
   ) async {

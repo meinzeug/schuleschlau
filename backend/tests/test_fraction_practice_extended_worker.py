@@ -139,6 +139,43 @@ def test_child_request_uses_exact_approved_plan_or_retains_two_task_path(househo
                     ]
                     assert [q["id"] for q in questions] == [q["id"] for q in expected]
                 assert usage.cost_micros == 1000
+                if scenario != "flag_off":
+                    assert current["coaching"]["practice_question_count"] == selected
+                    assert current["coaching"]["practice_ready_question_count"] == selected
+                    assert current["coaching"]["practice_requested_count"] == requested
         assert len(current["questions"]) == len(old_questions)
     assert len(calls) == int(scenario != "source_before")
     assert verified_count == ([selected] if calls else [])
+
+
+@pytest.mark.parametrize("scenario", ["valid", "stale_result", "wrong_size", "unrelated_unit", "queued_with_next"])
+def test_completed_count_is_bound_to_the_actual_saved_continuation(household, scenario):
+    unit_id, _, _, _ = setup_practice(household, two_focus=True, content=RULE)
+    seed_review(unit_id, requested_count=4)
+    with DB.begin() as db:
+        source = db.get(LearningUnit, unit_id)
+        saved = LearningUnit(child_id=source.child_id, subject=source.subject, topic=source.topic,
+            explanation="Künstliche Anschlussrunde",
+            questions=[{"id": f"q{index + 1}"} for index in range(3 if scenario == "wrong_size" else 4)],
+            followup_of=None if scenario == "unrelated_unit" else source.id, provider="fixture")
+        db.add(saved)
+        db.flush()
+        db.get(UnitCoaching, source.id).next_unit_id = saved.id
+        db.add(Job(child_id=source.child_id, kind="coach_practice", idempotency="synthetic-bound-practice",
+            status="queued" if scenario == "queued_with_next" else "completed",
+            result={"unit_id": "unrelated-fixture-round" if scenario == "stale_result" else saved.id},
+            payload={"unit_id": source.id, "practice_number": 1,
+                     "practice_plan": {"version": 2, "requested_count": 4, "effective_count": 4}}))
+    with TestClient(app, headers=HEADERS) as client:
+        logged = client.post("/api/auth/login", json={"username": household[1]["username"],
+                                                       "password": "secure-child-pass-123"})
+        assert logged.status_code == 200
+        client.headers["Authorization"] = "Bearer " + logged.json()["token"]
+        response = client.get(f"/api/units/{unit_id}")
+        assert response.status_code == 200, response.text
+        coach = response.json()["coaching"]
+        if scenario == "valid":
+            assert coach["practice_question_count"] == coach["practice_requested_count"] == 4
+            assert coach["practice_ready_question_count"] == 4
+        else:
+            assert not {"practice_question_count", "practice_requested_count", "practice_ready_question_count"} & coach.keys()

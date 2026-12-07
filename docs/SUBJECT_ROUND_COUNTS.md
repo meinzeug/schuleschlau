@@ -85,6 +85,18 @@ Versand mit null Kosten gestoppt. Es wurden weder echte Kinderinhalte
 noch die produktive Lerndatenbank für den Test verwendet. Kein
 Live-Deployment; Freigabe und breitere Abnahme bleiben offen.
 
+Vor dem Öffnen einer fertigen Anschlussrunde zeigt die Kindersicht die
+tatsächliche Aufgabenanzahl. Eine bewusst auf zwei Aufgaben begrenzte Runde
+wird entsprechend benannt; sie wird nicht als längere Runde angekündigt.
+Der Server gibt die Zahl für einen abgeschlossenen Auftrag nur aus, wenn
+dessen Ergebnis auf die gespeicherte Anschlussrunde desselben Kindes
+verweist und deren Aufgabenzahl übereinstimmt. Alte oder widersprüchliche
+Belege führen zu keiner Platzhalterzahl. Bei älteren Serverständen ohne
+explizit bestätigte Zahl bleibt die Runde ohne Zahl erreichbar. Die Anzeige selbst startet weder
+die Runde noch einen Anbieterauftrag. Künstliche Tests prüfen auch das
+Wiederöffnen nach zwei Antworten und den Abschluss für drei, vier und fünf
+Aufgaben; eine neue Live-Freigabe ist damit nicht verbunden.
+
 Bei unbekannter Fachidentität bleibt die bisherige Automatik erhalten. Es gibt
 keinen Nachweis für jede Anzahl und jeden Fachplaner. Die [isolierte
 Anbieterprobe](SUBJECT_ROUND_COUNTS_PROVIDER_PROBE.md)

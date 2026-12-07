@@ -638,6 +638,21 @@ class _ChildCoachingPanel extends StatelessWidget {
                         ? 'Du kannst eine neue Aufgabe ausprobieren.'
                         : 'Mit einer neuen Aufgabe kannst du weiterüben.',
                   ),
+                  if (coach?['next_unit_id'] != null &&
+                      coach?['practice_status'] == 'completed' &&
+                      coach?['practice_ready_question_count'] ==
+                          effectiveCount &&
+                      hasPracticeCount) ...[
+                    const SizedBox(height: 6),
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        shortFallback
+                            ? 'Diese Runde hat 2 statt $requestedCount Aufgaben.'
+                            : 'Deine Runde mit $effectiveCount Aufgaben ist bereit.',
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 18),
                 ],
                 if (decision == 'parent_help' && childId != null) ...[

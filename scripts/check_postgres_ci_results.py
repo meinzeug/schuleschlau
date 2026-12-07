@@ -48,6 +48,10 @@ REQUIRED_LIFECYCLE_TESTS = {
     )
     for count in ("three", "four")
 } | {
+    ("backend.tests.test_fraction_practice_extended_worker",
+     f"test_completed_count_is_bound_to_the_actual_saved_continuation[{case}]")
+    for case in ("valid", "stale_result", "wrong_size", "unrelated_unit", "queued_with_next")
+} | {
     ("backend.tests.test_notebook_auto_learning_status",
      f"test_secondary_source_must_be_current_before_offering_round[{damage}-{route}]")
     for damage in ("revision", "unconfirmed", "foreign", "exam")
