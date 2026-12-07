@@ -672,9 +672,9 @@ def execute(unit_id: str, data: ChooseAction, p=Depends(child_user), db=Depends(
     from . import adaptive_plan, instructional_decisions, learning
 
     unit = learning.get_unit(db, p, unit_id, True, True)
-    if data.kind in ("explain", "visual_example"):
-        # Controller help can record an explanation just like /explanation.
-        # Wait behind automatic publication and revalidate even on replay.
+    if data.kind in ("explain", "visual_example", "practice"):
+        # Continuing an adaptive retry (practice) can also record a support
+        # event. Serialize it with publication and recheck access on replay.
         learning.lock_evidence_writer(db, p, unit)
     memory = db.get(LearningMemory, unit.id)
     previous = db.scalar(select(LearningEvent).where(LearningEvent.unit_id == unit.id,

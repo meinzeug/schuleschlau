@@ -121,8 +121,13 @@ gespeichert, wird ein auf altem Lernstand beruhendes Anbieterergebnis nicht
 übernommen. Ist die Vorbereitung zuerst gespeichert, erhält das Kind beim
 späteren Start den Hinweis auf den veränderten Lernstand. Beide Reihenfolgen
 und ein Widerruf während der Wartezeit werden in PostgreSQL geprüft. Ein
-Replay erzeugt keine zusätzliche Hilfe und keine Antwort. Andere Aktionen
-des geführten Ablaufs und die vollständige Evidenzversion bleiben getrennt.
+Replay erzeugt keine zusätzliche Hilfe und keine Antwort. Auch „noch einmal
+probieren“ kann nach einer anderen Erklärung Unterstützung erfassen. Dieser
+Aufruf und sein Replay warten daher ebenfalls auf die Kindersperre und
+prüfen die Anmeldung neu. In zwei künstlichen PostgreSQL-Fällen beließ ein
+Sitzungswiderruf Fragen, Antworten, Hilfebelege und den gespeicherten
+Schritt unverändert. Andere Aktionen und die vollständige Evidenzversion
+bleiben separat zu prüfen.
 
 ## Für einen belastbaren Versionszähler noch abzudecken
 

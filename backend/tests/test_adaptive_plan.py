@@ -119,3 +119,78 @@ def test_corrected_source_and_parent_cannot_execute_a_stale_child_plan(fraction_
     with DB() as db:
         assert len(db.get(LearningUnit, uid).questions) == 2
         assert db.scalar(select(func.count()).select_from(Job)) == 0
+
+
+@pytest.mark.parametrize("replay", [False, True])
+def test_waiting_adaptive_retry_rechecks_current_session(fraction_profile, replay):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from fastapi.testclient import TestClient
+    from schulpilot.db import Activity, Child, LearningEvent, Session, engine
+    from schulpilot.main import app
+    from sqlalchemy import event, update
+    from test_stage_evidence_writer_lock import wait_for_db_lock
+
+    if engine.dialect.name != "postgresql":
+        pytest.skip("requires PostgreSQL row-level locks")
+    client, uid, _, _, _, child = fraction_profile
+    submit(client, uid, "sum", "2/9")
+    assert action(client, uid, "review_prerequisite", "wait-retry-probe-1").status_code == 200
+    probe = session(client, uid)["action"]["question_id"]
+    submit(client, uid, probe, "2/6", key="wait-retry-probe-answer")
+    assert action(client, uid, "visual_example", "wait-retry-view-1").status_code == 200
+    assert action(client, uid, "check_understanding", "wait-retry-application").status_code == 200
+    applied = session(client, uid)["action"]["question_id"]
+    submit(client, uid, applied, "2/12", key="wait-retry-app-answer")
+    assert session(client, uid)["short_plan"]["phase"] == "change_support"
+    assert action(client, uid, "visual_example", "wait-retry-view-2").status_code == 200
+
+    path = f"/api/units/{uid}/learning-session/action"
+    body = {"kind": "practice", "request_key": "wait-retry-exact-request", "revision": session(client, uid)["revision"]}
+    if replay:
+        assert client.post(path, json=body).status_code == 200
+
+    def snapshot(db):
+        unit = db.get(LearningUnit, uid)
+        memory = db.get(LearningMemory, uid)
+        queries = (select(Attempt.id).where(Attempt.unit_id == uid),
+                   select(Activity.id).where(Activity.unit_id == uid, Activity.kind == "explanation"),
+                   select(LearningEvent.id).where(LearningEvent.unit_id == uid))
+        return unit.questions, memory.revision, memory.working, [set(db.scalars(stmt)) for stmt in queries]
+
+    with DB() as db:
+        initial = snapshot(db)
+
+    def send():
+        with TestClient(app, headers=dict(client.headers)) as other:
+            return other.post(path, json=body)
+
+    waiting, writer_pid = Event(), []
+
+    def sql_gate(_conn, cursor, statement, _parameters, _context, _executemany):
+        if statement.lstrip().lower().startswith("update children"):
+            writer_pid.append(cursor.connection.info.backend_pid)
+            waiting.set()
+
+    with DB() as holder:
+        holder.execute(update(Child).where(Child.id == child["id"]).values(grade=Child.grade))
+        actor_id = holder.get(Child, child["id"]).user_id
+        event.listen(engine, "before_cursor_execute", sql_gate)
+        try:
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                future = pool.submit(send)
+                try:
+                    assert waiting.wait(8), "An adaptive retry bypassed the child evidence lock"
+                    wait_for_db_lock(writer_pid[0])
+                    with DB.begin() as revoker:
+                        revoker.execute(update(Session).where(Session.user_id == actor_id).values(revoked=True))
+                finally:
+                    holder.rollback()
+                response = future.result(timeout=15)
+        finally:
+            event.remove(engine, "before_cursor_execute", sql_gate)
+            holder.rollback()
+    assert response.status_code == 401, response.text
+    with DB() as db:
+        assert snapshot(db) == initial

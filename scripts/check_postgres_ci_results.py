@@ -77,6 +77,9 @@ REQUIRED_LIFECYCLE_TESTS = {
     ("backend.tests.test_learning_controller", f"test_waiting_draft_write_rechecks_revoked_session[{replay}]")
     for replay in (False, True)
 } | {
+    ("backend.tests.test_adaptive_plan", f"test_waiting_adaptive_retry_rechecks_current_session[{replay}]")
+    for replay in (False, True)
+} | {
     ("backend.tests.test_prepared_round_start_evidence",
      f"test_waiting_start_rechecks_session_and_access_before_round_changes[{case}]")
     for case in ("not_started-revoked", "paused-expired", "active-revoked", "completed-revoked")
