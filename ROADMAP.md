@@ -2629,6 +2629,13 @@ Die folgenden Punkte beschreiben ausstehende, wiederholbare Betriebs- und Freiga
   ungeprüften externen Aufbewahrungsfristen nicht.
 - [ ] **P0 – Wiederherstellung praktisch üben**
 
+  - [x] **Datenbankziel der Wiederherstellungsprobe fest vorgeben.**
+    Die Probe ignoriert geerbte PostgreSQL-Zielparameter und nutzt den
+    lokalen Unix-Socket mit einem eigens generierten Datenbanknamen.
+    Vor der Migration prüft sie Name und Socket-Verbindung. Tests
+    bestätigen die Befehlsgrenzen mit künstlichen Zielen. Die produktive
+    Wiederherstellung und historische Vollständigkeit bleiben ungeprüft.
+
   - [x] **Mehrdeutige Sicherungsarchive vor dem Entpacken ablehnen.**
     Die Wiederherstellungsprobe prüft das gesamte Layout: doppelte Einträge,
     Dateiverweise und nicht zum Sicherungsformat gehörende Inhalte werden

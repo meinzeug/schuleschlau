@@ -27,11 +27,46 @@ from monitor import environment
 # also permits an independently staged recovery runtime to be checked before
 # the production application begins writing a new erasure-ledger format.
 RUNTIME_ROOT = Path(__file__).resolve().parent.parent
+LOCAL_POSTGRES_SOCKET = "/var/run/postgresql"
+LOCAL_POSTGRES_PORT = "5432"
+REHEARSAL_DATABASE_NAME = re.compile(r"schulpilot_[a-f0-9]{12}_restore_test")
 
 
 def command(args, **kwargs):
     kwargs.setdefault("timeout", 120)
     return subprocess.run(args, check=True, capture_output=True, **kwargs)
+
+
+def rehearsal_postgres(action, name, **kwargs):
+    """Use only the local cluster and this invocation's generated database."""
+    if not REHEARSAL_DATABASE_NAME.fullmatch(name):
+        raise ValueError("Invalid rehearsal database name")
+    targets = {"create": ("postgres", "createdb", ["--owner=schulpilot", name]),
+               "import": ("schulpilot", "pg_restore", ["--exit-on-error", "--no-owner", "--no-acl", "-d", name]),
+               "drop": ("postgres", "dropdb", [name])}
+    if action not in targets:
+        raise ValueError("Unknown rehearsal database action")
+    user, executable, arguments = targets[action]
+    return command(
+        ["/usr/sbin/runuser", "-u", user, "--", "/usr/bin/" + executable,
+         "--host", LOCAL_POSTGRES_SOCKET, "--port", LOCAL_POSTGRES_PORT, "--no-password", *arguments],
+        env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C", "PGCONNECT_TIMEOUT": "5"},
+        **kwargs,
+    )
+
+
+def rehearsal_environment(config, name, retention_as_of):
+    if not REHEARSAL_DATABASE_NAME.fullmatch(name):
+        raise ValueError("Invalid rehearsal database name")
+    # Application settings still apply, but libpq defaults from the live
+    # environment cannot silently redirect the rehearsal.
+    return {
+        **{key: value for key, value in config.items() if not key.startswith("PG")},
+        "PATH": "/usr/sbin:/usr/bin:/sbin:/bin",
+        "DATABASE_URL": f"postgresql+psycopg://schulpilot@/{name}?host={LOCAL_POSTGRES_SOCKET}&port={LOCAL_POSTGRES_PORT}",
+        "SCHULPILOT_RESTORE_RETENTION_AS_OF": str(retention_as_of),
+        "SCHULPILOT_RESTORE_DATABASE": name,
+    }
 
 
 def runtime_command(code):
@@ -271,30 +306,15 @@ def restore():
             # Authenticate before extracting; record exactly the file we checked.
             report["archive_identity"], report["archive_sha256"] = decrypt(backup, archive)
             unpack_rehearsal_bundle(archive, directory / "unpacked")
-            command(["runuser", "-u", "postgres", "--", "createdb", "--owner=schulpilot", name])
+            rehearsal_postgres("create", name)
             created = True
             with (directory / "unpacked/database.dump").open("rb") as source:
-                command(
-                    [
-                        "runuser",
-                        "-u",
-                        "schulpilot",
-                        "--",
-                        "pg_restore",
-                        "--exit-on-error",
-                        "--no-owner",
-                        "--no-acl",
-                        "-d",
-                        name,
-                    ],
-                    stdin=source,
-                )
+                rehearsal_postgres("import", name, stdin=source)
             # An absent journal may mean lost deletion records. A missing file
             # must not be silently treated as a verified, empty journal.
             contents = current_journal(Path("/var/lib/schulpilot/erasure-ledger.jsonl"),
                                        lambda: live_outbox_pending(config))
             retention_as_of = synchronized_retention_time()
-            config["DATABASE_URL"] = "postgresql+psycopg://schulpilot@/" + name + "?host=/var/run/postgresql"
             code = """import json,os,sys
 from sqlalchemy import select,func,text,update
 from schulpilot.db import DB,Family,Child,Material,LearningUnit,Attempt,UnitCoaching,Session,Token,ProviderConfig
@@ -304,6 +324,10 @@ from schulpilot.message_retention import purge_expired as purge_expired_messages
 from schulpilot.restore_push import clear_restored_push
 from schulpilot.config import settings
 from schulpilot.migrate import upgrade
+with DB() as db:
+ target=db.execute(text('SELECT current_database(), inet_server_addr()')).one()
+ if target != (os.environ['SCHULPILOT_RESTORE_DATABASE'], None):
+  raise RuntimeError('Unexpected rehearsal database connection')
 upgrade()
 records=[verify(line,settings.master_key) for line in sys.stdin.read().splitlines() if line]
 models=(Family,Child,Material,LearningUnit,Attempt,UnitCoaching)
@@ -324,8 +348,7 @@ print(json.dumps({'schema':version,'before':before,'after':after,'paths':paths,'
             result = command(
                 runtime_command(code),
                 cwd=RUNTIME_ROOT / "backend",
-                env={**config, "PATH": "/usr/sbin:/usr/bin:/sbin:/bin",
-                     "SCHULPILOT_RESTORE_RETENTION_AS_OF": str(retention_as_of)},
+                env=rehearsal_environment(config, name, retention_as_of),
                 input=contents.encode(),
             )
             data = json.loads(result.stdout)
@@ -344,7 +367,7 @@ print(json.dumps({'schema':version,'before':before,'after':after,'paths':paths,'
             report["ai_emergency_stop"] = True
     finally:
         if created:
-            command(["runuser", "-u", "postgres", "--", "dropdb", name])
+            rehearsal_postgres("drop", name)
     report["checked_at"] = int(time.time())
     publish_report(report, Path("/var/backups/schulpilot-monitor/restore-check.json"))
     print(json.dumps(report))

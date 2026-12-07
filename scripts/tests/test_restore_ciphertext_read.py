@@ -345,3 +345,50 @@ def test_failed_report_sync_cannot_silently_report_success(restore, tmp_path, mo
     assert json.loads(destination.read_text()) == (previous if failure == "file" else replacement)
     assert marker.exists() is (failure != "after_marker")
     assert not list(tmp_path.glob("*.partial"))
+
+
+@pytest.mark.parametrize(
+    ("action", "utility", "user"),
+    [("create", "createdb", "postgres"), ("import", "pg_restore", "schulpilot"), ("drop", "dropdb", "postgres")],
+)
+def test_rehearsal_utilities_use_only_the_local_socket_and_generated_target(restore, monkeypatch, action, utility, user):
+    from unittest.mock import Mock
+
+    call = Mock()
+    monkeypatch.setattr(restore, "command", call)
+    monkeypatch.setenv("PGHOST", "irrelevant.example.invalid")
+    monkeypatch.setenv("PGPORT", "6543")
+    monkeypatch.setenv("PGDATABASE", "not-the-test-name")
+    name = "schulpilot_0123456789ab_restore_test"
+    restore.rehearsal_postgres(action, name)
+    args = call.call_args.args[0]
+    assert args[:5] == ["/usr/sbin/runuser", "-u", user, "--", "/usr/bin/" + utility]
+    assert args[5:10] == ["--host", "/var/run/postgresql", "--port", "5432", "--no-password"]
+    assert args[-1] == name
+    assert {k: v for k, v in call.call_args.kwargs["env"].items() if k.startswith("PG")} == {"PGCONNECT_TIMEOUT": "5"}
+
+
+@pytest.mark.parametrize(("action", "name"), [("drop", "schulpilot"), ("create", "invalid-rehearsal-name"), ("other", "schulpilot_0123456789ab_restore_test")])
+def test_rehearsal_refuses_undefined_action_or_non_rehearsal_database(restore, monkeypatch, action, name):
+    from unittest.mock import Mock
+
+    call = Mock()
+    monkeypatch.setattr(restore, "command", call)
+    with pytest.raises(ValueError):
+        restore.rehearsal_postgres(action, name)
+    call.assert_not_called()
+
+
+def test_rehearsal_migration_gets_explicit_local_target_without_live_libpq_defaults(restore):
+    name = "schulpilot_0123456789ab_restore_test"
+    env = restore.rehearsal_environment(
+        {"DATABASE_URL": "not-the-rehearsal-url", "PGHOST": "unused", "PGSERVICE": "unused",
+         "PGOPTIONS": "unused", "APP_OPTION": "synthetic"}, name, 12,
+    )
+    assert env["SCHULPILOT_RESTORE_DATABASE"] == name
+    assert env["DATABASE_URL"] == f"postgresql+psycopg://schulpilot@/{name}?host=/var/run/postgresql&port=5432"
+    assert env["SCHULPILOT_RESTORE_RETENTION_AS_OF"] == "12"
+    assert env["APP_OPTION"] == "synthetic"
+    assert not any(key.startswith("PG") for key in env)
+    with pytest.raises(ValueError, match="Invalid rehearsal database name"):
+        restore.rehearsal_environment({}, "schulpilot", 12)
