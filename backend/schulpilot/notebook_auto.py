@@ -72,8 +72,18 @@ def _includes_source(payload, material):
 
 
 def _open_round_scope(child_id, today):
+    # The source-card row shows only one page of a saved round. Treat any
+    # stored secondary page without a matching current, confirmed source as
+    # not startable through this projection; do not perform per-card reads.
+    bound = aliased(UnitSource)
+    page = aliased(Material)
+    invalid_source = (select(bound.unit_id).select_from(bound).outerjoin(
+        page, and_(page.id == bound.material_id, page.child_id == child_id,
+                   page.revision == bound.revision, page.confirmed.is_(True)),
+    ).where(bound.unit_id == LearningUnit.id, page.id.is_(None)).correlate(LearningUnit).exists())
     return and_(
         LearningUnit.child_id == child_id,
+        ~invalid_source,
         LearningUnit.round_kind != "vocabulary",
         or_(LearningUnit.not_before.is_(None), LearningUnit.not_before <= today),
         or_(LearningUnit.assignment_id.is_(None),

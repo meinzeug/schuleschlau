@@ -97,6 +97,15 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     Dieser lokale Anzeigenachweis ersetzt keine Abnahme des gesamten
     automatischen Lernpfads.
 
+  - [x] **Bei vorbereiteten Heftrunden alle gespeicherten Quellen prüfen.**
+    Ist auch nur eine weitere verknüpfte Seite veraltet, unbestätigt oder
+    einem anderen Kind zugeordnet, führt die Übersicht nicht zur Runde.
+    Ein alter Auftragslink hält dann das gespeicherte Ergebnis zurück.
+    Sobald die Quellen wieder passen, erscheint derselbe Verweis. Die
+    Anzeige bleibt lesend und erzeugt weder neue KI-Kosten noch geänderte
+    Antworten. Fehlende historische Verknüpfungen und Änderungen nach dem
+    Lesezeitpunkt sind damit nicht nachweisbar.
+
   - [x] **Eng belegten Biologie-Einstieg samt Folgeetappe prüfen.** Für vier
     vorab festgelegte Fotosynthesefragen einer vollständig bestätigten Quelle
     werden Fragen, zurückhaltende Tipps und je ein quellengebundenes

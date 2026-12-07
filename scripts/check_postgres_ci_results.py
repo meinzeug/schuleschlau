@@ -48,6 +48,11 @@ REQUIRED_LIFECYCLE_TESTS = {
     )
     for count in ("three", "four")
 } | {
+    ("backend.tests.test_notebook_auto_learning_status",
+     f"test_secondary_source_must_be_current_before_offering_round[{damage}-{route}]")
+    for damage in ("revision", "unconfirmed", "foreign")
+    for route in ("job", "reused")
+} | {
     ("backend.tests.test_automatic_evidence_guard", f"test_grade_revision_during_automatic_preparation[{when}]")
     for when in ("building_payload", "provider_call")
 } | {

@@ -631,3 +631,57 @@ def test_completed_old_job_link_never_offers_a_changed_source(notebook):
     with DB() as db:
         assert db.get(Job, job_id).result == {"unit_id": notebook.old_id}
     assert counts(notebook.child["id"]) == before
+
+
+@pytest.mark.parametrize("linked_job", [True, False], ids=["job", "reused"])
+@pytest.mark.parametrize("damage", ["revision", "unconfirmed", "foreign"])
+def test_secondary_source_must_be_current_before_offering_round(api, notebook, linked_job, damage):
+    sibling = create_child(api, notebook.parent, username="synthetic-secondary-other") if damage == "foreign" else None
+    intent_id, _ = prepare(notebook)
+    if linked_job:
+        notebook_auto.advance_one()
+    with DB.begin() as db:
+        intent = db.get(NotebookAutoIntent, intent_id)
+        unit = db.get(LearningUnit, notebook.old_id)
+        unit.status, unit.completed = "not_started", None
+        for ref in notebook.refs:
+            db.add(UnitSource(unit_id=unit.id, material_id=ref["id"], revision=ref["revision"]))
+        if linked_job:
+            job = db.get(Job, intent.job_id)
+            job.status, job.result = "completed", {"unit_id": unit.id}
+            job_id = job.id
+        original = list(db.execute(select(Attempt.id, Attempt.answer).where(Attempt.unit_id == unit.id)))
+    if not linked_job:
+        notebook_auto.advance_one()
+    ready = {"status": "ready", **({"job_id": job_id} if linked_job else {"unit_id": notebook.old_id})}
+    assert item(notebook)["automatic_preparation"] == ready
+    before = counts(notebook.child["id"])
+    second = notebook.refs[1]
+    with DB.begin() as db:
+        page = db.get(Material, second["id"])
+        if damage == "revision":
+            page.revision += 1
+        elif damage == "unconfirmed":
+            page.confirmed = False
+        else:
+            page.child_id = sibling["id"]
+
+    for _ in range(2):
+        result = item(notebook).get("automatic_preparation")
+        if linked_job:
+            assert result == {"status": "blocked"}
+            response = notebook.client.get(f"/api/jobs/{job_id}")
+            assert response.status_code == 200
+            assert response.json()["result"] is None
+            assert response.json()["notebook_hold"] == {"material_id": notebook.refs[0]["id"]}
+        else:
+            assert result is None
+
+    with DB.begin() as db:
+        page = db.get(Material, second["id"])
+        page.child_id, page.revision, page.confirmed = notebook.child["id"], second["revision"], True
+        assert list(db.execute(select(Attempt.id, Attempt.answer).where(Attempt.unit_id == notebook.old_id))) == original
+        if linked_job:
+            assert db.get(Job, job_id).result == {"unit_id": notebook.old_id}
+    assert item(notebook)["automatic_preparation"] == ready
+    assert counts(notebook.child["id"]) == before
