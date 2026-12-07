@@ -181,3 +181,37 @@ def test_answer_saves_once_reopens_and_does_not_change_source_round(prepared, re
     assert client.get(route + "-preview").status_code == 404
     assert client.post(route + "-answer", json=request).status_code == 409
     assert counts() == (*before[:2], before[2] + 1, *before[3:])
+
+
+def test_two_simultaneous_transfer_answers_have_one_stored_winner(prepared, ready, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from fastapi.testclient import TestClient
+    from schulpilot import config
+    from schulpilot.db import Activity
+    from schulpilot.main import app
+    from sqlalchemy import select
+
+    client, uid = prepared
+    assert ready[1] == uid
+    monkeypatch.setattr(config, "settings", replace(settings, biology_transfer_preview_enabled=True))
+    route = f"/api/units/{uid}/biology-transfer"
+    token = client.get(route + "-preview").json()["preview_token"]
+    start = Barrier(2, timeout=5)
+
+    def send(option):
+        with TestClient(app, headers=dict(client.headers)) as other:
+            start.wait()
+            response = other.post(route + "-answer", json={"preview_token": token, "option": option})
+            return option, response.status_code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(send, (0, 1)))
+    assert sorted(status for _, status in results) == [200, 409]
+    winner = next(option for option, status in results if status == 200)
+    with DB() as db:
+        events = list(db.scalars(select(Activity).where(
+            Activity.unit_id == uid, Activity.kind == "biology_transfer_answer")))
+        assert [event.detail["option"] for event in events] == [winner]
+    assert client.get(route + "-preview").json()["response"]["option"] == winner
