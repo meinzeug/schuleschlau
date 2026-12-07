@@ -40,6 +40,7 @@ from sqlalchemy.engine import make_url
 def test_clean_environment_uses_unix_socket():
     for key in ("PGHOSTADDR", "PGSERVICE", "PGSERVICEFILE", "PGOPTIONS", "PGSSLMODE", "LD_PRELOAD", "LD_LIBRARY_PATH", "PYTHONHOME", "PYTHONSTARTUP", "PYTEST_ADDOPTS"):
         assert key not in os.environ, key
+    assert os.environ["SCHULPILOT_TEST_MIGRATED_WORKER"] == "1"
     url = make_url(os.environ["TEST_DATABASE_URL"])
     assert os.environ["PGHOST"] == url.query["host"]
     assert os.environ["PGPORT"] == url.query["port"]
@@ -50,7 +51,8 @@ def test_clean_environment_uses_unix_socket():
         assert name == "schulpilot_isolated_test" and remote is None
         assert Path(data).parent == Path(os.environ["HOME"])
 ''')
-    env = {**os.environ, 'TMPDIR': '/dev/shm', 'PGHOSTADDR': '127.0.0.1', 'PGSERVICE': 'synthetic-invalid',
+    env = {**os.environ, 'TMPDIR': '/dev/shm', 'SCHULPILOT_TEST_MIGRATED_WORKER': '1',
+           'PGHOSTADDR': '127.0.0.1', 'PGSERVICE': 'synthetic-invalid',
            'PGSERVICEFILE': '/synthetic-invalid', 'PGOPTIONS': '-c default_transaction_read_only=on',
            'PGSSLMODE': 'disable', 'LD_LIBRARY_PATH': '/synthetic-invalid',
            'PYTHONSTARTUP': '/synthetic-invalid', 'PYTEST_ADDOPTS': '--invalid-synthetic-flag'}

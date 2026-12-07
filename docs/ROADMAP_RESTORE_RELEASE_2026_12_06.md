@@ -240,3 +240,18 @@ Der frühere Caddy-/systemd-Test hat bewusst einen anderen Einstiegspunkt
 und benötigt seinen eigenen frischen Testcluster. Diese API-Probe ersetzt
 weder die echte Aktivierung durch den Release-Installer noch einen
 vollständigen Rollback mit Worker, Caddy, signiertem APK und zweitem Host.
+
+Der Worker-Nachweis ist ein eigener Test, nicht ein optionaler Teil der
+API-Probe. Der isolierte Runner übernimmt dafür nur das ausdrücklich
+angegebene Schaltsignal. Jede Phase muss genau einen weiteren gespeicherten
+Auftrag nachweisen; eine gesunde API ohne Worker reicht nicht. Die
+anonyme Gegenprobe enthält weder Anmeldecookie noch Zugriffstoken.
+
+```bash
+TMPDIR=/dev/shm SCHULPILOT_TEST_CADDY_DB=1 SCHULPILOT_TEST_MIGRATED_WORKER=1 \
+  python scripts/test_postgres.py \
+  scripts/tests/test_caddy_release_loopback.py::test_real_older_worker_processes_jobs_after_forward_migration
+```
+
+Auch dieser Nachweis ersetzt nicht die gemeinsame Abnahme über echten
+Release-Installer, systemd und Caddy in einem getrennten System.

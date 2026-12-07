@@ -186,6 +186,16 @@ runpy.run_module("schulpilot.worker", run_name="__main__")
 @pytest.mark.skipif(os.environ.get("SCHULPILOT_TEST_OLDER_API") != "1", reason="explicit local API rehearsal required")
 def test_real_older_api_reopens_after_forward_migration(tmp_path, fixture_migration):
     """Boot the actual old API, then new, then old against the migrated schema."""
+    _rehearse_older_api(tmp_path, fixture_migration, run_worker=False)
+
+
+@pytest.mark.skipif(os.environ.get("SCHULPILOT_TEST_MIGRATED_WORKER") != "1", reason="explicit local worker rehearsal required")
+def test_real_older_worker_processes_jobs_after_forward_migration(tmp_path, fixture_migration):
+    """Require work in all three phases, rather than passing on API health alone."""
+    _rehearse_older_api(tmp_path, fixture_migration, run_worker=True)
+
+
+def _rehearse_older_api(tmp_path, fixture_migration, *, run_worker):
     import io
     import tarfile
 
@@ -302,7 +312,13 @@ with TestClient(main.app, base_url="https://school-old.test",
         assert len(set(saved_ids)) == phase + 1 and result_id in saved_ids
         for saved_id in saved_ids:
             assert client.get("/api/units/" + saved_id, headers=headers).status_code == 200
-            assert client.get("/api/units/" + saved_id).status_code == 401
+            # The login set a session cookie even though the authorized check
+            # uses a bearer token. Remove cookies from this anonymous request.
+            request = client.build_request("GET", "/api/units/" + saved_id)
+            request.headers.pop("cookie", None)
+            assert "authorization" not in request.headers
+            anonymous = client.send(request)
+            assert anonymous.status_code == 401, (phase, anonymous.status_code)
 """
     master = Fernet.generate_key().decode()
     for phase, root in enumerate((old, repo, old)):
@@ -310,7 +326,7 @@ with TestClient(main.app, base_url="https://school-old.test",
             fixture_migration.after_migration()
         run = subprocess.run(
             [sys.executable, "-IB", "-c", program, str(root), str(phase),
-             MIGRATED_WORKER_PROGRAM if os.environ.get("SCHULPILOT_TEST_MIGRATED_WORKER") == "1" else ""],
+             MIGRATED_WORKER_PROGRAM if run_worker else ""],
             cwd=tmp_path, env={
                 "PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "DATA_DIR": str(tmp_path),
                 "ENVIRONMENT": "production", "MASTER_KEY": master,
@@ -319,6 +335,12 @@ with TestClient(main.app, base_url="https://school-old.test",
             capture_output=True, text=True, timeout=45,
         )
         assert run.returncode == 0, run.stderr
+        if run_worker:
+            with fixture_migration.engine.connect() as db:
+                jobs = db.exec_driver_sql(
+                    "SELECT id, status, attempts FROM jobs WHERE kind = 'unit' ORDER BY id"
+                ).all()
+            assert jobs == [(str(number) * 32, "completed", 1) for number in range(2, phase + 3)]
         assert fixture_migration.status() == {
             "revision": "0071" if phase == 0 else "0072", "has_new_index": phase > 0,
             "rows": ["committed-before"] if phase == 0 else ["committed-after", "committed-before"],

@@ -87,6 +87,8 @@ def main():
     control_env = child_environment(root, sock, database="postgres")
     test_env = child_environment(root, sock, database="schulpilot_isolated_test")
     username = pwd.getpwuid(os.geteuid()).pw_name
+    if os.environ.get("SCHULPILOT_TEST_MIGRATED_WORKER") == "1":
+        test_env["SCHULPILOT_TEST_MIGRATED_WORKER"] = "1"
     test_env["PYTHONPATH"] = "backend"
     test_env["TEST_DATABASE_URL"] = (
         f"postgresql+psycopg://{quote(username, safe='')}@/schulpilot_isolated_test"
