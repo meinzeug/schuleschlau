@@ -119,6 +119,15 @@ def test_foreign_parent_and_revoked_sessions_cannot_acknowledge(guided, mailbox)
         assert foreign.get(f"/api/children/{other_child['id']}/overview?compact=true").json()["feedback_resume"] is None
     assert kid.post("/api/auth/logout").status_code == 200
     assert ack(kid, uid, pending["attempt_id"]).status_code == 401
+    for action in ("feedback/recovery/begin", "feedback/recovery/acknowledge",
+                   f"questions/{questions[0]['id']}/feedback-exposure"):
+        denied = kid.post(f"/api/units/{uid}/{action}", json={"attempt_id": pending["attempt_id"]})
+        assert denied.status_code == 401
+    with DB() as db:
+        events = list(db.scalars(select(Activity).where(Activity.unit_id == uid)))
+        assert any(event.kind == "feedback_pending" and event.detail["attempt_id"] == pending["attempt_id"]
+                   for event in events)
+        assert not {event.kind for event in events} & {"feedback_seen", "feedback_exposure", "feedback_recovery_begin"}
 
 
 def test_preparing_job_metadata_is_scoped_and_readonly(guided):

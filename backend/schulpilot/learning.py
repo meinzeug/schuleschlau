@@ -2313,6 +2313,7 @@ def open_feedback_explanation(unit_id: str, question_id: str, data: s.FeedbackAc
                               p=Depends(child_user), db=Depends(get_db)):
     """Record before showing expandable text, never create a learning attempt."""
     unit = get_unit(db, p, unit_id, True, True)
+    lock_evidence_writer(db, p, unit)
     question(unit, question_id)
     attempt = db.get(Attempt, data.attempt_id)
     if not attempt or attempt.unit_id != unit.id or attempt.question_id != question_id:
@@ -2332,6 +2333,7 @@ def acknowledge_feedback(
     unit_id: str, data: s.FeedbackAcknowledgement, p=Depends(child_user), db=Depends(get_db)
 ):
     unit = get_unit(db, p, unit_id, True, True)
+    lock_evidence_writer(db, p, unit)
     attempt = db.get(Attempt, data.attempt_id)
     if not attempt or attempt.unit_id != unit.id:
         raise HTTPException(404, "Rückmeldung nicht gefunden.")
@@ -2403,6 +2405,7 @@ def feedback_recovery(unit_id: str, after: str | None = Query(None, pattern=r"^[
 def begin_feedback_recovery(unit_id: str, p=Depends(child_user), db=Depends(get_db)):
     """Opt in to preserving all unread feedback before listing it on a new client."""
     unit = get_unit(db, p, unit_id, True, True)
+    lock_evidence_writer(db, p, unit)
     events = list(db.scalars(select(Activity).where(Activity.unit_id == unit.id, Activity.child_id == unit.child_id)))
     if not any(e.kind == "feedback_recovery_begin" for e in events):
         attempts = list(db.scalars(select(Attempt).where(Attempt.unit_id == unit.id)))
@@ -2417,6 +2420,7 @@ def acknowledge_recovered_feedback(unit_id: str, data: s.FeedbackAcknowledgement
                                    p=Depends(child_user), db=Depends(get_db)):
     """Explicitly acknowledge one displayed marker without inferring chronology."""
     unit = get_unit(db, p, unit_id, True, True)
+    lock_evidence_writer(db, p, unit)
     attempt = db.get(Attempt, data.attempt_id)
     if not attempt or attempt.unit_id != unit.id:
         raise HTTPException(404, "Rückmeldung nicht gefunden.")

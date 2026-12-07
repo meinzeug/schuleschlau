@@ -64,6 +64,13 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
   vorbereitung angepasst; Lernbeginn und weitere Antworten bleiben bewusst.
   [Architektur, Reihenfolge und offene Abnahme](docs/AUTO_ROUND_PLAN_2026_11_28.md).
 
+  - [x] **Gespeicherte Rückmeldungen nur mit aktuellem Kinderzugang ändern.**
+    Das Öffnen einer Erklärung, beide Bestätigungswege und der Einstieg
+    in die ausdrückliche Wiederaufnahme prüfen den Zugang nach der Sperre.
+    Die Tests prüfen unter anderem, dass ein Sitzungswiderruf keine
+    noch ungelesene Rückmeldung abhakt. Die historische Reihenfolge
+    mehrdeutiger Rückmeldungen wird damit nicht nachträglich festgelegt.
+
   - [x] **Zurückstellen und Zurückholen nur mit aktuellem Kinderzugang.**
     Beide Aktionen prüfen nach einer Wartezeit zusätzlich die aktuelle
     Kinderrolle und den Familienzugang. Vier künstliche PostgreSQL-Fälle
