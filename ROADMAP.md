@@ -87,6 +87,13 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     prüfen verknüpfte Aufträge und wiederverwendete Runden ohne neue KI-Kosten
     oder Änderungen an bestehenden Antworten.
 
+  - [x] **Verschobene Hauptseiten nicht mehr als einzelnes Heftmaterial verwenden.**
+    Ist die Hauptseite inzwischen eine Prüfungsseite oder einem Schultag
+    zugeordnet, verschwinden alte automatische Ergebnis- und Wiederholungslinks.
+    Der Abgleich hält einen in diesem Zustand angetroffenen fertigen Auftrag
+    zurück; Ergebnis und Antworten bleiben gespeichert. Vier synthetische
+    PostgreSQL-Fälle prüfen diesen Wechsel ohne neue Aufträge oder KI-Kosten.
+
   - [x] **Widersprüchliche Aufträge unmittelbar in der Lernübersicht erkennen.**
     Die bestehende Listenabfrage prüft die Auftragsherkunft und doppelte
     Verknüpfungen gebündelt; inkonsistente Aufträge erscheinen ohne falschen

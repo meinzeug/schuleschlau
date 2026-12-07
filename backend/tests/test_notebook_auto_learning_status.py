@@ -688,3 +688,70 @@ def test_secondary_source_must_be_current_before_offering_round(api, notebook, l
             assert db.get(Job, job_id).result == {"unit_id": notebook.old_id}
     assert item(notebook)["automatic_preparation"] == ready
     assert counts(notebook.child["id"]) == before
+
+
+
+@pytest.mark.parametrize("final_job_status", ["completed", "failed"])
+@pytest.mark.parametrize("change", ["exam", "school_day"])
+def test_standalone_auto_links_stop_after_primary_source_moves(notebook, final_job_status, change):
+    from schulpilot.db import Child, SchoolDay
+
+    intent_id, _ = prepare(notebook)
+    notebook_auto.advance_one()
+    with DB.begin() as db:
+        intent = db.get(NotebookAutoIntent, intent_id)
+        page = db.get(Material, intent.material_id)
+        job = db.get(Job, intent.job_id)
+        job.status = final_job_status
+        job_id, page_id, revision = job.id, page.id, page.revision
+        if final_job_status == "completed":
+            unit = db.get(LearningUnit, notebook.old_id)
+            unit.status, unit.completed = "not_started", None
+            job.result = {"unit_id": unit.id}
+            db.add(UnitSource(unit_id=unit.id, material_id=page_id, revision=revision))
+    before = counts(notebook.child["id"])
+    shown = notebook.client.get(f"/api/jobs/{job_id}").json()
+    if final_job_status == "completed":
+        assert shown["result"] == {"unit_id": notebook.old_id}
+    else:
+        assert shown["notebook_retry_material_id"] == page_id
+
+    with DB.begin() as db:
+        page = db.get(Material, page_id)
+        if change == "exam":
+            page.purpose = "exam"
+        else:
+            day = SchoolDay(child_id=page.child_id, school_date="2000-01-03")
+            db.add(day)
+            db.flush()
+            page.school_day_id = day.id
+        db.flush()
+        child = db.get(Child, page.child_id)
+        row = {"kind": "material", "id": page_id}
+        notebook_auto.annotate_plan(db, child, [[row]])
+        assert "automatic_preparation" not in row
+    shown = notebook.client.get(f"/api/jobs/{job_id}").json()
+    assert shown["notebook_retry_material_id"] is None
+    if final_job_status == "completed":
+        assert shown["result"] is None and shown["notebook_hold"] == {"material_id": None}
+        notebook_auto.advance_one()
+        with DB() as db:
+            assert db.get(NotebookAutoIntent, intent_id).status == "blocked"
+            assert db.get(Job, job_id).result == {"unit_id": notebook.old_id}
+
+    with DB.begin() as db:
+        page = db.get(Material, page_id)
+        assert page.revision == revision
+        page.purpose, page.school_day_id = "notebook", None
+    shown = notebook.client.get(f"/api/jobs/{job_id}").json()
+    if final_job_status == "completed":
+        # Reconciliation has already quarantined this receipt; moving the
+        # material back does not silently reopen it or schedule another job.
+        assert shown["result"] is None and shown["notebook_hold"] == {"material_id": page_id}
+        with DB() as db:
+            assert db.get(Job, job_id).result == {"unit_id": notebook.old_id}
+    else:
+        assert shown["notebook_retry_material_id"] == page_id
+    with DB() as db:
+        assert db.scalar(select(Attempt.answer).where(Attempt.unit_id == notebook.old_id)) == "Eigene künstliche Altantwort"
+    assert counts(notebook.child["id"]) == before

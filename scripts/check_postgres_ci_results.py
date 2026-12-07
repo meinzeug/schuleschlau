@@ -53,6 +53,11 @@ REQUIRED_LIFECYCLE_TESTS = {
     for damage in ("revision", "unconfirmed", "foreign", "exam")
     for route in ("job", "reused")
 } | {
+    ("backend.tests.test_notebook_auto_learning_status",
+     f"test_standalone_auto_links_stop_after_primary_source_moves[{change}-{status}]")
+    for change in ("exam", "school_day")
+    for status in ("completed", "failed")
+} | {
     ("backend.tests.test_notebook_completed_link_origin",
      "test_linked_intent_with_both_origin_markers_missing_holds_only_automatic_job"),
 } | {

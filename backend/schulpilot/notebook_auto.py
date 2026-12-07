@@ -122,6 +122,7 @@ def annotate_plan(db, child, lists, *, blocked_unit_ids=None):
             NotebookAutoIntent.child_id == child.id, NotebookAutoIntent.family_id == child.family_id,
             Material.id.in_(batch), Material.child_id == child.id,
             Material.confirmed.is_(True), Material.revision == NotebookAutoIntent.revision,
+            Material.purpose == "notebook", Material.school_day_id.is_(None),
         ).options(load_only(NotebookAutoIntent.id, NotebookAutoIntent.status, NotebookAutoIntent.job_id,
                             NotebookAutoIntent.user_id, NotebookAutoIntent.session_id,
                             NotebookAutoIntent.family_id, NotebookAutoIntent.child_id,
@@ -208,6 +209,12 @@ def annotate_plan(db, child, lists, *, blocked_unit_ids=None):
             item["automatic_preparation"] = dict(statuses[item["id"]])
 
 
+def _current_standalone_source(material, child, intent):
+    return (material is not None and material.child_id == child.id and material.confirmed is True
+            and material.purpose == "notebook" and material.school_day_id is None
+            and material.revision == intent.revision)
+
+
 def failed_source(db, job, child):
     """Return only the still-current source of this failed auto intent."""
     if job.kind != "unit" or job.status != "failed" or job.child_id != child.id:
@@ -224,8 +231,7 @@ def failed_source(db, job, child):
             intent, job, allowed_status=("queued", "blocked")) is None:
         return None
     material = db.get(Material, intent.material_id)
-    if (material is not None and material.child_id == child.id and material.confirmed
-            and material.purpose == "notebook" and material.revision == intent.revision):
+    if _current_standalone_source(material, child, intent):
         return material.id
     return None
 
@@ -249,10 +255,9 @@ def completed_hold(db, job, child):
             intent, job, allowed_status=("queued", "blocked", "completed")) is None:
         return hold
     material = db.get(Material, intent.material_id, options=(load_only(
-        Material.child_id, Material.confirmed, Material.purpose, Material.revision,
+        Material.child_id, Material.confirmed, Material.purpose, Material.revision, Material.school_day_id,
     ),))
-    if (material is None or material.child_id != child.id or not material.confirmed
-            or material.purpose != "notebook" or material.revision != intent.revision):
+    if not _current_standalone_source(material, child, intent):
         return hold
     item = {"id": material.id, "kind": "material"}
     annotate_plan(db, child, [[item]])
@@ -380,8 +385,8 @@ def _advance(db, intent_id):
             material = db.get(Material, intent.material_id)
             result = job.result if isinstance(job.result, dict) else {}
             unit_id = result.get("unit_id")
-            saved = (material is not None and material.child_id == child.id and material.confirmed is True
-                and material.revision == intent.revision and _includes_source(job.payload, material)
+            saved = (_current_standalone_source(material, child, intent)
+                and _includes_source(job.payload, material)
                 and isinstance(unit_id, str) and bool(db.scalar(
                     select(UnitSource.unit_id).join(LearningUnit, LearningUnit.id == UnitSource.unit_id).where(
                         UnitSource.unit_id == unit_id, UnitSource.material_id == material.id,
