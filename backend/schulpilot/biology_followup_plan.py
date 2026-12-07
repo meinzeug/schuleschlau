@@ -67,6 +67,13 @@ def prepare(payload, previous, *, prior_sources):
 
 
 LONGER_REVISION = "photosynthesis-followup-longer-1"
+_LONGER_SECOND_HINTS = {
+    "light_pigment": "Vergleiche, was der Blattfarbstoff laut Heft mit Licht macht. Achte auf das Wort „keine“.",
+    "water_stem": "Zeichne Wurzeln, Stängel und Blätter. Verfolge den Wasserweg und vergleiche die Richtung der Antworten.",
+    "carbon_leaves": "Unterstreiche im Heft den Pflanzenteil im Satz über das Gas. Vergleiche ihn mit den drei Optionen.",
+    "light_needed": "Schau im Satz auf das Wort nach „Fotosynthese“. Prüfe, welche Wirkung dort beschrieben wird.",
+    "inputs": "Unterscheide im Heft Stoffe vor und nach der Fotosynthese. Gesucht sind die Stoffe vor dem Vorgang.",
+}
 _LONGER_EXTRAS = (
     ("carbon_leaves", "Welcher Pflanzenteil nimmt Kohlenstoffdioxid aus der Luft auf?",
      ("Die Wurzeln", "Der Stängel", "Die Blätter"), 2,
@@ -121,12 +128,13 @@ def longer_plan(payload, previous, *, prior_sources):
         extras = [extra for extra in _LONGER_EXTRAS if extra[0] in facts][:needed]
         if len(extras) != needed:
             continue
-        tasks = [{**task, "fact_id": key, "source_excerpt": facts[key]}
+        tasks = [{**task, "hints": [*task["hints"], _LONGER_SECOND_HINTS[key]],
+                  "fact_id": key, "source_excerpt": facts[key]}
                  for task, key in zip(plan["tasks"], ("light_pigment", "water_stem"), strict=True)]
         for fact_id, prompt, options, correct, hint in extras:
             tasks.append({"id": f"q{len(tasks) + 1}", "type": "choice", "prompt": prompt,
                           "answer": options[correct], "options": list(options), "accepted": [],
-                          "hints": [hint], "fact_id": fact_id, "source_excerpt": facts[fact_id]})
+                          "hints": [hint, _LONGER_SECOND_HINTS[fact_id]], "fact_id": fact_id, "source_excerpt": facts[fact_id]})
         return {"revision": LONGER_REVISION, "entry_revision": ENTRY_REVISION,
                 "source_ref": source["ref"], "source_material_id": material, "source_revision": revision,
                 "source_digest": _digest(source["content"]),

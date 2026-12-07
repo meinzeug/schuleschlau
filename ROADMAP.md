@@ -47,6 +47,12 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     reguläre Vorbereitung und Veröffentlichung längerer Runden sowie deren
     Grafiken sind noch nicht angebunden. Der Zweierpfad bleibt unverändert;
     es gibt keine Freigabe und keinen Anbieteraufruf.
+    Im künstlichen Fünferfall blieb eine falsche Antwort beim erneuten
+    Öffnen erhalten. Das Kind konnte danach zwei unterschiedliche
+    aufgabenbezogene Hinweise abrufen und selbst erneut antworten.
+    Eine richtige Wiederholung wurde von einer unabhängigen richtigen
+    Antwort unterschieden. Schmale Browseransicht und Anwendung
+    desselben Wissens auf eine neue Aufgabe sind nicht abgenommen.
 
   - [x] **Tatsächliche Aufgabenzahl vor dem Öffnen einer Anschlussrunde zeigen.**
     Die Kindersicht zeigt die bestätigte Zahl der gespeicherten Runde und

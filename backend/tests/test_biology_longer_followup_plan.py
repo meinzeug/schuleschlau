@@ -42,8 +42,10 @@ def test_exact_count_uses_distinct_literal_facts_on_same_prior_page(count):
     assert [task["id"] for task in tasks] == [f"q{i + 1}" for i in range(count)]
     assert len({task["prompt"] for task in tasks} | set(PREVIOUS)) == count + 2
     assert all(task["source_excerpt"] in CONTENT and task["options"].count(task["answer"]) == 1 for task in tasks)
-    assert [{k: task[k] for k in baseline} for task, baseline in zip(tasks[:2], fixed_tasks(), strict=True)
-            ] == fixed_tasks()
+    for task, baseline in zip(tasks[:2], fixed_tasks(), strict=True):
+        assert {k: task[k] for k in baseline if k != "hints"} == {k: v for k, v in baseline.items() if k != "hints"}
+        assert task["hints"][:1] == baseline["hints"]
+    assert all(len(set(task["hints"])) == 2 for task in tasks)
     assert payload == original
     assert prepare(payload, PREVIOUS, prior_sources=PRIOR_SOURCES) is payload
 
@@ -185,8 +187,28 @@ def test_saved_synthetic_round_hides_literal_solutions_from_child_until_answer(h
         with DB() as db:
             assert db.query(Attempt).count() == db.query(Activity).count() == db.query(Usage).count() == 0
         first = plan["tasks"][0]
+        if count == 5:
+            wrong = next(choice for choice in first["options"] if choice != first["answer"])
+            wrong_response = client.post(f"{url}/questions/{first['id']}/answer",
+                                         json={"answer": wrong, "guided_feedback": True})
+            assert wrong_response.status_code == 200, wrong_response.text
+            body = wrong_response.json()
+            pending = body["unit"]["pending_feedback"]
+            assert pending["outcome"] == "incorrect" and pending["explanation"] is None
+            assert "Hinweis" in body["feedback"] and "noch einmal" in body["feedback"]
+            assert client.get(url).json()["pending_feedback"] == pending
+            assert client.post(f"{url}/feedback/acknowledge", json={"attempt_id": pending["attempt_id"]}).status_code == 200
+            for index, expected in enumerate(first["hints"], 1):
+                hint = client.post(f"{url}/questions/{first['id']}/hint")
+                assert hint.status_code == 200, hint.text
+                assert hint.json()["hint"] == expected
+                assert hint.json()["hints_used"] == index
+                assert first["answer"] not in hint.json()["hint"]
+            assert len(client.get(url).json()["questions"][0]["attempts"]) == 1
         answer = client.post(f"{url}/questions/{first['id']}/answer", json={"answer": first["answer"]})
         assert answer.status_code == 200, answer.text
+        assert answer.json()["assisted"] is (count == 5)
+
         response = client.get(url)
         assert response.status_code == 200
         saved = response.json()["questions"]
@@ -195,5 +217,11 @@ def test_saved_synthetic_round_hides_literal_solutions_from_child_until_answer(h
         assert all(task["source_excerpt"] not in json.dumps({key: value for key, value in question.items()
                    if key != "options"}, ensure_ascii=False)
                    for task, question in zip(plan["tasks"][1:], saved[1:], strict=True))
+        if count == 5:
+            second = plan["tasks"][1]
+            independent = client.post(f"{url}/questions/{second['id']}/answer", json={"answer": second["answer"]})
+            assert independent.status_code == 200, independent.text
+            assert independent.json()["assisted"] is False
         with DB() as db:
-            assert db.query(Attempt).count() == 1 and db.query(Usage).count() == 0
+            assert db.query(Attempt).count() == (3 if count == 5 else 1)
+            assert db.query(Usage).count() == 0
