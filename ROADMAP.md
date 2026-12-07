@@ -2632,9 +2632,11 @@ Die folgenden Punkte beschreiben ausstehende, wiederholbare Betriebs- und Freiga
   - [x] **Datenbankziel der Wiederherstellungsprobe fest vorgeben.**
     Die Probe ignoriert geerbte PostgreSQL-Zielparameter und nutzt den
     lokalen Unix-Socket mit einem eigens generierten Datenbanknamen.
-    Vor der Migration prüft sie Name und Socket-Verbindung. Tests
-    bestätigen die Befehlsgrenzen mit künstlichen Zielen. Die produktive
-    Wiederherstellung und historische Vollständigkeit bleiben ungeprüft.
+    Vor der Migration prüft sie Name und Socket-Verbindung. Im isolierten
+    PostgreSQL blieb ein wiederhergestellter Stand bei einem abweichenden
+    Zielnamen unverändert; mit richtigem Ziel liefen die Migration und
+    der Abgleich durch. Ein produktiver Rückweg und historische
+    Vollständigkeit bleiben ungeprüft.
 
   - [x] **Mehrdeutige Sicherungsarchive vor dem Entpacken ablehnen.**
     Die Wiederherstellungsprobe prüft das gesamte Layout: doppelte Einträge,

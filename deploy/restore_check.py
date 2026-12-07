@@ -32,6 +32,43 @@ LOCAL_POSTGRES_PORT = "5432"
 REHEARSAL_DATABASE_NAME = re.compile(r"schulpilot_[a-f0-9]{12}_restore_test")
 
 
+REHEARSAL_DB_GUARD = """import os
+from sqlalchemy import text
+from schulpilot.db import DB
+with DB() as db:
+ target=db.execute(text('SELECT current_database(), inet_server_addr()')).one()
+ if target != (os.environ['SCHULPILOT_RESTORE_DATABASE'], None):
+  raise RuntimeError('Unexpected rehearsal database connection')
+"""
+
+REHEARSAL_RECONCILE_CODE = """import json,os,sys
+from sqlalchemy import select,func,text,update
+from schulpilot.db import DB,Family,Child,Material,LearningUnit,Attempt,UnitCoaching,Session,Token,ProviderConfig
+from schulpilot.erasure import verify,reconcile,retained_image_names
+from schulpilot.conversation_retention import purge_expired as purge_expired_conversations
+from schulpilot.message_retention import purge_expired as purge_expired_messages
+from schulpilot.restore_push import clear_restored_push
+from schulpilot.config import settings
+from schulpilot.migrate import upgrade
+upgrade()
+records=[verify(line,settings.master_key) for line in sys.stdin.read().splitlines() if line]
+models=(Family,Child,Material,LearningUnit,Attempt,UnitCoaching)
+with DB.begin() as db:
+ before={m.__tablename__:db.scalar(select(func.count()).select_from(m)) for m in models}
+ paths=reconcile(db,records)
+ clear_restored_push(db)
+ purge_expired_messages(db,int(os.environ['SCHULPILOT_RESTORE_RETENTION_AS_OF']))
+ purge_expired_conversations(db,int(os.environ['SCHULPILOT_RESTORE_RETENTION_AS_OF']))
+ db.execute(update(Session).values(revoked=True))
+ db.execute(update(Token).values(used=True))
+ db.execute(update(ProviderConfig).values(emergency_stop=True))
+ after={m.__tablename__:db.scalar(select(func.count()).select_from(m)) for m in models}
+ version=db.scalar(text('SELECT version_num FROM alembic_version'))
+ retained=list(retained_image_names(db))
+print(json.dumps({'schema':version,'before':before,'after':after,'paths':paths,'retained_images':retained,'verified_erasure_records':len(records)}))
+"""
+
+
 def command(args, **kwargs):
     kwargs.setdefault("timeout", 120)
     return subprocess.run(args, check=True, capture_output=True, **kwargs)
@@ -315,38 +352,8 @@ def restore():
             contents = current_journal(Path("/var/lib/schulpilot/erasure-ledger.jsonl"),
                                        lambda: live_outbox_pending(config))
             retention_as_of = synchronized_retention_time()
-            code = """import json,os,sys
-from sqlalchemy import select,func,text,update
-from schulpilot.db import DB,Family,Child,Material,LearningUnit,Attempt,UnitCoaching,Session,Token,ProviderConfig
-from schulpilot.erasure import verify,reconcile,retained_image_names
-from schulpilot.conversation_retention import purge_expired as purge_expired_conversations
-from schulpilot.message_retention import purge_expired as purge_expired_messages
-from schulpilot.restore_push import clear_restored_push
-from schulpilot.config import settings
-from schulpilot.migrate import upgrade
-with DB() as db:
- target=db.execute(text('SELECT current_database(), inet_server_addr()')).one()
- if target != (os.environ['SCHULPILOT_RESTORE_DATABASE'], None):
-  raise RuntimeError('Unexpected rehearsal database connection')
-upgrade()
-records=[verify(line,settings.master_key) for line in sys.stdin.read().splitlines() if line]
-models=(Family,Child,Material,LearningUnit,Attempt,UnitCoaching)
-with DB.begin() as db:
- before={m.__tablename__:db.scalar(select(func.count()).select_from(m)) for m in models}
- paths=reconcile(db,records)
- clear_restored_push(db)
- purge_expired_messages(db,int(os.environ['SCHULPILOT_RESTORE_RETENTION_AS_OF']))
- purge_expired_conversations(db,int(os.environ['SCHULPILOT_RESTORE_RETENTION_AS_OF']))
- db.execute(update(Session).values(revoked=True))
- db.execute(update(Token).values(used=True))
- db.execute(update(ProviderConfig).values(emergency_stop=True))
- after={m.__tablename__:db.scalar(select(func.count()).select_from(m)) for m in models}
- version=db.scalar(text('SELECT version_num FROM alembic_version'))
- retained=list(retained_image_names(db))
-print(json.dumps({'schema':version,'before':before,'after':after,'paths':paths,'retained_images':retained,'verified_erasure_records':len(records)}))
-"""
             result = command(
-                runtime_command(code),
+                runtime_command(REHEARSAL_DB_GUARD + REHEARSAL_RECONCILE_CODE),
                 cwd=RUNTIME_ROOT / "backend",
                 env=rehearsal_environment(config, name, retention_as_of),
                 input=contents.encode(),

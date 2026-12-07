@@ -1,12 +1,12 @@
 """Restores cannot resurrect withdrawn child push consent (synthetic only)."""
 
-import ast
 import os
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+from restore_fixture_code import rehearsal_code
 from schulpilot.db import DB, Base, Child, PushDelivery, PushDevice, now
 from schulpilot.db import Session as UserSession
 from schulpilot.restore_push import clear_restored_push
@@ -89,10 +89,7 @@ def test_both_real_restore_paths_clear_only_after_verified_journal(tmp_path, hou
                '--retention-as-of', current]
         result = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=30)
     else:
-        tree = ast.parse((ROOT / 'deploy/restore_check.py').read_text())
-        code = next(ast.literal_eval(node.value) for node in ast.walk(tree)
-                    if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == 'code' for t in node.targets)
-                    and isinstance(node.value, ast.Constant) and 'retained_image_names' in str(node.value.value))
+        code = rehearsal_code(postgres=False)
         env.update(DATABASE_URL='sqlite:///' + str(target), SCHULPILOT_RESTORE_RETENTION_AS_OF=current)
         prelude = 'import schulpilot.migrate as migration\nmigration.upgrade = lambda: None\n'
         result = subprocess.run([sys.executable, '-c', prelude + code], input=ledger_data,
@@ -176,12 +173,9 @@ def test_restore_paths_on_separate_isolated_postgresql(tmp_path, household, rout
                 assert len(list(before.scalars(select(PushDevice)))) == 1
             result = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=30)
         else:
-            tree = ast.parse((ROOT / 'deploy/restore_check.py').read_text())
-            code = next(ast.literal_eval(node.value) for node in ast.walk(tree)
-                        if isinstance(node, ast.Assign)
-                        and any(isinstance(t, ast.Name) and t.id == 'code' for t in node.targets)
-                        and isinstance(node.value, ast.Constant) and 'retained_image_names' in str(node.value.value))
-            env.update(DATABASE_URL=str(url.set(database=name)), SCHULPILOT_RESTORE_RETENTION_AS_OF=str(int(now())))
+            code = rehearsal_code(postgres=True)
+            env.update(DATABASE_URL=str(url.set(database=name)), SCHULPILOT_RESTORE_RETENTION_AS_OF=str(int(now())),
+                       SCHULPILOT_RESTORE_DATABASE=name)
             prelude = 'import schulpilot.migrate as migration\nmigration.upgrade = lambda: None\n'
             result = subprocess.run([sys.executable, '-c', prelude + code], input=ledger_data,
                                     env=env, capture_output=True, text=True, timeout=30)
@@ -324,12 +318,16 @@ def test_postgresql_backup_0046_real_migration_and_restore(tmp_path, household, 
             assert connection.exec_driver_sql('SELECT version_num FROM alembic_version').scalar_one() == '0046'
             assert connection.exec_driver_sql('SELECT preferences FROM children').scalar_one()['push_consent'] is True
             assert connection.exec_driver_sql('SELECT count(*) FROM push_devices').scalar_one() == 1
-        tree = ast.parse((ROOT / 'deploy/restore_check.py').read_text())
-        code = next(ast.literal_eval(node.value) for node in ast.walk(tree)
-                    if isinstance(node, ast.Assign)
-                    and any(isinstance(t, ast.Name) and t.id == 'code' for t in node.targets)
-                    and isinstance(node.value, ast.Constant) and 'retained_image_names' in str(node.value.value))
-        env.update(DATABASE_URL=str(url.set(database=names[1])), SCHULPILOT_RESTORE_RETENTION_AS_OF=str(int(now())))
+        code = rehearsal_code(postgres=True)
+        env.update(DATABASE_URL=str(url.set(database=names[1])), SCHULPILOT_RESTORE_RETENTION_AS_OF=str(int(now())),
+                   SCHULPILOT_RESTORE_DATABASE=names[1])
+        refused = subprocess.run([sys.executable, '-c', code], input='', env={**env, 'SCHULPILOT_RESTORE_DATABASE': names[0]},
+                                 capture_output=True, text=True, timeout=45)
+        assert refused.returncode != 0 and 'Unexpected rehearsal database connection' in refused.stderr
+        with restored.connect() as connection:
+            assert connection.exec_driver_sql('SELECT version_num FROM alembic_version').scalar_one() == '0046'
+            assert connection.exec_driver_sql('SELECT preferences FROM children').scalar_one()['push_consent'] is True
+            assert connection.exec_driver_sql('SELECT count(*) FROM push_devices').scalar_one() == 1
         result = subprocess.run([sys.executable, '-c', code], input='', env=env,
                                 capture_output=True, text=True, timeout=45)
         assert result.returncode == 0, result.stderr

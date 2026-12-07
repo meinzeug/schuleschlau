@@ -1,6 +1,5 @@
 """Private conversation expiry also applies to an isolated older snapshot."""
 
-import ast
 import json
 import os
 import subprocess
@@ -9,6 +8,7 @@ from pathlib import Path
 
 import pytest
 from fastapi import HTTPException
+from restore_fixture_code import rehearsal_code
 from schulpilot.conversation_retention import RETENTION_SECONDS, purge_expired
 from schulpilot.db import DB, Base, ParentLearningReview, SchulbuddyTurn, TutorTurn, now
 from schulpilot.db import Session as UserSession
@@ -165,10 +165,7 @@ def test_actual_rehearsal_inline_code_applies_cutoff_after_journal_check(tmp_pat
                 connection.execute(table.insert(), [dict(row) for row in rows])
         connection.exec_driver_sql('CREATE TABLE alembic_version (version_num varchar(32) NOT NULL)')
         connection.exec_driver_sql("INSERT INTO alembic_version VALUES ('synthetic')")
-    tree = ast.parse((ROOT / 'deploy/restore_check.py').read_text())
-    code = next(ast.literal_eval(node.value) for node in ast.walk(tree)
-                if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == 'code' for t in node.targets)
-                and isinstance(node.value, ast.Constant) and 'retained_image_names' in str(node.value.value))
+    code = rehearsal_code(postgres=False)
     # The isolated snapshot already has the current schema. We exercise the
     # actual embedded transaction, not a separate reimplementation; migration
     # and PostgreSQL restore mechanics are intentionally outside this test.
