@@ -81,11 +81,11 @@ def running_release_pid(release: Path, service: str) -> int | None:
         return None
 
 
-def require_stopped_writers() -> None:
+def require_stopped_writers(*, run=None) -> None:
     """Fail closed on an uncertain systemd snapshot, not a drain guarantee."""
     message = "API and worker are not confirmed inactive; release transition refused"
     try:
-        shown = subprocess.run(
+        shown = (run or subprocess.run)(
             ["/usr/bin/systemctl", "show", "--property=Id," + ",".join(_STOPPED_PROPERTIES), *_WRITER_UNITS],
             check=True, capture_output=True, text=True, timeout=5,
         ).stdout

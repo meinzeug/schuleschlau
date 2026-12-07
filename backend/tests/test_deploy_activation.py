@@ -27,6 +27,7 @@ class Activation:
         self.clock_reads = 0
         self.restore_checks = 0
         self.backup_starts = 0
+        self.writer_checks = 0
         self.photo_active = False
         self.photo_enabled = False
         self.base = root / "opt/schulpilot"
@@ -83,6 +84,17 @@ class Activation:
         command = list(map(str, command))
         self.commands.append(command)
         self.command_releases.append(self.current.resolve())
+        if command[:2] == ["/usr/bin/systemctl", "show"]:
+            assert command[-2:] == [name + ".service" for name in WRITERS]
+            self.writer_checks += 1
+            blocks = []
+            for name in command[-2:]:
+                fields = {"Id": name, "LoadState": "loaded", "ActiveState": "inactive", "SubState": "dead",
+                          "MainPID": "0", "ControlPID": "0", "ControlGroup": "", "Job": ""}
+                if name == "schulpilot-worker.service" and self.failure == f"writer_check_{self.writer_checks}":
+                    fields["Job"] = "750"
+                blocks.append("\n".join(f"{key}={value}" for key, value in fields.items()))
+            return subprocess.CompletedProcess(command, 0, stdout="\n\n".join(blocks) + "\n")
         if command[:3] == ['systemctl', 'show', 'schulpilot-photo.service']:
             unit = self.root / 'etc/systemd/system/schulpilot-photo.service'
             if '--property=LoadState' in command:
@@ -694,3 +706,16 @@ def test_activation_does_not_publish_a_replaced_rollback_target(tmp_path, monkey
     assert activation.current.resolve() == activation.new and activation.prior.readlink() == previous
     assert activation.commands.count(["systemctl", "stop", *WRITERS]) == 2
     assert f"SCHULPILOT activated: {NEW}" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("check,pointer_moved,completed_backups", [(1, False, 1), (2, False, 2), (3, True, 2)])
+def test_writer_uncertainty_stops_release_before_next_irreversible_step(
+        tmp_path, monkeypatch, check, pointer_moved, completed_backups):
+    activation = Activation(tmp_path, f"writer_check_{check}")
+    with pytest.raises(RuntimeError, match="not confirmed inactive"):
+        activation.execute(monkeypatch)
+    assert activation.writer_checks == check and activation.backup_starts == completed_backups
+    assert activation.current.resolve() == (activation.new if pointer_moved else activation.old)
+    assert not activation.restarts
+    assert not any("schulpilot.migrate" in command for command in activation.commands)
+    assert activation.prior.resolve() == activation.base / "releases" / OLDER

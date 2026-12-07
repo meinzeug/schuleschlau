@@ -318,14 +318,14 @@ try:
             if previous:
                 # This uses the old current release and captures work finished while
                 # the worker was draining, before the pointer or schema is changed.
-                require_stopped_writers()
+                require_stopped_writers(run=subprocess.run)
                 checked_backup()
             if not photo_supported and photo_previous.loaded:
                 subprocess.run(["systemctl", "disable", "schulpilot-photo.service"], check=True)
             if checked_active_release(current, releases) != active:
                 raise RuntimeError("Active release changed during preparation")
             if previous:
-                require_stopped_writers()
+                require_stopped_writers(run=subprocess.run)
             publish_pointer(current, release)
             for name in UNIT_NAMES:
                 source = release / "deploy" / name
@@ -370,7 +370,7 @@ try:
                         environment[key] = " ".join(shlex.split(value)) if value else ""
             if previous:
                 verify_restore_configuration(release, rollback=rollback_compatible, active=previous, check_interpreter=True)
-                require_stopped_writers()
+                require_stopped_writers(run=subprocess.run)
             if not rollback_compatible:
                 migration_started = True
                 subprocess.run(
