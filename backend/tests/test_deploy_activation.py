@@ -625,3 +625,72 @@ def test_current_pointer_sync_failure_leaves_writers_stopped_before_migration(tm
     assert activation.commands.count(["systemctl", "stop", *WRITERS]) == 2
     assert activation.restarts == [] and not any("schulpilot.migrate" in cmd for cmd in activation.commands)
     assert f"SCHULPILOT activated: {NEW}" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("layout", ["outside", "nested", "aliased", "writable"])
+def test_activation_refuses_untrusted_active_release_before_os_actions(tmp_path, monkeypatch, layout):
+    activation = Activation(tmp_path)
+    if layout == "aliased":
+        target = activation.base / "releases" / OLDER
+        target.symlink_to(activation.old)
+    elif layout == "writable":
+        target = activation.old
+        target.chmod(0o777)
+    else:
+        target = tmp_path / "outside" if layout == "outside" else activation.old / "nested"
+        target.mkdir()
+    activation.current.unlink()
+    activation.current.symlink_to(target)
+    with pytest.raises(RuntimeError, match="Active release is not a trusted direct release"):
+        activation.execute(monkeypatch)
+    assert activation.commands == [] and activation.restore_checks == 0
+    assert activation.current.readlink() == target
+    assert activation.fragment.read_text() == "old fragment"
+
+
+def test_activation_accepts_current_link_to_relative_direct_release(tmp_path, monkeypatch, capsys):
+    activation = Activation(tmp_path)
+    activation.current.unlink()
+    activation.current.symlink_to(Path("releases") / OLD)
+    activation.execute(monkeypatch)
+    assert activation.current.resolve() == activation.new and activation.prior.resolve() == activation.old
+    assert f"SCHULPILOT activated: {NEW}" in capsys.readouterr().out
+
+
+def test_activation_refuses_replaced_active_directory_after_drain(tmp_path, monkeypatch):
+    activation = Activation(tmp_path)
+    previous = activation.prior.readlink()
+    checked_backup = activation.verify_backup_log
+
+    def change_after_draining(output):
+        checked_backup(output)
+        if activation.backup_checks == 2:
+            activation.old.rename(activation.base / "old-fixture-displaced")
+            activation.old.mkdir(mode=0o755)
+
+    monkeypatch.setattr(activation, "verify_backup_log", change_after_draining)
+    with pytest.raises(RuntimeError, match="Active release changed during preparation"):
+        activation.execute(monkeypatch)
+    assert activation.current.resolve() == activation.old and activation.prior.readlink() == previous
+    assert activation.commands.count(["systemctl", "stop", *WRITERS]) == 2
+    assert not activation.restarts and not any("schulpilot.migrate" in cmd for cmd in activation.commands)
+
+
+def test_activation_does_not_publish_a_replaced_rollback_target(tmp_path, monkeypatch, capsys):
+    activation = Activation(tmp_path)
+    previous = activation.prior.readlink()
+    run = activation.run
+
+    def change_after_reload(cmd, **kwargs):
+        result = run(cmd, **kwargs)
+        if cmd == ["systemctl", "reload", "caddy"] and kwargs.get("check"):
+            activation.old.rename(activation.base / "old-fixture-displaced")
+            activation.old.mkdir(mode=0o755)
+        return result
+
+    monkeypatch.setattr(activation, "run", change_after_reload)
+    with pytest.raises(RuntimeError, match="Active release changed before its rollback pointer was published"):
+        activation.execute(monkeypatch)
+    assert activation.current.resolve() == activation.new and activation.prior.readlink() == previous
+    assert activation.commands.count(["systemctl", "stop", *WRITERS]) == 2
+    assert f"SCHULPILOT activated: {NEW}" not in capsys.readouterr().out

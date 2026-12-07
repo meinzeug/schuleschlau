@@ -2946,6 +2946,13 @@ Bestandteil des bestehenden Buildvertrags.
     gestartet. Eine echte Stromausfall- oder Produktionsprüfung wurde
     damit nicht durchgeführt.
 
+  - [x] **Ausgangsrelease beim Versionswechsel eindeutig binden.**
+    Verschachtelte, umgeleitete oder nicht vertrauenswürdige Verzeichnisse
+    werden vor Dienständerungen abgewiesen. Das Ausgangsverzeichnis wird
+    vor dem Zeigerwechsel und vor dem Speichern als Rückkehrziel erneut
+    abgeglichen. In künstlichen Austauschfällen wird keine falsche
+    Rückkehrversion eingetragen. Kein produktiver Versionswechsel.
+
   - [x] **Identität des veröffentlichten Aktivierungsziels vorab prüfen.**
     Aktivierung und kompatibler Rückweg verlangen ein direktes
     Release-Verzeichnis im Veröffentlichungsbaum. Die unveränderte

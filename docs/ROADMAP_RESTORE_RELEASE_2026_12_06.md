@@ -295,3 +295,12 @@ normale Datei statt eines Rückkehr-Zeigers führt vor Dienständerungen zum
 Abbruch. Die künstlichen Fehlerfälle wurden auch auf dem lokalen Dateisystem
 geprüft; Stromausfall, physische Datenträgerfehler oder produktive Aktivierung
 sind damit nicht nachgewiesen.
+
+Das bisherige Release muss direkt im verwalteten Veröffentlichungsbaum
+liegen. Ein relativer Zeiger auf ein solches Verzeichnis ist möglich;
+verschachtelte Ziele, zusätzliche Verweise oder beschreibbare fremde
+Verzeichnisse sind es nicht. Die Identität des Verzeichnisses wird beim
+Wechsel und vor der Veröffentlichung als Rückkehrziel nochmals geprüft.
+Lokale Tests simulieren einen Austausch nach der zweiten Sicherung und
+nach dem Caddy-Reload. Sie ersetzen keine Abnahme bei gleichzeitigen
+privilegierten Eingriffen am Produktivsystem.

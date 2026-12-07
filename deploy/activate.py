@@ -30,9 +30,9 @@ try:
 except ImportError:
     from deploy.activation_health import expected_commit, wait_for_release
 try:
-    from stage_release import activation_target
+    from stage_release import RELEASE_ID, activation_target
 except ImportError:
-    from deploy.stage_release import activation_target
+    from deploy.stage_release import RELEASE_ID, activation_target
 try:
     from first_install_guard import previous_release, read_first_environment, verify_first_install
 except ImportError:
@@ -120,6 +120,32 @@ def publish_pointer(pointer, target):
         os.fsync(directory)
     finally:
         os.close(directory)
+
+
+def active_release_identity(releases, target):
+    error = "Active release is not a trusted direct release"
+    if target.parent != releases or not RELEASE_ID.fullmatch(target.name):
+        raise RuntimeError(error)
+    try:
+        root, info = releases.lstat(), target.lstat()
+    except OSError:
+        raise RuntimeError(error) from None
+    if (not stat.S_ISDIR(root.st_mode) or root.st_mode & 0o022 or not stat.S_ISDIR(info.st_mode)
+            or info.st_uid != root.st_uid or info.st_mode & 0o022):
+        raise RuntimeError(error)
+    return (info.st_dev, info.st_ino)
+
+
+def checked_active_release(current, releases):
+    target = previous_release(current)
+    if target is None:
+        return None, None
+    written = current.readlink()
+    if not written.is_absolute():
+        written = current.parent / written
+    if written != target:
+        raise RuntimeError("Active release is not a trusted direct release")
+    return target, active_release_identity(releases, target)
 
 
 def snapshot_files(paths):
@@ -228,7 +254,9 @@ try:
         if (activation_target(base, release_id) != target_identity
                 or expected_commit(release, release_id) != source_commit):
             raise RuntimeError("Published release changed before activation")
-        previous = previous_release(current)
+        releases = base / "releases"
+        active = checked_active_release(current, releases)
+        previous, previous_identity = active
         prior = base / "previous"
         if previous is not None and previous != release:
             check_pointer_slot(prior)
@@ -293,6 +321,8 @@ try:
                 checked_backup()
             if not photo_supported and photo_previous.loaded:
                 subprocess.run(["systemctl", "disable", "schulpilot-photo.service"], check=True)
+            if checked_active_release(current, releases) != active:
+                raise RuntimeError("Active release changed during preparation")
             publish_pointer(current, release)
             for name in UNIT_NAMES:
                 source = release / "deploy" / name
@@ -369,6 +399,8 @@ try:
             wait_for_release(release, release_id, source_commit)
             subprocess.run(["systemctl", "reload", "caddy"], check=True)
             if previous and previous != release:
+                if active_release_identity(releases, previous) != previous_identity:
+                    raise RuntimeError("Active release changed before its rollback pointer was published")
                 publish_pointer(prior, previous)
             if token:
                 update_lock(base, token, stage="activated", release_id=release_id)
