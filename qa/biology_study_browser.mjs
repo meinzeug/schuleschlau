@@ -45,12 +45,40 @@ async function open(path){
   await page.locator('flt-semantics-placeholder').evaluateAll(nodes=>nodes.forEach(node=>node.click()));
 }
 async function screenshot(name){ await page.screenshot({path:input.screens+'/'+name+'.png'}); }
+function questionPost(question, action) {
+  return page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.origin === input.base &&
+      url.pathname === `/api/units/${input.unit}/questions/${question.id}/${action}` &&
+      response.request().method() === 'POST';
+  }, {timeout:30000});
+}
 async function answer(question,option) {
-  await tap(page.getByRole('radio',{name:option,exact:true}));
-  const sent=page.waitForResponse(r=>new URL(r.url()).pathname===`/api/units/${input.unit}/questions/${question.id}/answer` && r.request().method()==='POST',{timeout:20000});
-  await tap(button('Antwort prüfen'));
+  const radio=page.getByRole('radio',{name:option,exact:true});
+  // Radio selection is idempotent. Verify Flutter actually applied it before
+  // sending the answer: a tap during an animated scroll can miss silently.
+  const submit=button('Antwort prüfen');
+  for(let tries=0; tries<4 && await radio.getAttribute('aria-checked')!=='true'; tries++){
+    await tap(radio);
+  }
+  assert.equal(await radio.getAttribute('aria-checked'),'true','Choice was not selected');
+  await submit.and(page.locator(':not([aria-disabled="true"])')).waitFor({timeout:18000});
+  const sent=questionPost(question,'answer');
+  await tap(submit);
   const response=await sent;
   assert.equal(response.status(),200);
+}
+async function hint(question, label, expected){
+  const control=button(label).and(page.locator(':not([aria-disabled="true"])'));
+  await control.waitFor({timeout:18000});
+  const sent=questionPost(question,'hint');
+  await tap(control);
+  const response=await sent;
+  assert.equal(response.status(),200);
+  const result=await response.json();
+  assert.equal(result.hints_used,expected);
+  await page.getByText(result.hint,{exact:false}).first().waitFor({timeout:18000});
+  return result.hint;
 }
 try {
   await open('/login');
@@ -74,9 +102,9 @@ try {
   await text('Noch nicht ganz').waitFor({timeout:18000});
   await tap(button('Noch einmal versuchen'));
   phase='two hints';
-  await tap(button('Hilfe'));
-  await text('Dein Tipp').waitFor({timeout:18000});
-  await tap(button('Noch ein Tipp'));
+  const firstHint=await hint(first,'Hilfe',1);
+  const secondHint=await hint(first,'Noch ein Tipp',2);
+  assert.notEqual(firstHint,secondHint);
   await text('Deine Antwort zählt mit Tipp.').waitFor({timeout:18000});
   await screenshot('after-hints');
   await tap(button('Zur eigenen Eingabe'));
