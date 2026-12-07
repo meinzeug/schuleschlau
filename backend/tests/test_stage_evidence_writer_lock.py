@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 from fastapi.testclient import TestClient
 from schulpilot import learning, learning_evidence_marker, school_preparation, worker
-from schulpilot.db import DB, Activity, Attempt, Job, LearningUnit, engine
+from schulpilot.db import DB, Activity, Attempt, Job, LearningEvent, LearningUnit, engine
 from schulpilot.main import app
 from sqlalchemy import event, select, text
 from test_automatic_evidence_guard import add_attempt, make_practice
@@ -38,6 +38,10 @@ def call(study, unit_id, kind):
             return client.post(path + "/questions/evidence/answer", json={"answer": "nein"})
         if kind == "hint":
             return client.post(path + "/questions/evidence/hint")
+        if kind in ("controller_explain", "controller_visual_example"):
+            return client.post(path + "/learning-session/action", json={
+                "kind": kind.removeprefix("controller_"), "revision": 0, "request_key": "test-stage-help-action",
+            })
         return client.post(path + "/explanation", json={"question_id": "evidence"})
 
 
@@ -53,7 +57,7 @@ def wait_for_db_lock(pid):
     pytest.fail("The concurrent transaction did not wait on a PostgreSQL lock")
 
 
-@pytest.mark.parametrize("kind", ["answer", "hint", "explanation"])
+@pytest.mark.parametrize("kind", ["answer", "hint", "explanation", "controller_explain", "controller_visual_example"])
 def test_publication_first_keeps_writer_waiting_and_later_start_warns(study, stage_transport, monkeypatch, kind):
     unit_id, job_id = start(study)
     reached, release, writer_update = threading.Event(), threading.Event(), threading.Event()
@@ -98,18 +102,25 @@ def test_publication_first_keeps_writer_waiting_and_later_start_warns(study, sta
     detail = study["client"].get(f"/api/units/{prepared}")
     assert detail.status_code == 200, detail.text
     assert detail.json()["practice_evidence_may_have_changed"] is True
+    if kind.startswith("controller_"):
+        assert call(study, unit_id, kind).status_code == 200
+        with DB() as db:
+            assert len(list(db.scalars(select(Activity.id).where(
+                Activity.unit_id == unit_id, Activity.kind == "explanation")))) == 1
+            assert len(list(db.scalars(select(Attempt.id).where(Attempt.unit_id == unit_id)))) == 1
     assert len(stage_transport["calls"]) == 1
 
 
-@pytest.mark.parametrize("kind", ["answer", "hint", "explanation"])
+@pytest.mark.parametrize("kind", ["answer", "hint", "explanation", "controller_explain", "controller_visual_example"])
 def test_writer_first_changes_marker_before_publication(study, stage_transport, monkeypatch, kind):
     unit_id, job_id = start(study)
     reached, release, publisher_update = threading.Event(), threading.Event(), threading.Event()
     actual_record = learning.record
+    activity_kind = "explanation" if kind.startswith("controller_") else kind
     stage_pid = []
     def record(db, child_id, event_kind, detail=None, unit_id=None):
         actual_record(db, child_id, event_kind, detail, unit_id)
-        if event_kind == kind:
+        if event_kind == activity_kind:
             reached.set()
             assert release.wait(15)
     def sql_gate(_conn, cursor, statement, _parameters, _context, _executemany):
@@ -154,11 +165,11 @@ def test_writer_first_changes_marker_before_publication(study, stage_transport, 
         if kind == "answer":
             assert len(list(db.scalars(select(Attempt).where(Attempt.unit_id == unit_id)))) == 2
         else:
-            assert db.scalar(select(Activity.id).where(Activity.unit_id == unit_id, Activity.kind == kind))
+            assert db.scalar(select(Activity.id).where(Activity.unit_id == unit_id, Activity.kind == activity_kind))
     assert len(stage_transport["calls"]) == 1
 
 
-@pytest.mark.parametrize("kind", ["answer", "hint", "explanation"])
+@pytest.mark.parametrize("kind", ["answer", "hint", "explanation", "controller_explain", "controller_visual_example"])
 def test_waiting_evidence_action_rechecks_revoked_session(study, kind):
     from schulpilot.db import Child, Session, User
     from sqlalchemy import update
@@ -192,6 +203,8 @@ def test_waiting_evidence_action_rechecks_revoked_session(study, kind):
         assert len(list(db.scalars(select(Attempt).where(Attempt.unit_id == unit_id)))) == 1
         assert not list(db.scalars(select(Activity).where(Activity.unit_id == unit_id,
             Activity.kind.in_(("answer", "hint", "explanation")))))
+        assert not db.scalar(select(LearningEvent.id).where(
+            LearningEvent.unit_id == unit_id, LearningEvent.kind == "action_selected"))
 
 
 @pytest.mark.parametrize("kind", ["answer", "hint"])

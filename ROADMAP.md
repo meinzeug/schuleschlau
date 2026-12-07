@@ -55,6 +55,12 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
   vorbereitung angepasst; Lernbeginn und weitere Antworten bleiben bewusst.
   [Architektur, Reihenfolge und offene Abnahme](docs/AUTO_ROUND_PLAN_2026_11_28.md).
 
+  - [x] **Erklärung und Beispiel im Lernablauf mit der Vorbereitung abgleichen.**
+    Beide Hilfen prüfen Sitzung und Kinderzugang nach der Sperrwartezeit erneut.
+    Sechs künstliche PostgreSQL-Fälle prüfen beide Speicherreihenfolgen und den
+    Sitzungsentzug. Eine wiederholte Hilfe erzeugt keine neue Antwort oder
+    weitere Hilfsaktivität. Die übrigen Evidenzschreibpfade bleiben offen.
+
   - [x] **Automatische Einzelheft-Aufträge vor Abschluss abgleichen.** Der
     Scheduler prüft Auftrag und Herkunft sowie die gespeicherte Runde für
     dasselbe Kind und dieselbe bestätigte Seitenrevision. Widersprüche und

@@ -109,6 +109,19 @@ Aufbewahrung, Kompetenzzuordnungen, sonstige Aktivitäten und Noten benötigen
 eine gesonderte Sperr- und Semantikprüfung. Auch ein fachbezogener
 Evidenzversionszähler ist weiterhin nicht vorhanden.
 
+### Erklärungen und Beispiele aus dem geführten Lernablauf
+
+„Erklären“ und „Beispiel zeigen“ konnten dieselbe gespeicherte Hilfsaktivität
+wie der direkte Erklärungs-Endpunkt erzeugen. Diese beiden Aktionen nehmen
+jetzt ebenfalls Unit→Child und prüfen Sitzung, Rolle und Kinderzugang neu,
+bevor sie einen Schritt speichern oder wiedergeben. Ist die Hilfe zuerst
+gespeichert, wird ein auf altem Lernstand beruhendes Anbieterergebnis nicht
+übernommen. Ist die Vorbereitung zuerst gespeichert, erhält das Kind beim
+späteren Start den Hinweis auf den veränderten Lernstand. Beide Reihenfolgen
+und ein Widerruf während der Wartezeit werden in PostgreSQL geprüft. Ein
+Replay erzeugt keine zusätzliche Hilfe und keine Antwort. Andere Aktionen
+des geführten Ablaufs und die vollständige Evidenzversion bleiben getrennt.
+
 ## Für einen belastbaren Versionszähler noch abzudecken
 
 Die zwei Beobachtungen vor dem Anbieteraufruf umfassen nun auch die

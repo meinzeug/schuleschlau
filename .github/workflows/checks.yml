@@ -139,6 +139,12 @@ jobs:
           'backend/tests/test_fraction_practice_extended_worker.py::test_child_request_uses_exact_approved_plan_or_retains_two_task_path[three]'
           'backend/tests/test_fraction_practice_extended_worker.py::test_child_request_uses_exact_approved_plan_or_retains_two_task_path[four]'
           backend/tests/test_automatic_evidence_guard.py::test_grade_revision_during_automatic_preparation
+          'backend/tests/test_stage_evidence_writer_lock.py::test_publication_first_keeps_writer_waiting_and_later_start_warns[controller_explain]'
+          'backend/tests/test_stage_evidence_writer_lock.py::test_publication_first_keeps_writer_waiting_and_later_start_warns[controller_visual_example]'
+          'backend/tests/test_stage_evidence_writer_lock.py::test_writer_first_changes_marker_before_publication[controller_explain]'
+          'backend/tests/test_stage_evidence_writer_lock.py::test_writer_first_changes_marker_before_publication[controller_visual_example]'
+          'backend/tests/test_stage_evidence_writer_lock.py::test_waiting_evidence_action_rechecks_revoked_session[controller_explain]'
+          'backend/tests/test_stage_evidence_writer_lock.py::test_waiting_evidence_action_rechecks_revoked_session[controller_visual_example]'
           backend/tests/test_job_interruption_race_roadmap.py::test_interrupted_package_never_publishes_a_late_provider_result
           backend/tests/test_job_interruption_race_roadmap.py::test_completed_package_wins_over_an_already_selected_reaper
           backend/tests/test_package_worker_process_restart.py::test_real_worker_kill_preserves_parts_and_requires_explicit_retry

@@ -64,6 +64,14 @@ REQUIRED_LIFECYCLE_TESTS = {
     ("backend.tests.test_automatic_evidence_guard", f"test_grade_revision_during_automatic_preparation[{when}]")
     for when in ("building_payload", "provider_call")
 } | {
+    ("backend.tests.test_stage_evidence_writer_lock", f"{name}[controller_{kind}]")
+    for name in (
+        "test_publication_first_keeps_writer_waiting_and_later_start_warns",
+        "test_writer_first_changes_marker_before_publication",
+        "test_waiting_evidence_action_rechecks_revoked_session",
+    )
+    for kind in ("explain", "visual_example")
+} | {
     (
         "backend.tests.test_source_evaluation",
         f"test_child_or_family_erased_during_diagnosis_keeps_no_private_output[{cleanup}-{when}-{target}]",
