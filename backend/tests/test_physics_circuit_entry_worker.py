@@ -80,6 +80,7 @@ def test_real_circuit_package_answers_unlock_exact_local_followup(api, household
     from schulpilot import coaching, study_path
     from schulpilot.db import Attempt
     from schulpilot.main import app
+    from schulpilot.physics_circuit_entry_snapshot import confirmed_followup_entry
     from test_study_path import create, finish, generate
 
     day_id, _, package_calls = prepare_circuit_package(api, household, monkeypatch, enabled=True, for_followup=True)
@@ -93,7 +94,9 @@ def test_real_circuit_package_answers_unlock_exact_local_followup(api, household
 
     monkeypatch.setattr(study_path, "request_provider", unexpected_provider)
     with DB() as db:
-        questions = db.get(LearningUnit, uid).questions
+        entry = db.get(LearningUnit, uid)
+        questions, material_id = entry.questions, entry.material_id
+        assert confirmed_followup_entry(db, db.get(SchoolDay, day_id), material_id) is None
     with TestClient(app, headers=HEADERS) as client:
         login = client.post("/api/auth/login", json={"username": "test-child", "password": "secure-child-pass-123"})
         assert login.status_code == 200
@@ -106,6 +109,33 @@ def test_real_circuit_package_answers_unlock_exact_local_followup(api, household
             answer = client.post(f"{url}/questions/{question['id']}/answer", json={"answer": question["answer"]})
             assert answer.status_code == 200, answer.text
         assert client.get(url).json()["status"] == "completed"
+        with DB() as db:
+            day = db.get(SchoolDay, day_id)
+            assert confirmed_followup_entry(db, day, material_id) == uid
+            assert confirmed_followup_entry(db, day, "unknown-material") is None
+        # Probe each corrupted or stale case in its own rolled-back transaction.
+        for change in ("question", "latest_answer", "content", "graphic"):
+            with DB() as db:
+                day = db.get(SchoolDay, day_id)
+                if change == "question":
+                    entry = db.get(LearningUnit, uid)
+                    entry.questions = [{**entry.questions[0], "answer": "Falsche Lösung"}, *entry.questions[1:]]
+                elif change == "latest_answer":
+                    previous = db.scalar(select(Attempt).where(
+                        Attempt.unit_id == uid, Attempt.question_id == questions[0]["id"]))
+                    db.add(Attempt(unit_id=uid, question_id=previous.question_id,
+                                   answer="Falscher neuerer Versuch", outcome="incorrect", created=previous.created + 1))
+                elif change == "content":
+                    page = db.get(Material, material_id)
+                    page.content += "Abweichender Text bei unveränderter Revision."
+                else:
+                    visual = db.get(UnitVisualSnapshot, uid)
+                    key = questions[1]["id"]
+                    step = visual.question_steps[key][0]
+                    visual.question_steps = {key: [{**step, "reference": {**step["reference"], "digest": "0"*64}}]}
+                db.flush()
+                assert confirmed_followup_entry(db, day, material_id) is None, change
+                db.rollback()
 
         def unavailable_coach(*args, **kwargs):
             raise ProviderError("Keine externe Lernbegleitung im Test.")

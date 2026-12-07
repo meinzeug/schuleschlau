@@ -4,6 +4,7 @@ from .physics_circuit_entry_plan import (
     ENTRY_PROMPTS,
     ERROR,
     REFERENCE,
+    REVISION,
     check_closed_lamp_solution,
     guard_recipe,
     render_entry,
@@ -72,3 +73,46 @@ def solution_only_shape(unit, row):
     return (isinstance(blocks, list) and len(blocks) == 1 and isinstance(blocks[0], dict)
             and blocks[0].get("kind") == "circuit" and blocks[0].get("disclosure") == "solution"
             and blocks[0].get("variant") == "closed")
+
+
+def confirmed_followup_entry(db, day, material_id):
+    """Read the exact published entry and latest correct work, without queuing.
+
+    A matching title or a historical correct attempt is not enough. The
+    publication binds the full question body, and its private snapshot must
+    still match this one confirmed page and the current graphic recipe.
+    """
+    from .db import LearningUnit, Material
+    from .learning_progress import read_task_ledger
+    from .package_publication import publication_data
+    from .visual_references import projection, source_bindings_current
+
+    ids = publication_data(db, day)["published_unit_ids"]
+    if len(ids) != 1:
+        return None
+    entry = db.get(LearningUnit, ids[0])
+    page = db.get(Material, material_id)
+    if (entry is None or entry.child_id != day.child_id or entry.school_day_id != day.id
+            or entry.material_id != material_id or entry.provider != "local" or entry.model != REVISION
+            or entry.status != "completed" or entry.synthetic
+            or page is None or page.child_id != day.child_id or page.school_day_id != day.id
+            or page.subject != "Physik" or page.synthetic or not page.confirmed):
+        return None
+    row = db.get(UnitVisualSnapshot, entry.id)
+    if row is None or row.reason != REASON or row.status != "ready":
+        return None
+    bindings = row.source_bindings
+    if (not isinstance(bindings, list) or len(bindings) != 1 or not isinstance(bindings[0], dict)
+            or bindings[0].get("material_id") != page.id or bindings[0].get("revision") != page.revision
+            or not bindings[0].get("_content_digest")
+            or not source_bindings_current(db, entry, require_question_binding=True)):
+        return None
+    if projection(db, entry, show_introduction=False)["explanation_visual_status"] != "ready":
+        return None
+    expected = {q["id"] for q in entry.questions}
+    verdicts = read_task_ledger(db, day.child_id, [entry.id])
+    if (len(expected) != 2 or {row["question_id"] for row in verdicts} != expected
+            or any(row["outcome"] != "correct" or row["independence_uncertain"]
+                   or row["evaluation_method"] == "open_learning_v1" for row in verdicts)):
+        return None
+    return entry.id
