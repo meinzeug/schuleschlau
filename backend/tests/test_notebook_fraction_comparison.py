@@ -2,6 +2,7 @@
 
 import copy
 import re
+from fractions import Fraction
 
 import pytest
 from schulpilot import competences, learning_entry, providers, schemas, subject_content, visual_references, worker
@@ -170,17 +171,15 @@ def test_ambiguous_old_comparison_is_not_silently_reused(household, old):
 def test_legacy_choice_options_are_checked_locally_without_answers_or_provider_payload(household):
     _, payload = prepared(household, entry=False)
     clean = {key: value for key, value in payload.items() if key not in (comparison.KEY, comparison.HISTORY)}
-    old = {"prompt": "Welcher Bruch ist größer?", "options": ["A) 1/2", "B) 3/4", "C) 2/5"],
+    old = {"prompt": "Welcher Bruch ist größer?", "options": ["A) 2/4", "B) 6/8", "C) 4/10"],
         "answer": "PRIVATE_NOT_NEEDED"}
     planned = comparison.prepare(comparison.with_history(clean, [old]))
     pairs = planned[comparison.HISTORY]["pairs"]
-    assert len(pairs) == 3
+    assert pairs == [[["1", "2"], ["2", "5"]], [["1", "2"], ["3", "4"]], [["2", "5"], ["3", "4"]]]
     assert "PRIVATE_NOT_NEEDED" not in str(planned)
     for task in planned[comparison.KEY]["tasks"]:
-        values = {tuple(map(str, task["comparison"][key])) for key in ("left", "right")}
-        assert values != {("1", "2"), ("3", "4")}
-        assert values != {("1", "2"), ("2", "5")}
-        assert values != {("2", "5"), ("3", "4")}
+        values = {Fraction(*task["comparison"][key]) for key in ("left", "right")}
+        assert not values.issubset({Fraction(1, 2), Fraction(2, 5), Fraction(3, 4)})
 
 
 @pytest.mark.parametrize("fault", ["revision", "content", "reference", "task", "history"])
@@ -336,3 +335,86 @@ def test_existing_competence_catalogue_accepts_additive_comparison_without_rewri
         actual = {row.id: row.data for row in db.scalars(select(CompetenceDefinition).where(
             CompetenceDefinition.version == competences.VERSION))}
         assert actual == rows
+
+
+def test_scaled_comparison_in_later_history_is_rejected_before_publication(household):
+    _, payload = prepared(household, entry=False)
+    binding, wire = binding_and_wire(payload)
+    data = binding.hydrate(wire)
+    task = payload[comparison.KEY]["tasks"][0]["comparison"]
+    a, b = task["left"]
+    c, d = task["right"]
+    equivalent = f"Vergleiche {2 * c}/{2 * d} und {3 * a}/{3 * b}."
+    with pytest.raises(ValueError, match="inzwischen bereits verwendet"):
+        comparison.validate_history(payload, data, [equivalent])
+
+
+def test_previous_history_version_stays_valid_for_an_already_bound_plan(household):
+    _, payload = prepared(household, entry=False)
+    assert payload[comparison.HISTORY]["version"] == comparison.VALUE_HISTORY_VERSION
+    base = {key: copy.deepcopy(value) for key, value in payload.items() if key != comparison.KEY}
+    base[comparison.HISTORY]["version"] = 1
+    bound = comparison.prepare(base)
+    assert comparison.prepare(bound) == bound
+    assert comparison.with_history(bound, [])[comparison.HISTORY]["version"] == 1
+    binding, wire = binding_and_wire(bound)
+    data = binding.hydrate(wire)
+    task = bound[comparison.KEY]["tasks"][0]
+    a, b = task["comparison"]["left"]
+    c, d = task["comparison"]["right"]
+    comparison.validate_history(bound, data, [f"Vergleiche {2 * c}/{2 * d} und {3 * a}/{3 * b}."])
+    with pytest.raises(ValueError, match="inzwischen bereits verwendet"):
+        comparison.validate_history(bound, data, [task["prompt"]])
+
+
+def test_worker_holds_late_equivalent_comparison_without_changing_the_previous_answer(notebook, monkeypatch):
+    identifier = notebook.refs[0]["id"]
+    with DB.begin() as db:
+        page = db.get(Material, identifier)
+        page.content, page.topic = CONTENT, TOPIC
+    _config("openrouter")
+    notebook.client.headers["X-Schulpilot-Capabilities"] = "learning-entry-v1"
+    result = post(notebook, {"material_id": identifier, "notebook_sources": notebook.refs[:1], "question_count": 2})
+    assert result.status_code == 202, result.text
+    job_id = result.json()["id"]
+    real_provider = providers.request_provider
+    saved = []
+    calls = []
+
+    def request(config, function, payload, *args, **kwargs):
+        assert function == "unit" and payload[comparison.HISTORY]["version"] == comparison.VALUE_HISTORY_VERSION
+        _, wire = binding_and_wire(payload)
+        http_mock(monkeypatch, wire, calls)
+        output = real_provider(config, function, payload, *args, **kwargs)
+        task = payload[comparison.KEY]["tasks"][0]["comparison"]
+        left, right = task["left"], task["right"]
+        older_prompt = f"Vergleiche {2 * right[0]}/{2 * right[1]} und {3 * left[0]}/{3 * left[1]}."
+        with DB.begin() as db:
+            page = db.get(Material, identifier)
+            old = LearningUnit(child_id=page.child_id, material_id=page.id, subject=page.subject,
+                topic=page.topic, explanation="Künstliche frühere Runde",
+                questions=[{"id": "q1", "type": "short", "prompt": older_prompt, "answer": "Testwert", "options": []}],
+                provider="fixture", synthetic=False)
+            db.add(old)
+            db.flush()
+            db.add_all([UnitSource(unit_id=old.id, material_id=page.id, revision=page.revision),
+                        Attempt(unit_id=old.id, question_id="q1", answer="Testwert", outcome="correct", assisted=False)])
+            saved.append(old.id)
+        return output
+
+    monkeypatch.setattr(worker, "request_provider", request)
+    with DB() as db:
+        assert worker.claim(db) == job_id
+    worker.process(job_id)
+    worker.process(job_id)
+    with DB() as db:
+        job = db.get(Job, job_id)
+        assert job.status == "failed" and job.error_code == "source_changed", (job.status, job.error)
+        assert len(saved) == 1
+        assert set(db.scalars(select(LearningUnit.id).where(LearningUnit.child_id == notebook.child["id"]))) == {
+            notebook.old_id, saved[0],
+        }
+        assert db.scalar(select(Attempt.answer).where(Attempt.unit_id == saved[0])) == "Testwert"
+        charges = list(db.scalars(select(Usage).where(Usage.job_id == job_id)))
+        assert len(charges) == 1 and charges[0].cost_micros == 1000 and charges[0].status == "failed_billed"
+    assert len(calls) == 1

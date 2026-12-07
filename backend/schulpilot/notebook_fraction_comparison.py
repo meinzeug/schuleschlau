@@ -13,7 +13,7 @@ from pathlib import Path
 
 from . import learning_entry
 from . import study_fraction_expansions as expansion
-from .fraction_comparison_rule import comparison_signature, rule
+from .fraction_comparison_rule import comparison_signature, operand, rule
 from .fraction_comparison_rule import plan as plan_comparisons
 from .math_tasks import _task, is_fraction_comparison_topic
 from .package_prepared_graphics import Binding as PackageBinding
@@ -25,6 +25,7 @@ VERSION = 1
 REVISION = "notebook-fraction-comparison-1"
 KEY = "notebook_comparison_plan"
 HISTORY = "notebook_comparison_exclusions"
+VALUE_HISTORY_VERSION = 2
 ERROR = "Der Bruchvergleich kann nicht sicher an Regel, Aufgabe und Grafik gebunden werden. Es wurde keine KI-Anfrage gesendet."
 EXHAUSTED = "Für diese Regel gibt es gerade keine neuen passenden Vergleichsaufgaben. Es wurde keine KI-Anfrage gesendet."
 CURRENT_ERROR = "Eine Vergleichsaufgabe wurde inzwischen bereits verwendet. Die neue Runde wurde nicht übernommen."
@@ -65,7 +66,7 @@ def add_reference(db, payload):
     return {**payload, "visual_context": {**context, "references": [*context["references"], ref]}}
 
 
-def _signatures(prompts):
+def _signatures(prompts, *, equivalent):
     if not isinstance(prompts, list):
         raise ValueError(ERROR)
     pairs = set()
@@ -76,9 +77,9 @@ def _signatures(prompts):
             prompt, options = item["prompt"], item.get("options")
         else:
             raise ValueError(ERROR)
-        signature = comparison_signature(prompt)
+        signature = comparison_signature(prompt, equivalent=equivalent)
         if signature and signature[0] == "compare":
-            pairs.add(tuple(sorted(tuple(str(int(value)) for value in pair) for pair in signature[1])))
+            pairs.add(signature[1])
         elif (re.search(r"vergleich|gr(?:ö|oe|o)ss?er|kleiner", prompt.casefold())
                 and re.search(r"\d\s*[/⁄∕]|\\(?:d?frac)\s*\{", prompt)):
             # A numerical legacy comparison that cannot be parsed cannot be
@@ -94,7 +95,7 @@ def _signatures(prompts):
                 match = re.fullmatch(r"\s*(?:\(?[A-Ha-h]\)?[).:]?\s+)?(\d{1,4})\s*/\s*([1-9]\d{0,3})\s*", option)
                 if match is None:
                     raise ValueError(EXHAUSTED)
-                values.append((str(int(match[1])), str(int(match[2]))))
+                values.append(operand(*match.groups(), equivalent=equivalent))
             if len(set(values)) < 2:
                 raise ValueError(EXHAUSTED)
             pairs.update(tuple(sorted((a, b))) for a, b in itertools.combinations(set(values), 2))
@@ -109,15 +110,19 @@ def with_history(payload, prompts):
     slots = _slots(payload, requested_count(payload))
     if slots is None or not any(slot["role"] == "practice" for slot in slots):
         return payload  # Legacy/source-only entry retains its previous contract.
-    signatures = _signatures(prompts)
-    return {**payload, HISTORY: {"version": 1, "source_digest": _digest(_sources(payload)),
+    version = VALUE_HISTORY_VERSION
+    if KEY in payload:
+        # Keep the exact novelty semantics of a job that already has a plan.
+        _, version = _history(payload)
+    signatures = _signatures(prompts, equivalent=version == VALUE_HISTORY_VERSION)
+    return {**payload, HISTORY: {"version": version, "source_digest": _digest(_sources(payload)),
         "pairs": [[list(pair) for pair in signature] for signature in signatures]}}
 
 
 def _history(payload):
     data = payload.get(HISTORY)
     if (not isinstance(data, dict) or set(data) != {"version", "source_digest", "pairs"}
-            or type(data["version"]) is not int or data["version"] != 1
+            or type(data["version"]) is not int or data["version"] not in (1, VALUE_HISTORY_VERSION)
             or data["source_digest"] != _digest(_sources(payload)) or not isinstance(data["pairs"], list)):
         raise ValueError(ERROR)
     result = []
@@ -127,7 +132,7 @@ def _history(payload):
                 or int(pair[1]) == 0 for pair in row)):
             raise ValueError(ERROR)
         result.append(f"Welcher Bruch ist größer: {row[0][0]}/{row[0][1]} oder {row[1][0]}/{row[1][1]}?")
-    return result
+    return result, data["version"]
 
 
 def _slots(payload, count):
@@ -161,13 +166,14 @@ def prepare(payload):
     if not any(ref.get("id") == RECIPE and ref.get("version") == VERSION and ref.get("digest")
                for ref in context.get("references", [])):
         raise ValueError(ERROR)
-    previous = _history(payload)
+    previous, history_version = _history(payload)
     sources = _sources(payload)
     selected = next(source for source in sources if rule(source["content"]))
     # Exclude values appearing in any selected page, not only the rule page.
     all_content = selected["content"] + "\n" + "\n".join(source["content"] for source in sources if source is not selected)
     practice = [slot for slot in slots if slot["role"] == "practice"]
-    tasks = plan_comparisons(all_content, previous, len(practice), _digest([REVISION, context, slots, previous]))
+    tasks = plan_comparisons(all_content, previous, len(practice), _digest([REVISION, context, slots, previous]),
+                             equivalent=history_version == VALUE_HISTORY_VERSION)
     if len(tasks) != len(practice):
         raise ValueError(EXHAUSTED)
     for task, slot in zip(tasks, practice, strict=True):
@@ -375,13 +381,17 @@ def validate_history(payload, data, prompts):
     if KEY not in payload:
         return
     validate_output(payload, data)
+    equivalent = payload[HISTORY]["version"] == VALUE_HISTORY_VERSION
     try:
-        current = set(_signatures(prompts))
+        current = set(_signatures(prompts, equivalent=equivalent))
     except ValueError:
         raise ValueError(CURRENT_ERROR) from None
-    from .coaching import fraction_task_signature
+    if equivalent:
+        task_signature = comparison_signature
+    else:
+        from .coaching import fraction_task_signature as task_signature
 
     for task in payload[KEY]["tasks"]:
-        signature = fraction_task_signature(task["prompt"])
+        signature = task_signature(task["prompt"])
         if signature is None or signature[0] != "compare" or signature[1] in current:
             raise ValueError(CURRENT_ERROR)

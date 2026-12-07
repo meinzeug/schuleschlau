@@ -111,8 +111,16 @@ def rule(content):
     return {"version": 1, "kind": "numbered_safe_blocks", "quotes": chosen}
 
 
-def comparison_signature(prompt):
-    """Conservatively canonicalize an explicit two-fraction comparison."""
+def operand(numerator, denominator, *, equivalent):
+    numerator, denominator = int(numerator), int(denominator)
+    if equivalent:
+        value = Fraction(numerator, denominator)
+        numerator, denominator = value.numerator, value.denominator
+    return str(numerator), str(denominator)
+
+
+def comparison_signature(prompt, *, equivalent=True):
+    """Identify the two compared quantities without changing their display."""
     if not isinstance(prompt, str):
         return None
     text = unicodedata.normalize("NFKC", prompt).casefold()
@@ -122,10 +130,10 @@ def comparison_signature(prompt):
     pairs = re.findall(r"(?<![\w/])(\d{1,4})\s*/\s*(\d{1,4})(?![\w/]|[.,][0-9])", text)
     if len(pairs) != 2 or any(int(denominator) == 0 for _, denominator in pairs):
         return None
-    return "compare", tuple(sorted((str(int(numerator)), str(int(denominator))) for numerator, denominator in pairs))
+    return "compare", tuple(sorted(operand(*pair, equivalent=equivalent) for pair in pairs))
 
 
-def plan(content, previous_prompts, count, seed):
+def plan(content, previous_prompts, count, seed, *, equivalent=True):
     """Plan bounded, novel comparisons after a literal procedure was verified.
 
     This is private planning data, not evidence of a learner's answer. The
@@ -140,8 +148,8 @@ def plan(content, previous_prompts, count, seed):
             or not isinstance(seed, str) or not isinstance(previous_prompts, list)
             or any(not isinstance(prompt, str) for prompt in previous_prompts)):
         return []
-    excluded = {comparison_signature(prompt) for prompt in previous_prompts} - {None}
-    originals = {tuple(base["numbers"]) for base, _ in _fraction_bases(content)}
+    excluded = {comparison_signature(prompt, equivalent=equivalent) for prompt in previous_prompts} - {None}
+    originals = {operand(*base["numbers"], equivalent=equivalent) for base, _ in _fraction_bases(content)}
     pool = []
     for b in range(2, 13):
         for d in range(b + 1, 13):
@@ -149,10 +157,11 @@ def plan(content, previous_prompts, count, seed):
                 continue
             for a in range(1, b):
                 for c in range(1, d):
-                    if (a, b) in originals or (c, d) in originals or Fraction(a, b) == Fraction(c, d):
+                    if (operand(a, b, equivalent=equivalent) in originals
+                            or operand(c, d, equivalent=equivalent) in originals or a * d == c * b):
                         continue
                     prompt, answer = _task("compare", (a, b, c, d), "apply")
-                    signature = comparison_signature(prompt)
+                    signature = comparison_signature(prompt, equivalent=equivalent)
                     if signature is not None and signature not in excluded:
                         pool.append(((a, b, c, d), prompt, answer, signature))
     pool.sort(key=lambda item: hashlib.sha256(f"{seed}|{item[0]}".encode()).digest())

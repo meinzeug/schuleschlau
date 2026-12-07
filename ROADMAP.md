@@ -55,6 +55,15 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
   vorbereitung angepasst; Lernbeginn und weitere Antworten bleiben bewusst.
   [Architektur, Reihenfolge und offene Abnahme](docs/AUTO_ROUND_PLAN_2026_11_28.md).
 
+  - [x] **Gleichwertig geschriebene Bruchvergleiche nicht wiederholen.**
+    Neue quellgebundene Heftpläne schließen bekannte Bruchwerte aus
+    Beispielen und gleichwertige Vergleichspaare aus dem Verlauf aus.
+    Taucht ein solches Paar erst während der Vorbereitung auf, wird
+    die neue Runde nicht gespeichert. Der alte Lernstand bleibt erhalten,
+    bereits angefallene Kosten werden nur einmal erfasst. Ältere gebundene
+    Pläne behalten ihr bisheriges Format. Dies erweitert nicht die
+    allgemeine Stoff- oder Geräteabdeckung.
+
   - [x] **Erklärung und Beispiel im Lernablauf mit der Vorbereitung abgleichen.**
     Beide Hilfen prüfen Sitzung und Kinderzugang nach der Sperrwartezeit erneut.
     Sechs künstliche PostgreSQL-Fälle prüfen beide Speicherreihenfolgen und den

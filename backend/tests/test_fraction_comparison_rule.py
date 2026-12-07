@@ -91,3 +91,20 @@ def test_numbered_safe_blocks_have_three_separate_literal_quotes():
 ])
 def test_incomplete_contradicted_or_reordered_numbered_blocks_do_not_authorize_rule(content):
     assert rule(content) is None and plan(content, [], 1, "synthetic") == []
+
+
+def test_equivalent_history_and_source_values_cannot_count_as_new_comparisons():
+    first = plan(RULE, [], 1, "synthetic")[0]["comparison"]
+    left, right = first["left"], first["right"]
+    historical = f"Vergleiche {2 * right[0]}/{2 * right[1]} und {3 * left[0]}/{3 * left[1]}."
+    excluded = {Fraction(*left), Fraction(*right)}
+    tasks = plan(RULE, [historical], 5, "synthetic")
+    assert len(tasks) == 5
+    for task in tasks:
+        pair = task["comparison"]
+        assert {Fraction(*pair["left"]), Fraction(*pair["right"])} != excluded
+    content = RULE + f"\nBeispiel: {2 * left[0]}/{2 * left[1]}."
+    rows = plan(content, [], 5, "synthetic")
+    assert len(rows) == 5
+    pairs = [frozenset(Fraction(*task["comparison"][side]) for side in ("left", "right")) for task in rows]
+    assert len(set(pairs)) == 5 and all(Fraction(*left) not in row for row in pairs)
