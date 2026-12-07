@@ -748,6 +748,32 @@ def _study_history(db, day, child):
     return prompts, sources
 
 
+def _longer_biology_enabled(automatic):
+    return (settings.extended_biology_auto_study_enabled if automatic
+            else settings.extended_biology_study_enabled)
+
+
+def _longer_biology_entry_answered(db, day, child):
+    # Automatic preparation can run ahead even when a previous unit exists.
+    # Do not let the longer round's introduction disclose the prior sugar
+    # explanation before the learner has actually answered both entry tasks.
+    entry = db.scalar(select(LearningUnit).where(
+        LearningUnit.school_day_id == day.id, LearningUnit.child_id == child.id,
+        LearningUnit.status == "completed"))
+    if entry is None:
+        return False
+    question_ids = {q["id"] for q in entry.questions}
+    correct = set(db.scalars(select(Attempt.question_id).where(
+        Attempt.unit_id == entry.id, Attempt.outcome == "correct")))
+    if len(entry.questions) != 2 or len(question_ids) != 2 or not question_ids <= correct:
+        return False
+    from .learning_progress import read_ledger
+
+    history = read_ledger(db, child.id, [entry.id])
+    return (len(history) == 1 and history[0]["practiced_tasks"] == 2
+            and history[0]["independent_tasks"] + history[0]["assisted_tasks"] == 2)
+
+
 def process(job_id):
     from .learning_sources import failure_billing
 
@@ -817,8 +843,10 @@ def process(job_id):
             # The full same-day history stays local to this deterministic
             # selector; the provider still receives the bounded history above.
             local_plan = None
-            if settings.extended_biology_study_enabled and not automatic and len(items) == 1:
+            if _longer_biology_enabled(automatic) and len(items) == 1:
                 local_plan = longer_plan(payload, all_previous_prompts, prior_sources=prior_sources)
+                if local_plan is not None and automatic and not _longer_biology_entry_answered(db, day, child):
+                    local_plan = None
             local_context = None
             if local_plan is not None:
                 from .biology_longer_visuals import render
@@ -923,7 +951,8 @@ def process(job_id):
             visual_payload = payload
             visual_validation = None
             if local_plan is not None:
-                if not settings.extended_biology_study_enabled or len(items) != 1:
+                if (not _longer_biology_enabled(automatic) or len(items) != 1
+                        or (automatic and not _longer_biology_entry_answered(db, day, child))):
                     raise ProviderError("Die längere Fotosynthese-Etappe ist nicht mehr verfügbar.")
                 fresh_prompts, fresh_sources = _study_history(db, day, child)
                 fresh_payload = with_visual_context(db, child, {

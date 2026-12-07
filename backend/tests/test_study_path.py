@@ -1116,3 +1116,87 @@ def test_longer_photosynthesis_refuses_changed_publication_context(study, stage_
         plan = db.get(SchoolDay, study["day_id"]).learning_plan
         assert not next(b for b in plan["blocks"] if b["id"] == block)["unit_id"]
         assert db.get(Attempt, old_id).answer == "Testantwort"
+
+
+@pytest.mark.parametrize("count", (3, 4, 5))
+def test_automatic_scheduler_saves_verified_longer_photosynthesis(study, stage_transport, monkeypatch, count):
+    from schulpilot.config import settings
+    from schulpilot.school_preparation import advance_auto_rounds
+    from schulpilot.visual_reference_models import UnitVisualSnapshot
+
+    monkeypatch.setattr(study_path, "settings", replace(settings, extended_biology_auto_study_enabled=True))
+    block, old_id = _photosynthesis_stage(study, count)
+    arm_automatic_rounds(study)
+    assert advance_auto_rounds(study["day_id"])
+    assert not advance_auto_rounds(study["day_id"])
+    identifier = finish()
+    assert advance_auto_rounds(study["day_id"])
+    assert stage_transport["calls"] == []
+    with DB() as db:
+        job = db.get(Job, identifier)
+        assert job.status == "completed", job.error
+        assert job.payload["automatic_study_stage"] is True and job.payload["block_id"] == block
+        assert job.payload["automatic_evidence_observation"]["consistency"] == "best_effort"
+        unit = db.get(LearningUnit, job.result["unit_id"])
+        assert (unit.provider, unit.status, unit.introduction_seen, len(unit.questions)) == (
+            "local", "not_started", False, count)
+        assert db.get(UnitVisualSnapshot, unit.id).status == "ready"
+        assert not db.scalar(select(Attempt.id).where(Attempt.unit_id == unit.id))
+        assert db.get(Attempt, old_id).answer == "Testantwort"
+        usage = db.scalar(select(Usage).where(Usage.job_id == identifier))
+        assert (usage.status, usage.cost_source, usage.cost_micros) == ("completed", "cancelled", 0)
+        auto = db.get(SchoolDay, study["day_id"]).preparation["auto_rounds"]
+        assert auto["status"] == "pending" and auto["position"] == 1 and auto["blocks"][0] == block
+        assert db.scalar(select(func.count()).select_from(Job)) == 1
+
+
+@pytest.mark.parametrize("condition", ("not_answered", "newer_wrong", "disabled", "changed_answer", "revoked"))
+def test_automatic_longer_photosynthesis_requires_current_prior_answers(study, stage_transport, monkeypatch, condition):
+    from schulpilot import providers
+    from schulpilot.config import settings
+    from schulpilot.db import Session
+    from schulpilot.school_preparation import advance_auto_rounds
+
+    monkeypatch.setattr(study_path, "settings", replace(settings,
+        extended_biology_study_enabled=True, extended_biology_auto_study_enabled=condition != "disabled"))
+    block, old_id = _photosynthesis_stage(study, 4)
+    if condition in ("not_answered", "newer_wrong"):
+        with DB.begin() as db:
+            previous = db.get(Attempt, old_id)
+            if condition == "not_answered":
+                db.delete(previous)
+            else:
+                db.add(Attempt(unit_id=previous.unit_id, question_id=previous.question_id,
+                               answer="Spätere Testantwort", outcome="incorrect", created=previous.created + 1))
+    arm_automatic_rounds(study)
+    assert advance_auto_rounds(study["day_id"])
+
+    if condition in ("changed_answer", "revoked"):
+        validate = providers.validate_choice_variety
+
+        def corrected_after_local_render(questions):
+            validate(questions)
+            with DB.begin() as db:
+                if condition == "changed_answer":
+                    db.get(Attempt, old_id).outcome = "incorrect"
+                else:
+                    day = db.get(SchoolDay, study["day_id"])
+                    target = next(b for b in day.learning_plan["blocks"] if b["id"] == block)
+                    queued = db.get(Job, target["job_id"])
+                    db.get(Session, queued.payload["study_authority"]["session_id"]).revoked = True
+
+        monkeypatch.setattr(providers, "validate_choice_variety", corrected_after_local_render)
+    identifier = finish()
+    if condition not in ("changed_answer", "revoked"):
+        assert len(stage_transport["calls"]) == 1
+        assert stage_transport["calls"][0]["study_block"]["question_count"] == 4
+        return
+    assert stage_transport["calls"] == []
+    with DB() as db:
+        job = db.get(Job, identifier)
+        assert job.status == "failed" and not job.result
+        usage = db.scalar(select(Usage).where(Usage.job_id == identifier))
+        assert (usage.status, usage.cost_micros) == ("failed_not_sent", 0)
+        plan = db.get(SchoolDay, study["day_id"]).learning_plan
+        assert not next(b for b in plan["blocks"] if b["id"] == block)["unit_id"]
+        assert db.get(Attempt, old_id).outcome == ("incorrect" if condition == "changed_answer" else "correct")

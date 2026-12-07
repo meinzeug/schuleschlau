@@ -61,8 +61,16 @@ die lokal erstellte Runde mit ihren Grafiken, ohne einen KI-Anbieter
 aufzurufen. Die gewöhnlichen Freigabe-, Quoten- und Budgetprüfungen bleiben
 bestehen. Wird währenddessen die Quelle, der bisherige Aufgabenverlauf
 oder die Anmeldung geändert, bleibt der bisherige Lernstand erhalten und
-die neue Etappe wird verworfen. Automatische Runden, Zweierpfad und nicht
-passende Quellen laufen unverändert. Bei 390 Pixeln wurde im Browser
+die neue Etappe wird verworfen. Zweierpfad und nicht passende Quellen
+laufen unverändert. Für die automatische Vorbereitung gibt es getrennt
+`EXTENDED_BIOLOGY_AUTO_STUDY_ENABLED=true` (standardmäßig aus). Diese
+eng begrenzte Alternative zum Anbieteraufruf greift nur nach der
+abgeschlossenen Vorrunde mit zwei belegten richtigen aktuellen Antworten.
+Eine noch unbeantwortete Vorrunde, eine spätere falsche Antwort oder ein
+unklarer Verlauf qualifizieren nicht. Änderungen zwischen Planung und
+Speicherung verwerfen den lokal vorbereiteten Auftrag ohne neue Kosten.
+Das automatische Vorbereiten startet die Runde nicht und speichert
+keine Antwort. Bei 390 Pixeln wurde im Browser
 geprüft, dass ein Fehlversuch nach dem Wiederöffnen noch sichtbar ist,
 zwei verschiedene Tipps abrufbar sind und eine richtige Wiederholung mit
 Hilfe von einer unabhängigen Folgeantwort unterschieden wird. Transfer

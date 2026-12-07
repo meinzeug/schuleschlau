@@ -66,7 +66,14 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     passende Etappe ohne Anbieteraufruf. Die bestehende Freigabe- und
     Budgetprüfung bleibt erhalten. Ändert sich nach dem Erstellen die
     Quelle, der Aufgabenverlauf oder die Anmeldung, wird nichts gespeichert.
-    Die Option ist standardmäßig aus; automatische Runden bleiben unverändert.
+    Beide Optionen sind standardmäßig aus. Eine gesonderte Testoption für
+    die automatische Vorbereitung wurde mit drei, vier und fünf Aufgaben
+    über den echten Planer geprüft. Die lokale Fortsetzung ist nur zulässig,
+    wenn die beiden bekannten Einstiegsaufgaben nachweislich richtig
+    beantwortet sind. Sie startet die Runde nicht und zählt nicht als
+    Lernleistung. Eine später korrigierte oder unklare Einstiegsantwort
+    wird nicht durch einen alten richtigen Versuch überdeckt. Die Prüfung
+    belegt keine allgemeine fachliche oder geräteübergreifende Live-Freigabe.
 
   - [x] **Tatsächliche Aufgabenzahl vor dem Öffnen einer Anschlussrunde zeigen.**
     Die Kindersicht zeigt die bestätigte Zahl der gespeicherten Runde und
