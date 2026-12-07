@@ -19,12 +19,12 @@ page.on('response', r => {
 let phase = 'login';
 const button = name => page.getByRole('button',{name,exact:typeof name === 'string'}).first();
 const text = value => page.getByText(value,{exact:true}).first();
-async function tap(locator, {body=false}={}) {
+async function tap(locator, {body=false,safeBottom=675}={}) {
   const target=locator.first();
   const top = body ? 165 : 0;
   // ARIA exposes rows even when the sticky answer controls cover them.
   // Bring body actions clear of both overlays, then wait for scrolling to settle.
-  const bottom = body ? 675 : page.viewportSize().height - 1;
+  const bottom = body ? safeBottom : page.viewportSize().height - 1;
   let previous=null;
   for(let i=0;i<60;i++){
     const box=await target.boundingBox({timeout:500}).catch(()=>null);
@@ -105,33 +105,73 @@ try {
   await tap(button('Einheit starten'));
   await tap(button(/^(Erst selbst probieren|Weiter zu den Übungen)$/));
   const [first,second]=input.questions;
-  phase='wrong answer';
-  await text(first.prompt).waitFor({timeout:18000});
-  await answer(first,first.options.find(value=>value!==first.answer));
-  await text('Noch nicht ganz').waitFor({timeout:18000});
-  await screenshot('wrong-feedback');
-  phase='reopen wrong feedback';
-  await open(unitPath);
-  await text('Noch nicht ganz').waitFor({timeout:18000});
-  await tap(button('Noch einmal versuchen'));
-  phase='two hints';
-  const firstHint=await hint(first,'Hilfe',1);
-  const secondHint=await hint(first,'Noch ein Tipp',2);
-  assert.notEqual(firstHint,secondHint);
-  await text('Deine Antwort zählt mit Tipp.').waitFor({timeout:18000});
-  await screenshot('after-hints');
-  await tap(button('Zur eigenen Eingabe'),{body:true});
-  phase='assisted retry';
-  await answer(first,first.answer);
-  await text('Richtig!').waitFor({timeout:18000});
-  await text('Mit Tipp gelöst. Gut gemacht!').waitFor({timeout:18000});
-  await screenshot('assisted-correct');
-  await tap(button('Weiter'));
-  phase='independent next question';
-  await text(second.prompt).waitFor({timeout:18000});
-  await answer(second,second.answer);
-  await text('Richtig!').waitFor({timeout:18000});
-  assert.deepEqual(errors,[]);
+  if(input.circuitEntry === true){
+    const graphic=page.getByRole('img',{name:/Schalter ist geschlossen.*Lampe leuchtet/});
+    const solutionPattern=/Schalter ist geschlossen; die Leitung ist verbunden und die Lampe leuchtet/;
+    const accessibility=()=>page.locator('flt-semantics-host').ariaSnapshot();
+    phase='circuit first question';
+    await text(first.prompt).waitFor({timeout:18000});
+    assert.doesNotMatch(await accessibility(),solutionPattern);
+    await answer(first,first.answer);
+    await text('Richtig!').waitFor({timeout:18000});
+    assert.doesNotMatch(await accessibility(),solutionPattern);
+    await tap(button('Weiter'));
+    phase='circuit bridge explanation';
+    await text('Jetzt schauen wir uns den Zusammenhang an').waitFor({timeout:18000});
+    assert.doesNotMatch(await accessibility(),solutionPattern);
+    await tap(button('Erklärung ansehen'));
+    await page.getByRole('alertdialog').waitFor({timeout:18000});
+    assert.doesNotMatch(await accessibility(),solutionPattern);
+    await tap(button('Weiter üben'));
+    phase='circuit incorrect then reload';
+    await text(second.prompt).waitFor({timeout:18000});
+    assert.doesNotMatch(await accessibility(),solutionPattern);
+    await answer(second,second.options.find(value=>value!==second.answer));
+    await text('Noch nicht ganz').waitFor({timeout:18000});
+    assert.equal(await graphic.count(),0);
+    assert.doesNotMatch(await accessibility(),solutionPattern);
+    await open(unitPath);
+    await text('Noch nicht ganz').waitFor({timeout:18000});
+    assert.doesNotMatch(await accessibility(),solutionPattern);
+    await tap(button('Noch einmal versuchen'));
+    phase='circuit correct solution';
+    await answer(second,second.answer);
+    await text('Richtig!').waitFor({timeout:18000});
+    await tap(button('Warum das stimmt'),{body:true,safeBottom:745});
+    await tap(button('Lösung Schritt für Schritt ansehen'),{body:true,safeBottom:745});
+    await graphic.first().waitFor({timeout:18000});
+    assert.match(await accessibility(),solutionPattern);
+    await screenshot('circuit-solution');
+    assert.deepEqual(errors,[]);
+  }else{
+    phase='wrong answer';
+    await text(first.prompt).waitFor({timeout:18000});
+    await answer(first,first.options.find(value=>value!==first.answer));
+    await text('Noch nicht ganz').waitFor({timeout:18000});
+    await screenshot('wrong-feedback');
+    phase='reopen wrong feedback';
+    await open(unitPath);
+    await text('Noch nicht ganz').waitFor({timeout:18000});
+    await tap(button('Noch einmal versuchen'));
+    phase='two hints';
+    const firstHint=await hint(first,'Hilfe',1);
+    const secondHint=await hint(first,'Noch ein Tipp',2);
+    assert.notEqual(firstHint,secondHint);
+    await text('Deine Antwort zählt mit Tipp.').waitFor({timeout:18000});
+    await screenshot('after-hints');
+    await tap(button('Zur eigenen Eingabe'),{body:true});
+    phase='assisted retry';
+    await answer(first,first.answer);
+    await text('Richtig!').waitFor({timeout:18000});
+    await text('Mit Tipp gelöst. Gut gemacht!').waitFor({timeout:18000});
+    await screenshot('assisted-correct');
+    await tap(button('Weiter'));
+    phase='independent next question';
+    await text(second.prompt).waitFor({timeout:18000});
+    await answer(second,second.answer);
+    await text('Richtig!').waitFor({timeout:18000});
+    assert.deepEqual(errors,[]);
+  }
 } catch(error) {
   await screenshot('failure').catch(()=>{});
   console.error('Browser phase: '+phase);

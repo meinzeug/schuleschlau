@@ -13,8 +13,7 @@ from test_physics_circuit_followup_plan import CONTENT
 from test_school_day import allow_synthetic_test_transport
 
 
-@pytest.mark.parametrize("enabled", (True, False))
-def test_first_confirmed_circuit_package_uses_only_the_opt_in_local_path(api, household, monkeypatch, enabled):
+def prepare_circuit_package(api, household, monkeypatch, *, enabled):
     child = household[1]
     allow_synthetic_test_transport()
     response = api.post(f"/api/children/{child['id']}/school-day/today")
@@ -38,6 +37,12 @@ def test_first_confirmed_circuit_package_uses_only_the_opt_in_local_path(api, ho
     assert preparation(api, day_id, "circuit-local-fixture")["status"] == "processing"
     job_id = run_one()
     assert job_id
+    return day_id, job_id, calls
+
+
+@pytest.mark.parametrize("enabled", (True, False))
+def test_first_confirmed_circuit_package_uses_only_the_opt_in_local_path(api, household, monkeypatch, enabled):
+    day_id, job_id, calls = prepare_circuit_package(api, household, monkeypatch, enabled=enabled)
     state = snapshot(day_id)
     with DB() as db:
         job = db.get(Job, job_id)

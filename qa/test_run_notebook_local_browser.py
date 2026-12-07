@@ -32,6 +32,7 @@ class LocalRunnerSafety(unittest.TestCase):
         self.assertEqual(env["NOTEBOOK_LOCAL_BROWSER"], "1")
         self.assertEqual(env["RECALL_MOBILE_BROWSER"], "1")
         self.assertEqual(env["BIOLOGY_STUDY_BROWSER"], "1")
+        self.assertEqual(env["PHYSICS_CIRCUIT_ENTRY_BROWSER"], "1")
         self.assertEqual(env["PARENT_PREFS_CAS_BROWSER"], "1")
         self.assertEqual(env["NOTIFICATION_LOCAL_BROWSER"], "1")
         self.assertEqual(env["SCHULBUDDY_LOCAL_BROWSER"], "1")
@@ -59,6 +60,7 @@ class LocalRunnerSafety(unittest.TestCase):
             ("test_recall_mobile_browser", "test_recall_browser_rejects_external_database_before_import"),
             ("test_biology_study_browser", "test_longer_photosynthesis_retry_and_reopen_at_390px"),
             ("test_biology_study_browser", "test_automatic_photosynthesis_retry_and_reopen_at_390px"),
+            ("test_physics_circuit_entry_browser", "test_local_circuit_pack_reveals_lamp_only_after_correct_answer"),
             ("test_preferences_browser_cas", "test_real_browser_preferences_cas"),
             ("test_preferences_browser_cas", "test_browser_cas_refuses_external_test_database_before_import"),
             ("test_notification_cross_device_browser", "test_browser_cross_device_notice_reads_and_round_link"),
@@ -76,9 +78,10 @@ class LocalRunnerSafety(unittest.TestCase):
         automatic = ("test_notebook_local_browser", "test_automatic_notebook_round_becomes_openable_in_child_browser")
         biology = ("test_biology_study_browser", "test_longer_photosynthesis_retry_and_reopen_at_390px")
         biology_auto = ("test_biology_study_browser", "test_automatic_photosynthesis_retry_and_reopen_at_390px")
+        circuit = ("test_physics_circuit_entry_browser", "test_local_circuit_pack_reveals_lamp_only_after_correct_answer")
         with tempfile.TemporaryDirectory() as scratch:
             path = Path(scratch) / "results.xml"
-            for defect in (None, "missing", "missing_automatic", "missing_biology", "missing_biology_auto", "duplicate", "skipped", "failure", "error", "unexpected"):
+            for defect in (None, "missing", "missing_automatic", "missing_biology", "missing_biology_auto", "missing_circuit", "duplicate", "skipped", "failure", "error", "unexpected"):
                 with self.subTest(defect=defect):
                     root = ElementTree.Element("testsuites")
                     suite = ElementTree.SubElement(root, "testsuite")
@@ -86,7 +89,8 @@ class LocalRunnerSafety(unittest.TestCase):
                     for group, name in selected:
                         if (defect == "missing_automatic" and (group, name) == automatic
                                 or defect == "missing_biology" and (group, name) == biology
-                                or defect == "missing_biology_auto" and (group, name) == biology_auto):
+                                or defect == "missing_biology_auto" and (group, name) == biology_auto
+                                or defect == "missing_circuit" and (group, name) == circuit):
                             continue
                         case = ElementTree.SubElement(suite, "testcase", classname=group, name=name)
                     if defect in ("skipped", "failure", "error"):
