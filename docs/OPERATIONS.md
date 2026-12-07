@@ -263,6 +263,15 @@ unsichere Dateirechte oder ein Austausch beim Sperrwechsel führen zum
 Abbruch vor Änderungen an Diensten oder Caddy. Der Test belegt nicht die
 vollständige Inhaltsattestierung und ersetzt keinen Test der Aktivierung.
 
+Der vor dem Caddy-Reload ausgeführte lokale API-Check erwartet
+`release_id` und den vollständigen `source_commit` aus dem veröffentlichten
+`release.json`. Ein alter Release, eine Umleitung oder ein anderer
+systemd-Hauptprozess bestätigen die Aktivierung nicht. Das Kernel-
+Arbeitsverzeichnis des API-Prozesses muss die ausgewählte Releaseversion
+sein; ein umgehängter `current`-Verweis allein reicht nicht. Historische
+Pakete ohne passendes Manifest können nicht automatisch aktiviert
+werden. Dieser Check ersetzt keine Betriebsprüfung des Workers.
+
 **Aktuelles Fehlerverhalten (06.12.2026):** Hat die Aktivierung versucht, API
 und Worker anzuhalten, oder könnten bereits neue Schreiber laufen, versucht
 der Fehlerpfad erneut, die betroffenen Dienste zu stoppen. Ein unverändertes

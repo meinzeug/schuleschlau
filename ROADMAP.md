@@ -2885,6 +2885,14 @@ Bestandteil des bestehenden Buildvertrags.
     den echten Staging-Publisher, Dateiverweise und Dateiaustausch. Das
     ist keine Inhaltsattestierung oder vollständige Aktivierungsprobe.
 
+  - [x] **Aktivierung nur bei passender laufender API bestätigen.**
+    Ein HTTP 200 allein genügt nicht: Stehen Release-Kennung oder
+    vollständiger Quellcommit abweichend im lokalen Healthcheck, bleibt
+    die Aktivierung unbestätigt. Auch das tatsächliche Arbeitsverzeichnis
+    des systemd-Hauptprozesses muss zum Kandidaten passen. Lokale HTTP-
+    und Prozessproben bestätigen alte Antworten und einen alten Prozess
+    nach Zeigerwechsel als nicht ausreichend. Kein Live-Dienst getestet.
+
   - [x] **Ältere API nach einer Vorwärtsmigration wieder starten.**
     Drei Starts mit echter API aus dem alten, neuen und wieder alten
     Quellstand wurden gegen getrennt eingerichtetes PostgreSQL geprüft.

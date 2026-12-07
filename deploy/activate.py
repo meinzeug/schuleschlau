@@ -9,7 +9,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -25,6 +24,10 @@ try:
     from restore_release_guard import verify as verify_restore_configuration
 except ImportError:
     from deploy.restore_release_guard import verify as verify_restore_configuration
+try:
+    from activation_health import expected_commit, wait_for_release
+except ImportError:
+    from deploy.activation_health import expected_commit, wait_for_release
 try:
     from stage_release import activation_target
 except ImportError:
@@ -62,11 +65,12 @@ rollback_compatible = args.rollback_compatible
 token = args.token
 
 base = Path("/opt/schulpilot")
+release = base / "releases" / release_id
 try:
     target_identity = activation_target(base, release_id)
+    source_commit = expected_commit(release, release_id)
 except (OSError, ValueError) as error:
     raise SystemExit("Published release is incomplete or not in the trusted release tree") from error
-release = base / "releases" / release_id
 current = base / "current"
 caddy = Path("/etc/caddy/Caddyfile")
 fragment = Path("/etc/caddy/schulpilot.caddy")
@@ -191,7 +195,8 @@ try:
     with release_operation(base, operation, release_id, token=token, stage="activating"):
         # The target could have disappeared after the initial check. In a
         # rollback the legacy-prune guard is now in place before we use it.
-        if activation_target(base, release_id) != target_identity:
+        if (activation_target(base, release_id) != target_identity
+                or expected_commit(release, release_id) != source_commit):
             raise RuntimeError("Published release changed before activation")
         previous = previous_release(current)
         first_environment = first_environment_hash = None
@@ -330,18 +335,7 @@ try:
                 enable_services.append("schulpilot-photo.service")
             subprocess.run(["systemctl", "enable", *enable_services], check=True)
             subprocess.run(["systemctl", "start", *timers], check=True)
-            healthy = False
-            for _ in range(30):
-                try:
-                    with urllib.request.urlopen("http://127.0.0.1:3240/api/health", timeout=2) as response:
-                        healthy = response.status == 200
-                    if healthy:
-                        break
-                except OSError:
-                    pass
-                time.sleep(1)
-            if not healthy:
-                raise RuntimeError("API healthcheck failed")
+            wait_for_release(release, release_id, source_commit)
             subprocess.run(["systemctl", "reload", "caddy"], check=True)
             if previous and previous != release:
                 prior = base / "previous"
