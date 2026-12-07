@@ -44,7 +44,7 @@ def loopback_config(source, *, port, upstream, data):
 @contextmanager
 def run_disposable_service(command, *, root, env, logfile, service,
                            systemd=False, runtime_seconds=45):
-    assert service in ("caddy", "worker")
+    assert service in ("caddy", "api", "worker")
     command_env = env
     unit = None
     if systemd:
@@ -537,87 +537,86 @@ from pathlib import Path
 
 import uvicorn
 
-backend, fd = Path(sys.argv[1]) / "backend", int(sys.argv[2])
+backend, port = Path(sys.argv[1]) / "backend", int(sys.argv[2])
 sys.path.insert(0, str(backend))
 
 def unix_only(event, args):
     if event == "socket.connect" and args[0].family != socket.AF_UNIX:
         raise RuntimeError("Only Unix sockets allowed for API connections in this fixture")
+    if event == "socket.bind" and args[0].family != socket.AF_UNIX and args[1] != ("127.0.0.1", port):
+        raise RuntimeError("Only the reserved loopback port may be bound in this fixture")
 
 sys.addaudithook(unix_only)
 from schulpilot import main
 
 assert Path(main.__file__).resolve().is_relative_to(backend)
-config = uvicorn.Config(main.app, access_log=False, proxy_headers=True,
-                        forwarded_allow_ips="127.0.0.1")
-uvicorn.Server(config).run(sockets=[socket.socket(fileno=fd)])
+with socket.socket() as listener:
+    listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    listener.bind(("127.0.0.1", port))
+    config = uvicorn.Config(main.app, access_log=False, proxy_headers=True, forwarded_allow_ips="127.0.0.1")
+    uvicorn.Server(config).run(sockets=[listener])
 """
 
 
 @pytest.mark.skipif(os.environ.get("SCHULPILOT_TEST_CADDY_REAL_API") != "1", reason="explicit combined local release rehearsal required")
 def test_real_caddy_reaches_actual_api_and_worker_rounds_through_release_reversal(tmp_path, fixture_migration):
     """Keep TLS up while real old/new/old APIs read persisted synthetic rounds."""
-    with socket.socket() as listener:
-        listener.bind(("127.0.0.1", 0))
-        port = listener.getsockname()[1]
-        with local_https_proxy(tmp_path, port, runtime_seconds=180) as (request, _):
-            def through_caddy(root, phase, environment, saved_ids):
-                release = tmp_path / ("web-before" if phase in (0, 2) else "web-after")
-                (release / "web").mkdir(parents=True, exist_ok=True)
-                release.joinpath("web", "index.html").write_text(f"<h1>{release.name}</h1>")
-                candidate = tmp_path / "next"
-                candidate.symlink_to(release, target_is_directory=True)
-                candidate.replace(tmp_path / "current")
+    with socket.socket() as reservation:
+        reservation.bind(("127.0.0.1", 0))
+        port = reservation.getsockname()[1]
+    systemd = os.environ.get("SCHULPILOT_TEST_CADDY_SYSTEMD") == "1"
+    with local_https_proxy(tmp_path, port, runtime_seconds=180) as (request, _):
+        def through_caddy(root, phase, environment, saved_ids):
+            release = tmp_path / ("web-before" if phase in (0, 2) else "web-after")
+            (release / "web").mkdir(parents=True, exist_ok=True)
+            release.joinpath("web", "index.html").write_text(f"<h1>{release.name}</h1>")
+            candidate = tmp_path / "next"
+            candidate.symlink_to(release, target_is_directory=True)
+            candidate.replace(tmp_path / "current")
 
-                with (tmp_path / f"uvicorn-{phase}.log").open("w+b") as log:
-                    fd = listener.fileno()
-                    process = subprocess.Popen(
-                        [sys.executable, "-IB", "-c", REAL_API_PROGRAM, str(root), str(fd)],
-                        pass_fds=(fd,), env=environment, cwd=root / "backend", stdin=subprocess.DEVNULL,
-                        stdout=log, stderr=log,
-                    )
+            logfile = tmp_path / f"uvicorn-{phase}.log"
+            with run_disposable_service(
+                [sys.executable, "-IB", "-c", REAL_API_PROGRAM, str(root), str(port)],
+                root=root / "backend", env=environment, logfile=logfile, service="api", systemd=systemd,
+                runtime_seconds=30,
+            ) as process:
+                deadline = time.monotonic() + 15
+                while time.monotonic() < deadline:
                     try:
-                        deadline = time.monotonic() + 15
-                        while time.monotonic() < deadline:
-                            try:
-                                status, _, health = request("/api/health", OLD_HOST)
-                            except OSError:
-                                pass
-                            else:
-                                if status == 200 and json.loads(health)["status"] == "ok":
-                                    break
-                            assert process.poll() is None, os.pread(log.fileno(), 16_384, 0).decode(errors="replace")
-                            time.sleep(0.1)
-                        else:
-                            pytest.fail("The selected API version did not start behind local Caddy")
-                        status, _, web = request("/work/parent/direct")
-                        assert status == 200 and web == f"<h1>{release.name}</h1>".encode()
-                        status, _, login = request(
-                            "/api/auth/login", OLD_HOST, method="POST",
-                            data=json.dumps({"username": "isolated-child", "password": "local-disposable-fixture-password"}),
-                            headers={"Content-Type": "application/json", "X-Schulpilot-Request": "1",
-                                     "X-Client-Platform": "native"},
+                        status, _, health = request("/api/health", OLD_HOST)
+                    except OSError:
+                        pass
+                    else:
+                        if status == 200 and json.loads(health)["status"] == "ok":
+                            break
+                    assert process.poll() is None, logfile.read_text(errors="replace")[-16_384:]
+                    time.sleep(0.1)
+                else:
+                    pytest.fail("The selected API version did not start behind local Caddy")
+                status, _, web = request("/work/parent/direct")
+                assert status == 200 and web == f"<h1>{release.name}</h1>".encode()
+                status, _, login = request(
+                    "/api/auth/login", OLD_HOST, method="POST",
+                    data=json.dumps({"username": "isolated-child", "password": "local-disposable-fixture-password"}),
+                    headers={"Content-Type": "application/json", "X-Schulpilot-Request": "1",
+                             "X-Client-Platform": "native"},
+                )
+                assert status == 200
+                auth = {"Authorization": "Bearer " + json.loads(login)["token"]}
+                assert len(saved_ids) == phase + 1
+                for identifier in ["1" * 32, *saved_ids]:
+                    path = f"/api/units/{identifier}"
+                    assert request(path, OLD_HOST)[0] == 401
+                    status, _, body = request(path, OLD_HOST, headers=auth)
+                    assert status == 200
+                    assert json.loads(body)["id"] == identifier
+                    if identifier == "1" * 32:
+                        assert json.loads(body)["topic"] == (
+                            "Künstlicher Altstand" if phase == 0 else "Künstlicher neuer Stand"
                         )
-                        assert status == 200
-                        auth = {"Authorization": "Bearer " + json.loads(login)["token"]}
-                        assert len(saved_ids) == phase + 1
-                        for identifier in ["1" * 32, *saved_ids]:
-                            path = f"/api/units/{identifier}"
-                            assert request(path, OLD_HOST)[0] == 401
-                            status, _, body = request(path, OLD_HOST, headers=auth)
-                            assert status == 200
-                            assert json.loads(body)["id"] == identifier
-                            if identifier == "1" * 32:
-                                assert json.loads(body)["topic"] == (
-                                    "Künstlicher Altstand" if phase == 0 else "Künstlicher neuer Stand"
-                                )
-                    finally:
-                        process.terminate()
-                        try:
-                            process.wait(timeout=10)
-                        except subprocess.TimeoutExpired:
-                            process.kill()
-                            process.wait(timeout=5)
-                            raise
+            # A checked shutdown must not leave the previous version listening.
+            with socket.socket() as released:
+                released.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                released.bind(("127.0.0.1", port))
 
-            _rehearse_older_api(tmp_path, fixture_migration, run_worker=True, probe=through_caddy)
+        _rehearse_older_api(tmp_path, fixture_migration, run_worker=True, probe=through_caddy)

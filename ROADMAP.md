@@ -2978,8 +2978,9 @@ Bestandteil des bestehenden Buildvertrags.
     Alte, neue und wieder alte Version verarbeiten je einen künstlichen
     Auftrag über drei getrennte systemd-Benutzerdienste. Caddy bleibt als
     eigener Testdienst aktiv. Die laufenden Arbeitsordner und das Ende
-    aller Testdienste werden geprüft. Die echte API läuft als isolierter
-    Prozess; der produktive Aktivierer wurde nicht ausgeführt.
+    aller Testdienste werden geprüft. Auch die echte API startet in jeder
+    Phase als eigener Benutzerdienst; der lokale Port wird nach dem Stopp
+    wieder frei. Der produktive Aktivierer wurde nicht ausgeführt.
 
   - [x] **Release-Zeiger in einem Schritt ersetzen und das Verzeichnis sichern.**
     Der bisherige Rückkehr-Zeiger bleibt vorhanden, wenn Vorbereitung oder
