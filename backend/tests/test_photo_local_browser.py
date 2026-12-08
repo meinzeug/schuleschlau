@@ -9,6 +9,7 @@ import subprocess
 import threading
 import time
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 
@@ -19,7 +20,7 @@ from schulpilot import main
 from schulpilot.config import settings
 from schulpilot.db import DB, Attempt, Job, LearningUnit, Material, MaterialUploadAlias, SchoolDay, Usage
 from schulpilot.main import app
-from schulpilot.source_lineage_models import SourceImageReceipt
+from schulpilot.source_lineage_models import SourceImageReceipt, SourceRevision
 from sqlalchemy import select
 from sqlalchemy.engine import make_url
 
@@ -41,7 +42,12 @@ def test_browser_photo_submission_queues_its_exact_school_day(household, monkeyp
     _exercise_browser_upload(household, monkeypatch, tmp_path, ['brueche-gemischt.jpg'], prepare=True)
 
 
-def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepare=False):
+@pytest.mark.skipif(os.getenv('PHOTO_BROWSER_SIMULATED_REVIEW') != '1', reason='Requires isolated simulated review opt-in')
+def test_browser_photo_retains_parent_review_after_simulated_extraction(household, monkeypatch, tmp_path):
+    _exercise_browser_upload(household, monkeypatch, tmp_path, ['brueche-gemischt.jpg'], prepare=True, process_photo=True)
+
+
+def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepare=False, process_photo=False):
 
     if os.getenv('TEST_DATABASE_URL') or settings.environment != 'test' or make_url(settings.database_url).get_backend_name() != 'sqlite':
         pytest.fail('An isolated SQLite database is required')
@@ -92,11 +98,27 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
         node = shutil.which('node')
         assert node
         data = {'base': f'http://127.0.0.1:{port}', 'child': child['id'], 'screens': str(tmp_path),
-                'prepare': prepare,
+                'prepare': prepare, 'processPhoto': process_photo,
                 'photos': [str(ROOT / 'testdata/notebook_synthetic' / name) for name in photos]}
-        result = subprocess.run([node, 'qa/photo_local_browser.mjs'], input=json.dumps(data), text=True,
-            capture_output=True, timeout=240, env={'PATH': str(Path(node).parent) + ':/usr/bin:/bin',
-                'LANG': 'C.UTF-8', 'TMPDIR': os.environ.get('TMPDIR', '/tmp')})
+        def run_browser():
+            return subprocess.run([node, 'qa/photo_local_browser.mjs'], input=json.dumps(data), text=True,
+                capture_output=True, timeout=240, env={'PATH': str(Path(node).parent) + ':/usr/bin:/bin',
+                    'LANG': 'C.UTF-8', 'TMPDIR': os.environ.get('TMPDIR', '/tmp')})
+
+        if process_photo:
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                browser = pool.submit(run_browser)
+                signal = tmp_path / 'queued-photo.json'
+                for _ in range(900):
+                    if browser.done() or signal.is_file():
+                        break
+                    time.sleep(.1)
+                if signal.is_file():
+                    _process_browser_photo(json.loads(signal.read_text()), child['id'], monkeypatch)
+                    (tmp_path / 'photo-reviewed').touch()
+                result = browser.result()
+        else:
+            result = run_browser()
         assert result.returncode == 0, result.stderr[-4000:]
         evidence = json.loads(result.stdout)
         assert evidence['passed'] is True
@@ -117,7 +139,8 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
         with DB() as db:
             pages = list(db.scalars(select(Material).where(Material.child_id == child['id'])))
             assert len(pages) == len(set(photos))
-            assert all(page.status == 'uploaded' and not page.confirmed for page in pages)
+            expected_status = 'review' if process_photo else 'uploaded'
+            assert all(page.status == expected_status and not page.confirmed for page in pages)
             assert all(page.path and re.fullmatch(r'[0-9a-f]{64}', page.image_digest or '') for page in pages)
             assert len({page.image_digest for page in pages}) == len(pages)
             assert len({page.path for page in pages}) == len(pages)
@@ -143,12 +166,19 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
                 preparation = evidence['preparation']
                 day = db.get(SchoolDay, preparation['day'])
                 assert day.id == pages[0].school_day_id and day.child_id == child['id']
-                assert day.preparation['status'] == 'processing'
+                assert day.preparation['status'] == ('needs_review' if process_photo else 'processing')
                 assert len(jobs) == len(usage) == 1
                 job = jobs[0]
                 assert (job.id, job.child_id, job.kind, job.status) == (
-                    preparation['job'], child['id'], 'extract', 'queued')
-                assert usage[0].job_id == job.id and usage[0].cost_micros is None
+                    preparation['job'], child['id'], 'extract', 'completed' if process_photo else 'queued')
+                assert usage[0].job_id == job.id
+                assert usage[0].cost_micros == (0 if process_photo else None)
+                if process_photo:
+                    revision = db.get(SourceRevision, job.result['source_snapshot_id'])
+                    assert (revision.material_id, revision.child_id, revision.revision) == (
+                        pages[0].id, child['id'], pages[0].revision)
+                    assert revision.cause == 'extraction'
+                    assert revision.receipt['image_digest'] == pages[0].image_digest
                 assert not list(db.scalars(select(LearningUnit)))
                 assert not list(db.scalars(select(Attempt)))
             else:
@@ -159,3 +189,25 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
         sock.close()
         object.__setattr__(settings, 'data_dir', previous_data_dir)
         assert not thread.is_alive()
+
+
+def _process_browser_photo(evidence, child_id, monkeypatch):
+    from photo_browser_processing_fixture import MixedFractionReading
+    from schulpilot import worker
+    from schulpilot.school_preparation import advance
+
+    upload, preparation = evidence['upload'], evidence['preparation']
+    assert upload['day'] == preparation['day']
+    with DB() as db:
+        material = db.get(Material, upload['id'])
+        assert (material.child_id, material.school_day_id, material.revision, material.status) == (
+            child_id, upload['day'], upload['revision'], 'uploaded')
+        job = db.get(Job, preparation['job'])
+        assert (job.child_id, job.kind, job.status, job.payload['material_id'], job.payload['material_revision']) == (
+            child_id, 'extract', 'queued', material.id, material.revision)
+        provider = MixedFractionReading(material.image_digest)
+        monkeypatch.setattr(worker, 'request_provider', provider)
+        assert worker.claim(db) == job.id
+    worker.process(preparation['job'])
+    assert provider.calls == 1
+    advance(upload['day'])

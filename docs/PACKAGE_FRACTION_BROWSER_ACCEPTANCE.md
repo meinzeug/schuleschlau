@@ -63,3 +63,16 @@ Der Auftrag ist eingereiht, aber nicht verarbeitet: Es gibt eine Reservierung,
 keinen abgerechneten Aufruf, keine Lernrunde und keine Antworten. Noch offen
 sind die Verarbeitung mit simuliertem Anbieter, der sichtbare Lernweg in
 derselben Sitzung und der später getrennt abzusichernde echte Anbieterpfad.
+
+### Simulierter Erkennungsschritt
+
+Im selben 390-Pixel-Kinderbrowser löst die Abgabe des künstlichen
+Bruchfotos den Auftrag aus. Die simulierte Texterkennung nimmt genau
+einen Auftrag für dieselbe Heftseite an. Gespeichert werden die
+Abschrift und ihr Herkunftsbeleg mit passender Prüfsumme. Die Seite
+bleibt unbestätigt, der Schultag wartet auf die Elternprüfung. Nach
+Neuladen und Öffnen von „Fotos ansehen“ ist der Hinweis sichtbar.
+Das Kind kann die Seite nicht bestätigen und noch keine Lernrunde
+starten. Es gibt keine Antworten und keine abgerechneten Kosten.
+Getestet wurde der Ablauf mit einer simulierten Antwort, nicht die
+Erkennungsqualität eines echten Anbieters.

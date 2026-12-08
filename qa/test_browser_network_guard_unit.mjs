@@ -122,7 +122,7 @@ test('response observer sees only successful loopback fetches before fulfilment'
   await closeRestrictedBrowserContext(c);
 });
 
-test('only loopback static font GETs get one bounded reset retry', async () => {
+test('only loopback static font and built-in header GETs get one bounded reset retry', async () => {
   const c = context();
   await restrictBrowserNetwork(c, origin);
   for (const [path, method, expected] of [
@@ -131,6 +131,10 @@ test('only loopback static font GETs get one bounded reset retry', async () => {
     ['/api/fonts/test.ttf', 'GET', 0],
     ['/assets/fonts/test.ttf', 'POST', 0],
     ['/assets/script.js', 'GET', 0],
+    ['/assets/assets/brand/schulpilot-avatar-header.png', 'GET', 1],
+    ['/assets/assets/brand/schulpilot-avatar-header.png', 'POST', 0],
+    ['/assets/assets/brand/other.png', 'GET', 0],
+    ['/api/materials/test/image', 'GET', 0],
   ]) {
     await c.handler(route({
       request: () => ({url: () => origin + path, method: () => method}),

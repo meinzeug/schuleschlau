@@ -1,16 +1,28 @@
 // Local synthetic browser journey; no provider is called.
 import assert from 'node:assert/strict';
+import {access, rename, writeFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 import {restrictBrowserNetwork, closeRestrictedBrowserContext} from './browser_network_guard.mjs';
 
 let input = '';
 for await (const part of process.stdin) input += part;
-const {base, child, photos, screens, prepare = false} = JSON.parse(input);
+const {base, child, photos, screens, prepare = false, processPhoto = false} = JSON.parse(input);
 const origin = new URL(base);
+assert.ok(typeof processPhoto === 'boolean' && (!processPhoto || prepare));
 assert.ok(typeof prepare === 'boolean' && Array.isArray(photos) && photos.length === (prepare ? 1 : 2) && photos.every(value => typeof value === 'string'));
 if (origin.protocol !== 'http:' || origin.hostname !== '127.0.0.1' || !origin.port || !/^[a-f0-9]{32}$/.test(child)) throw new Error('Invalid fixture');
 const browser = await chromium.launch({headless:true, executablePath:'/opt/google/chrome/chrome', args:['--no-sandbox']});
 const ctx = await browser.newContext({viewport:{width:390,height:844}, serviceWorkers:'block'});
+async function expectFile(path) {
+  for (let i=0;i<100;i++) {
+    if (await access(path).then(()=>true,error=>{
+      if (error.code === 'ENOENT') return false;
+      throw error;
+    })) return;
+    await new Promise(resolve=>setTimeout(resolve,200));
+  }
+  throw new Error('Simulated test worker did not finish in time');
+}
 let phase = 'setup', page;
 const buttonBoxes={};
 try {
@@ -129,9 +141,39 @@ try {
     assert.equal(prepared.length,1);
     assert.equal(prepared[0].day,uploads[0].day);
   }
+  if (processPhoto) {
+    phase='simulated-photo-review';
+    const signal=screens+'/queued-photo.json';
+    await writeFile(signal+'.tmp',JSON.stringify({upload:uploads[0],preparation:prepared[0]}),{mode:0o600});
+    await rename(signal+'.tmp',signal);
+    await expectFile(screens+'/photo-reviewed');
+    await open('/after-school/'+child);
+    const home = page.getByRole('button',{name:'Zur Startseite',exact:true});
+    // A hard reload can render the canvas before Flutter's semantics toggle
+    // exists. Wait for the user-facing control, not just the canvas.
+    for (let i=0;i<60 && !(await home.count());i++) {
+      await page.locator('flt-semantics-placeholder').evaluateAll(nodes=>nodes.forEach(n=>n.click()));
+      await page.waitForTimeout(100);
+    }
+    await reveal(home);
+    const visible = text => page.getByLabel(text).or(page.getByText(text)).or(page.getByRole('generic',{name:text}));
+    await tap(visible(/Fotos ansehen/).or(page.getByRole('button',{name:/Fotos ansehen/})));
+    await reveal(visible(/Diese Seite prüfen deine Eltern/));
+    for (const name of ['Einheit starten','Stimmt, weiter','Text lesen lassen']) {
+      assert.equal(await page.getByRole('button',{name,exact:true}).count(),0);
+    }
+    await page.screenshot({path:screens+'/photo-parent-review-390.png'});
+  }
   console.log(JSON.stringify({passed:true,buttonBoxes,uploads,preparation:prepared[0]}));
 } catch (error) {
-  if (page) await page.screenshot({path:screens+'/failure-'+phase+'.png'}).catch(()=>{});
+  if (page) {
+    await page.screenshot({path:screens+'/failure-'+phase+'.png'}).catch(()=>{});
+    if (processPhoto && phase === 'simulated-photo-review') {
+      const tree = await page.locator('body').ariaSnapshot({timeout:2000}).catch(()=> '');
+      const lines = tree.split('\n').filter(line=>/Foto|Eltern|Startseite|prüf|Lernweg/i.test(line)).slice(0,20);
+      await writeFile(screens+'/review-accessibility.txt',lines.join('\n'),{mode:0o600}).catch(()=>{});
+    }
+  }
   console.error('Failed at '+phase+': '+error.message);
   process.exitCode=1;
 } finally {
