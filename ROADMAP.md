@@ -330,7 +330,10 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     hoch. Beide bleiben mit eigenem Datensatz, Bild und Prüfsumme erhalten;
     der Kontrollfall mit identischen Fotos bleibt ein Datensatz. Dieser Test
     legt keine KI-Aufträge oder Kosten an und belegt weder Texterkennung noch
-    die Erstellung oder Anzeige einer Lernrunde.
+    die Erstellung oder Anzeige einer Lernrunde. Beim Zurückgehen aus der
+    lokalen Fotovorschau blieben im 390-Pixel-Browser beide Bilder als
+    Entwürfe derselben Ansicht erhalten. Bis zur bewussten Abgabe entstand
+    keine Schreibanfrage. Erst die Abgabe speicherte beide Bilder getrennt.
 
   - [x] **Foto direkt aus dem Matheheft zur Elternprüfung übergeben.**
     Im Mobilbrowser öffnet der Foto-Knopf im Matheheft den Upload desselben

@@ -46,7 +46,8 @@ def test_photo_picker_and_crop_in_mobile_browser(household, monkeypatch, tmp_pat
 
 @pytest.mark.skipif(os.getenv('NOTEBOOK_LOCAL_BROWSER') != '1', reason='Requires isolated browser opt-in')
 def test_distinct_drawn_notebook_pages_remain_distinct(household, monkeypatch, tmp_path):
-    _exercise_browser_upload(household, monkeypatch, tmp_path, ['brueche-teile.jpg', 'brueche-gemischt.jpg'])
+    _exercise_browser_upload(household, monkeypatch, tmp_path, ['brueche-teile.jpg', 'brueche-gemischt.jpg'],
+                             preview_draft_return=True)
 
 
 @pytest.mark.skipif(os.getenv('NOTEBOOK_LOCAL_BROWSER') != '1', reason='Requires isolated browser opt-in')
@@ -112,7 +113,7 @@ def test_child_notebook_transport_error_offers_photo_entry(household, monkeypatc
 
 def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepare=False, process_photo=False,
                              parent_api=None, solve_mixed=False, notebook_subject=None, browser_parent=False,
-                             stale_source=False, recovery_existing_day=None):
+                             stale_source=False, recovery_existing_day=None, preview_draft_return=False):
 
     if os.getenv('TEST_DATABASE_URL') or settings.environment != 'test' or make_url(settings.database_url).get_backend_name() != 'sqlite':
         pytest.fail('An isolated SQLite database is required')
@@ -169,6 +170,7 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
                 'prepare': prepare, 'processPhoto': process_photo, 'readyMixed': parent_api is not None,
                 'solveMixed': solve_mixed, 'notebookSubject': notebook_subject, 'browserParent': browser_parent,
                 'staleSource': stale_source, 'recoveryExistingDay': recovery_existing_day,
+                'previewDraftReturn': preview_draft_return,
                 'photos': [str(ROOT / 'testdata/notebook_synthetic' / name) for name in photos]}
         def run_browser():
             return subprocess.run([node, 'qa/photo_local_browser.mjs'], input=json.dumps(data), text=True,

@@ -6,7 +6,7 @@ import {restrictBrowserNetwork, closeRestrictedBrowserContext} from './browser_n
 
 let input = '';
 for await (const part of process.stdin) input += part;
-const {base, child, photos, screens, prepare = false, processPhoto = false, readyMixed = false, solveMixed = false, notebookSubject = null, browserParent = false, staleSource = false, recoveryExistingDay = null} = JSON.parse(input);
+const {base, child, photos, screens, prepare = false, processPhoto = false, readyMixed = false, solveMixed = false, notebookSubject = null, browserParent = false, staleSource = false, recoveryExistingDay = null, previewDraftReturn = false} = JSON.parse(input);
 const origin = new URL(base);
 assert.ok(typeof readyMixed === 'boolean' && (!readyMixed || processPhoto));
 assert.ok(typeof browserParent === 'boolean' && (!browserParent || readyMixed));
@@ -16,6 +16,7 @@ assert.ok(notebookSubject === null || (processPhoto && /^[a-f0-9]{32}$/.test(not
 assert.ok(recoveryExistingDay === null || typeof recoveryExistingDay === 'boolean');
 const recovery = recoveryExistingDay !== null;
 assert.ok(!recovery || (!prepare && !processPhoto && notebookSubject === null));
+assert.ok(typeof previewDraftReturn === 'boolean' && (!previewDraftReturn || (!prepare && !recovery)));
 assert.ok(typeof prepare === 'boolean' && Array.isArray(photos) && photos.length === (recovery ? 0 : prepare ? 1 : 2) && photos.every(value => typeof value === 'string'));
 if (origin.protocol !== 'http:' || origin.hostname !== '127.0.0.1' || !origin.port || !/^[a-f0-9]{32}$/.test(child)) throw new Error('Invalid fixture');
 const browser = await chromium.launch({headless:true, executablePath:'/opt/google/chrome/chrome', args:['--no-sandbox']});
@@ -40,14 +41,19 @@ const subjectPath='/api/children/'+child+'/subjects';
 const dayPath='/api/children/'+child+'/school-day/today';
 let recoveryArmed=false, abortedReads=0;
 const recoveryWrites=[];
+let previewOpenCheck=false, previewWriteCount=0;
 
 try {
   const uploads = [];
   const prepared = [];
   const uploadPath = '/api/children/' + child + '/materials';
   await restrictBrowserNetwork(ctx, base, {abortRequest: request => {
-    if (!recoveryArmed) return false;
     const path=new URL(request.url()).pathname, method=request.method();
+    if (previewOpenCheck && path.startsWith('/api/') && !['GET','HEAD','OPTIONS'].includes(method)) {
+      previewWriteCount++;
+      return true;
+    }
+    if (!recoveryArmed) return false;
     if (method === 'GET' && path === subjectPath) { abortedReads++; return true; }
     if (!path.startsWith('/api/') || ['GET','HEAD','OPTIONS'].includes(method)) return false;
     recoveryWrites.push([method,path]);
@@ -271,6 +277,34 @@ try {
     assert.ok(buttonBox && buttonBox.width >= 260 && buttonBox.width <= 640);
     buttonBoxes[String(width)]=buttonBox;
     await page.screenshot({path:screens+'/photo-cropped-'+width+'.png'});
+  }
+  if (previewDraftReturn) {
+    phase='return-from-local-photo-preview-390';
+    await page.setViewportSize({width:390,height:844});
+    const button = name => page.getByRole('button',{name,exact:true});
+    const photo1 = button('Foto 1 ansehen');
+    const photo2 = button('Foto 2 ansehen');
+    const close = button('Zurück zu deinen Fotos');
+    await photo1.waitFor({state:'visible',timeout:20000});
+    const before = page.url();
+    assert.equal(uploads.length,0);
+    previewOpenCheck=true;
+    await tap(photo1);
+    await close.waitFor({state:'visible',timeout:20000});
+    await tap(close);
+    await close.waitFor({state:'hidden',timeout:20000});
+    await reveal(photo1);
+    // Flutter reports controls outside a horizontal viewport only once visible;
+    // scroll the filmstrip, not the entire page, to find the second photo.
+    const firstBox=await photo1.boundingBox();
+    assert.ok(firstBox);
+    await page.mouse.move(firstBox.x+firstBox.width/2,firstBox.y+firstBox.height/2);
+    await page.mouse.wheel(250,0);
+    await photo2.waitFor({state:'visible',timeout:20000});
+    assert.equal(page.url(),before);
+    assert.equal(uploads.length,0);
+    assert.equal(previewWriteCount,0);
+    previewOpenCheck=false;
   }
   // Save both selected photos through the actual upload path, while keeping
   // the synthetic browser fixture free of provider jobs and costs.
