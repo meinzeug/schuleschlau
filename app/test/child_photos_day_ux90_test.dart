@@ -406,6 +406,33 @@ void main() {
     expect(find.text('Gespeichert · Elternprüfung offen'), findsNothing);
     expect(server.requests.every((r) => r.startsWith('GET ')), isTrue);
   });
+  for (final (mode, wanted, unwanted) in [
+    ('automatic', 'KI-Abgleich nicht abgeschlossen', 'Elternprüfung offen'),
+    ('manual', 'Elternprüfung offen', 'KI-Abgleich nicht abgeschlossen'),
+  ]) {
+    testWidgets('A stalled $mode check offers the correct next step', (
+      tester,
+    ) async {
+      final page = d.source(1)
+        ..['material_review'] = {'mode': mode, 'status': 'failed'};
+      final server = d.PreparationServer(pages: [page]);
+      final state = server.state();
+      await state.pendingUploads.receipt('kid', 'receipt', {
+        'child': 'child',
+        'day': 'day',
+        'name': 'Künstliches Foto',
+        'stage': 'saved',
+        'material_id': 'page1',
+      });
+      await showDay(tester, state);
+      await old.tap(tester, 'Deine Fotoauswahl');
+      expect(find.text('Gespeichert · $wanted'), findsOneWidget);
+      expect(find.text('Gespeichert · $unwanted'), findsNothing);
+      expect(server.requests.every((r) => r.startsWith('GET ')), isTrue);
+      expect(server.starts, 0);
+      expect(server.submissions, 0);
+    });
+  }
   testWidgets(
     'A completed countercheck with gaps does not hide the open reading issues',
     (tester) async {

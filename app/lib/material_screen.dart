@@ -1268,12 +1268,14 @@ class _MaterialReviewState extends State<MaterialReview>
               'Automatisch abgeglichen · Lesestellen bleiben offen.',
             _ => 'Der automatische Abgleich hat nicht geklappt.',
           };
-    final message = visualOnlyPage
+    final message = widget.state.isChild && status == 'failed'
+        ? 'Dein Foto ist gespeichert. Mach ein neues Foto oder bitte bei Bedarf um Hilfe.'
+        : visualOnlyPage
         ? (widget.state.isChild
               ? null
               : 'Es wurde kein Text erkannt. Bildhinweise sind keine Lernquelle.')
         : widget.state.isChild
-        ? (status == 'checked_with_gaps' || status == 'failed'
+        ? (status == 'checked_with_gaps'
               ? 'Offene Stellen können deine Eltern prüfen.'
               : null)
         : review['message'];
@@ -2746,9 +2748,7 @@ class _MaterialReviewState extends State<MaterialReview>
           ),
           SizedBox(height: 16),
         ],
-        if (!confirmed &&
-            d['status'] == 'review' &&
-            automaticReview?['status'] != 'checking')
+        if (!confirmed && d['status'] == 'review' && automaticReview == null)
           const Notice(
             'Diese Seite prüfen deine Eltern. Dein Foto ist gespeichert.',
           ),

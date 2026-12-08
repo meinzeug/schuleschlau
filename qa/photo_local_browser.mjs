@@ -6,9 +6,10 @@ import {restrictBrowserNetwork, closeRestrictedBrowserContext} from './browser_n
 
 let input = '';
 for await (const part of process.stdin) input += part;
-const {base, child, photos, screens, prepare = false, processPhoto = false, readyMixed = false, solveMixed = false, notebookSubject = null, browserParent = false, staleSource = false, recoveryExistingDay = null, previewDraftReturn = false, automaticDouble = false} = JSON.parse(input);
+const {base, child, photos, screens, prepare = false, processPhoto = false, readyMixed = false, solveMixed = false, notebookSubject = null, browserParent = false, staleSource = false, recoveryExistingDay = null, previewDraftReturn = false, automaticDouble = false, secondFails = false} = JSON.parse(input);
 const origin = new URL(base);
 assert.ok(typeof automaticDouble === 'boolean' && (!automaticDouble || (processPhoto && !readyMixed)));
+assert.ok(typeof secondFails === 'boolean' && (!secondFails || (automaticDouble && !solveMixed)));
 assert.ok(typeof readyMixed === 'boolean' && (!readyMixed || processPhoto));
 assert.ok(typeof browserParent === 'boolean' && (!browserParent || readyMixed));
 assert.ok(typeof solveMixed === 'boolean' && (!solveMixed || readyMixed || automaticDouble));
@@ -116,8 +117,14 @@ try {
     assert.ok(result.evaluation.support_reasons.includes('another_attempt'));
     assert.deepEqual(result.evaluation.dimensions,{content:'correct',form:'correct'});
     phase='mixed-answer-graphic';
-    await tap(button('Warum das stimmt'));
-    await tap(button('Lösung Schritt für Schritt ansehen'));
+    await tapAboveFooter(button('Warum das stimmt'));
+    const explanationResponse=page.waitForResponse(r=>r.request().method()==='POST'
+      && new URL(r.url()).pathname==='/api/units/'+readyUnit+'/explanation',{timeout:15000});
+    explanationResponse.catch(()=>{});
+    await tapAboveFooter(button('Lösung Schritt für Schritt ansehen'));
+    const shown=await explanationResponse;
+    assert.equal(shown.status(),200);
+    assert.equal(shown.request().postDataJSON().question_id,practice.id);
     await page.getByText('Kurz erklärt',{exact:true}).waitFor({timeout:10000});
     await reveal(quarter,{explanation:true});
     assert.equal(await page.getByRole('img',{name:/^Ein Ganzes: 4 von 4 Teilen markiert\.$/i}).count(),2);
@@ -197,6 +204,36 @@ try {
     const item=await reveal(locator), box=await item.boundingBox();
     await page.mouse.click(box.x+box.width/2,box.y+box.height/2);
     await page.waitForTimeout(350);
+  }
+  // The learning screen has a sticky continuation footer over the scroll
+  // area. A semantics box can be in the viewport but covered by that footer.
+  async function tapAboveFooter(locator) {
+    let lastCenter;
+    for(let i=0;i<45;i++) {
+      const item=locator.first();
+      const bounds=()=>item.count().then(n=>n?item.boundingBox().catch(()=>null):null);
+      const box=await bounds();
+      // The tap centre, not the edges of a tall tile, must clear both bars.
+      const centre=box?box.y+box.height/2:null;
+      const continuation=await page.getByRole('button',{name:'Ergebnis ansehen',exact:true})
+        .first().boundingBox({timeout:400}).catch(()=>null);
+      const bottom=Math.min(750,(continuation?.y ?? 783)-18);
+      lastCenter=centre;
+      if(centre!==null && centre>=182 && centre<=bottom) {
+        await page.waitForTimeout(140);
+        const stable=await bounds();
+        const y=stable?stable.y+stable.height/2:null;
+        if(y!==null && y>=182 && y<=bottom && Math.abs(y-centre)<2) {
+          await page.mouse.click(stable.x+stable.width/2,y);
+          return;
+        }
+      } else {
+        await page.mouse.move(360,665);
+        await page.mouse.wheel(0,centre!==null && centre<182?-240:240);
+      }
+      await page.waitForTimeout(115);
+    }
+    throw new Error('Control did not settle clear of the learning footer: '+locator.toString()+' (last centre '+lastCenter+')');
   }
   async function type(label,text) {
     const item=await reveal(page.getByLabel(label,{exact:true}));
@@ -414,7 +451,25 @@ try {
     await writeFile(signal+'.tmp',JSON.stringify({upload:uploads[0],preparation:prepared[0]}),{mode:0o600});
     await rename(signal+'.tmp',signal);
     await expectFile(screens+'/photo-reviewed');
-    if (automaticDouble) {
+    if (secondFails) {
+      phase='automatic-double-photo-failed';
+      await open('/material/'+uploads[0].id);
+      const next = /Mach ein neues Foto oder bitte bei Bedarf um Hilfe/;
+      const message = page.getByLabel(next).or(page.getByText(next));
+      for (let i=0;i<60 && !(await message.count());i++) {
+        await page.locator('flt-semantics-placeholder').evaluateAll(nodes=>nodes.forEach(n=>n.click()));
+        await page.waitForTimeout(100);
+      }
+      await reveal(message);
+      const obsolete = /Diese Seite prüfen deine Eltern/;
+      assert.equal(await page.getByLabel(obsolete).or(page.getByText(obsolete)).count(),0);
+      for (const name of ['Einheit starten','Jetzt lernen','Stimmt, weiter']) {
+        assert.equal(await page.getByRole('button',{name,exact:true}).count(),0);
+      }
+      assert.equal(confirmRequests,0);
+      assert.equal(startRequests,0);
+      await page.screenshot({path:screens+'/double-photo-failed-390.png'});
+    } else if (automaticDouble) {
       phase='automatic-double-photo-ready';
       await expectFile(screens+'/mixed-ready-id');
       readyUnit=(await readFile(screens+'/mixed-ready-id','utf8')).trim();

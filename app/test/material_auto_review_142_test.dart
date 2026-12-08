@@ -245,12 +245,24 @@ void main() {
             find.textContaining('Künstliche Statusmeldung:'),
             role == 'parent' ? findsOneWidget : findsNothing,
           );
-          if (role == 'child' &&
-              (status == 'checked_with_gaps' || status == 'failed')) {
+          if (role == 'child' && status == 'checked_with_gaps') {
             expect(
               find.textContaining('Offene Stellen können deine Eltern prüfen.'),
               findsOneWidget,
             );
+          }
+          if (role == 'child' && status == 'failed') {
+            expect(
+              find.textContaining(
+                'Mach ein neues Foto oder bitte bei Bedarf um Hilfe.',
+              ),
+              findsOneWidget,
+            );
+            expect(
+              find.textContaining('Diese Seite prüfen deine Eltern.'),
+              findsNothing,
+            );
+            expect(find.text('Jetzt lernen'), findsNothing);
           }
           if (role == 'child' && status == 'checking') {
             expect(

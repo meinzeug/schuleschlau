@@ -741,14 +741,15 @@ class _SchoolDayScreenState extends State<_SchoolDayContext>
       if (row['stage'] == 'already_saved') {
         return 'Schon gespeichert · keine zweite Seite';
       }
-      final review = page['material_review'];
-      if (page['confirmed'] != true &&
-          review is Map &&
-          review['status'] == 'checking') {
-        return 'Gespeichert · KI gleicht ab';
-      }
-      if (review is Map && review['status'] == 'checked_with_gaps') {
+      final automatic = automaticPageReviewStatus(page);
+      if (automatic == 'checked_with_gaps') {
         return 'Gespeichert · offene Lesestellen';
+      }
+      final automaticLabel = automaticPageReviewLabel(automatic);
+      if (automaticLabel != null &&
+          page['confirmed'] != true &&
+          page['status'] != 'unreadable') {
+        return 'Gespeichert · $automaticLabel';
       }
       return page['confirmed'] == true
           ? 'Gespeichert · erkannt · geprüft'
@@ -2514,15 +2515,30 @@ class _SchoolDayScreenState extends State<_SchoolDayContext>
       ],
   ]);
 
+  String? automaticPageReviewStatus(Json page) {
+    final review = page['material_review'];
+    if (review is! Map || review['mode'] != 'automatic') return null;
+    final status = review['status'];
+    return status is String ? status : null;
+  }
+
+  String? automaticPageReviewLabel(String? status) => switch (status) {
+    'checking' => 'KI gleicht ab',
+    'failed' => 'KI-Abgleich nicht abgeschlossen',
+    'checked_with_gaps' => 'Offene Lesestellen',
+    _ => null,
+  };
+
   String reviewPageStatus(Json page) => page['confirmed'] == true
       ? 'Geprüft'
       : page['status'] == 'unreadable'
       ? 'Foto unlesbar'
-      : page['status'] == 'uploaded'
-      ? 'Erkennung offen'
-      : state.isChild
-      ? 'Elternprüfung offen'
-      : 'Noch prüfen';
+      : automaticPageReviewLabel(automaticPageReviewStatus(page)) ??
+            (page['status'] == 'uploaded'
+                ? 'Erkennung offen'
+                : state.isChild
+                ? 'Elternprüfung offen'
+                : 'Noch prüfen');
 
   void showReviewStart(String id) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -3487,9 +3503,12 @@ class _SchoolDayScreenState extends State<_SchoolDayContext>
                                     page['confirmed'] == true
                                         ? 'Geprüft · ${page['topic']}'
                                         : page['status'] == 'review'
-                                        ? (state.isChild
-                                              ? 'Erkannt · Elternprüfung offen'
-                                              : 'Erkannt · Bitte prüfen')
+                                        ? (automaticPageReviewLabel(
+                                                automaticPageReviewStatus(page),
+                                              ) ??
+                                              (state.isChild
+                                                  ? 'Erkannt · Elternprüfung offen'
+                                                  : 'Erkannt · Bitte prüfen'))
                                         : 'Foto gespeichert',
                                     style: TextStyle(
                                       color: context.palette.muted,
