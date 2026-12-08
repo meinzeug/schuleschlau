@@ -74,6 +74,12 @@ REQUIRED_LIFECYCLE_TESTS = {
     ("backend.tests.test_automatic_evidence_guard", f"test_grade_revision_during_automatic_preparation[{when}]")
     for when in ("building_payload", "provider_call")
 } | {
+    ("backend.tests.test_grade_planning_writer_lock", f"test_grade_writer_rechecks_revoked_parent_after_child_lock[{action}]")
+    for action in ("create", "edit", "settings", "goal")
+} | {
+    ("backend.tests.test_grade_planning_writer_lock", f"test_grade_edit_and_stage_publication_serialize[{first}]")
+    for first in ("publication", "edit")
+} | {
     ("backend.tests.test_learning_controller", f"test_waiting_draft_write_rechecks_revoked_session[{replay}]")
     for replay in (False, True)
 } | {
