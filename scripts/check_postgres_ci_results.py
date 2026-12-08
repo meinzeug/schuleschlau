@@ -101,6 +101,9 @@ REQUIRED_LIFECYCLE_TESTS = {
         "parent_resume-revoked-401", "parent_resume-view_only-403", "child_begin-family_expired-410",
     )
 } | {
+    ("backend.tests.test_school_day_capture_edit_authority", f"test_waiting_capture_edit_requires_current_child_session[{operation}]")
+    for operation in ("extend", "reorder", "stage")
+} | {
     ("backend.tests.test_adaptive_plan", f"test_waiting_adaptive_retry_rechecks_current_session[{replay}]")
     for replay in (False, True)
 } | {

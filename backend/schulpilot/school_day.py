@@ -63,6 +63,20 @@ def get_day(db, p, day_id, *, write=False, allow_archived=False):
     return day, child
 
 
+def get_day_for_capture_edit(db, p, day_id):
+    """Keep local collection edits tied to the current session."""
+    day = db.get(SchoolDay, day_id)
+    if not day:
+        raise HTTPException(404, "Schultag nicht gefunden.")
+    child = lock_daily_capture_child(db, p, day.child_id)
+    day = db.get(SchoolDay, day_id, populate_existing=True)
+    if not day or day.child_id != child.id:
+        raise HTTPException(404, "Schultag nicht gefunden.")
+    if day.school_date != local_day(child).isoformat():
+        raise HTTPException(409, "Dieser Schultag ist gespeichert. Bitte den Assistenten für heute öffnen.")
+    return day, child
+
+
 def idle(db, child_id):
     if db.scalar(select(Job.id).where(Job.child_id == child_id, Job.status.in_(["queued", "running"]))):
         raise HTTPException(409, "Eine Verarbeitung läuft noch. Bitte kurz warten und aktualisieren.")
@@ -296,7 +310,7 @@ def history(
 
 @router.post("/school-days/{day_id}/extend")
 def extend(day_id: str, p=Depends(authenticated), db=Depends(get_db)):
-    day, child = get_day(db, p, day_id, write=True)
+    day, child = get_day_for_capture_edit(db, p, day_id)
     idle(db, child.id)
     if day.stage == "ready":
         day.stage = "collecting"
@@ -308,7 +322,7 @@ def extend(day_id: str, p=Depends(authenticated), db=Depends(get_db)):
 
 @router.put("/school-days/{day_id}/page-order")
 def reorder(day_id: str, data: PageOrder, p=Depends(authenticated), db=Depends(get_db)):
-    day, child = get_day(db, p, day_id, write=True)
+    day, child = get_day_for_capture_edit(db, p, day_id)
     idle(db, child.id)
     source_pages = pages(db, day)
     if day.stage != "collecting":
@@ -415,7 +429,7 @@ def postpone(day_id: str, p=Depends(authenticated), db=Depends(get_db)):
 
 @router.put("/school-days/{day_id}/stage")
 def change_stage(day_id: str, data: StageUpdate, p=Depends(authenticated), db=Depends(get_db)):
-    day, child = get_day(db, p, day_id, write=True)
+    day, child = get_day_for_capture_edit(db, p, day_id)
     idle(db, child.id)
     if day.stage == "ready":
         raise HTTPException(

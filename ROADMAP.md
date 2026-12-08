@@ -389,6 +389,14 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     und wurde nicht an den entfallenen Zugang ausgegeben. Kein Auftrag und
     kein Anbieteraufruf. Dies prüft die Einstiege, nicht alle Foto-Aktionen.
 
+  - [x] **Seitensortierung und Bearbeitungsschritte nach Abmeldung ablehnen.**
+    Verlängern, Umsortieren und Wechseln des Bearbeitungsschritts prüfen
+    die Sitzung nach dem Warten auf die Kindersperre erneut. Drei isolierte
+    PostgreSQL-Fälle ließen nach Widerruf Reihenfolge, Schultag und
+    Revision unverändert; es entstand weder ein Auftrag noch Verbrauch.
+    Normale Bearbeitung und Erweiterung blieben im PostgreSQL-Test
+    nutzbar. Andere Heftaktionen wurden dadurch nicht mitgeprüft.
+
   - [x] **Reguläre Notenänderungen und Veröffentlichung einer Etappe abstimmen.**
     Anlegen ohne Anfrageschlüssel, Bearbeiten, Lernziel und Noteneinstellungen
     warten vor dem Speichern auf dieselbe Kindersperre wie die automatische
