@@ -2923,6 +2923,16 @@ Die folgenden Punkte beschreiben ausstehende, wiederholbare Betriebs- und Freiga
     Anlagen blieben wiederherstellbar. Das belegt keine historische
     Vollständigkeit des Löschjournals.
 
+  - [x] **Bereinigung alter Restore-Laufzeiten bei Zustandswechsel absichern.**
+    Mit echten Dateisperren und künstlichen Verzeichnissen schützt der
+    zweite Prüflauf eine inzwischen referenzierte Laufzeit. Wird der
+    Wiederherstellungsnachweis zwischen Vorprüfung und gesperrtem Lauf
+    ungültig, wird nichts entfernt. Scheitert die Bereinigung nach dem
+    ersten entfernten Testverzeichnis, bleibt der Sperrbeleg erhalten
+    und ein weiterer Lauf wird abgewiesen. Die aktuelle und die vorherige
+    Testlaufzeit bleiben in allen Fällen bestehen. Das erklärt keinen
+    früheren Systemdienstfehler und ist kein Produktionsnachweis.
+
   - [x] **Wiederherstellungsberichte und Archivbindung gemeinsam prüfen.**
     Der Monitor begrenzt gelesene Statusdateien und behandelt Dateiverweise,
     Pipes und zu große Berichte als ungültig. Eine künstliche verschlüsselte

@@ -121,3 +121,80 @@ def test_running_deployment_blocks_runtime_cleanup(tmp_path, monkeypatch):
         assert len(list((base / 'restore-runtimes').iterdir())) == 2
     finally:
         release_lock(base, lock['token'])
+
+
+@pytest.fixture
+def isolated_retention(tmp_path, monkeypatch):
+    from deploy import backup_storage
+
+    base = fake_installation(tmp_path, monkeypatch)
+    root = base / 'restore-runtimes'
+    # Model mature directories without changing the operating-system clock.
+    now = time.time() + 7200
+    monkeypatch.setattr(retention, 'plan', lambda *args, **kwargs: plan(*args, now=now, **kwargs))
+    monkeypatch.setattr(backup_storage, 'OPERATION_LOCK', tmp_path / 'backup-operation.lock')
+    monkeypatch.setattr(backup_storage, 'VOLUME_CONFIG', tmp_path / 'absent-volume-config')
+    monkeypatch.setattr('sys.argv', ['prune', '--apply'])
+    return base, root
+
+
+def test_new_reference_between_initial_and_locked_scan_is_retained(isolated_retention, monkeypatch):
+    base, root = isolated_retention
+    oldest = make(root, 'c' * 40, 100)
+    newer = make(root, 'd' * 40, 200)
+    scans = []
+
+    def references():
+        scans.append((base / '.deploy.lock').is_file())
+        return {oldest.name} if len(scans) == 2 else set()
+
+    monkeypatch.setattr(retention, 'process_references', references)
+    assert retention.main() == 0
+    assert scans == [False, True]
+    assert set(root.iterdir()) == {root / ('a' * 40), root / ('b' * 40), oldest}
+    assert not newer.exists()
+    assert not (base / '.deploy.lock').exists()
+
+
+def test_restore_proof_lost_during_locked_scan_preserves_every_runtime(isolated_retention, monkeypatch):
+    base, root = isolated_retention
+    candidate = make(root, 'c' * 40, 100)
+    make(root, 'd' * 40, 200)
+    marker = candidate / 'synthetic-proof'
+    marker.write_bytes(b'preserve this runtime')
+    original = {p.name: p.stat().st_ino for p in root.iterdir()}
+    checks = []
+
+    def verify(_current):
+        checks.append((base / '.deploy.lock').is_file())
+        if len(checks) == 2:
+            raise RetentionError('synthetic restore check no longer valid')
+
+    monkeypatch.setattr(retention, 'verify_restore', verify)
+    assert retention.main() == 2
+    assert checks == [False, True]
+    assert {p.name: p.stat().st_ino for p in root.iterdir()} == original
+    assert marker.read_bytes() == b'preserve this runtime'
+    assert not (base / '.deploy.lock').exists()
+
+
+def test_interrupted_runtime_cleanup_preserves_lease_and_protected_versions(isolated_retention, monkeypatch):
+    base, root = isolated_retention
+    oldest = make(root, 'c' * 40, 100)
+    blocked = make(root, 'd' * 40, 200)
+    newest = make(root, 'e' * 40, 300)
+    removals, real_remove = [], retention.shutil.rmtree
+
+    def stop_after_first(path):
+        removals.append(path)
+        if path == blocked:
+            raise OSError('synthetic filesystem interruption')
+        real_remove(path)
+
+    monkeypatch.setattr(retention.shutil, 'rmtree', stop_after_first)
+    assert retention.main() == 2
+    assert removals == [oldest, blocked]
+    assert set(root.iterdir()) == {root / ('a' * 40), root / ('b' * 40), blocked, newest}
+    assert (base / '.deploy.lock').is_file()
+    assert retention.main() == 2
+    assert removals == [oldest, blocked]

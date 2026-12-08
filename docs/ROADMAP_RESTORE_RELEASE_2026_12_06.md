@@ -51,6 +51,23 @@ Clients. Die Testdateien liegen bewusst auf tmpfs. Das prüft Logik und
 Prozessverhalten, belegt aber weder Festplattenhaltbarkeit noch eine
 Wiederherstellung von einem zweiten Host.
 
+## Ergänzung am 08.12.2026: Bereinigung der Restore-Laufzeiten
+
+In künstlichen Verzeichnissen testete die echte Bereinigungsfunktion ihre
+beiden Prüfzeitpunkte mit echten Dateisperren. Eine erst zwischen
+Vorprüfung und gesperrter Prüfung sichtbar gewordene Prozessreferenz
+hielt die betroffene Laufzeit zurück. Ein zwischenzeitlich fehlender
+Wiederherstellungsnachweis bewahrte alle Verzeichnisse und gab die
+geordnete Sperre wieder frei. Nach einer simulierten Dateisystemstörung
+während des zweiten Löschschritts blieb der Sperrbeleg erhalten; die
+nächste Bereinigung durfte nicht starten. Aktuelle und vorherige
+Laufzeit blieben stets erhalten. Die Prüfungen verwenden künstliche
+Prozessreferenzen, Testnachweise und Laufzeitverzeichnisse; sie
+erklären weder einen früheren Fehler des Systemdienstes noch belegen
+sie die historische Vollständigkeit des Löschjournals. Die lokale
+Gruppe aus Laufzeitbereinigung, Backup-Aufbewahrung, Release-Schutz
+und Monitor bestand mit 82 Tests und 39 Untertests.
+
 ## Wiederherstellung bleibt offen
 
 - Der bereits dokumentierte Wiederherstellungscheck nach Version
