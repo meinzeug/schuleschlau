@@ -63,7 +63,7 @@ def get_day(db, p, day_id, *, write=False, allow_archived=False):
     return day, child
 
 
-def get_day_for_capture_edit(db, p, day_id):
+def get_day_for_capture_edit(db, p, day_id, *, allow_archived=False):
     """Keep local collection edits tied to the current session."""
     day = db.get(SchoolDay, day_id)
     if not day:
@@ -72,7 +72,7 @@ def get_day_for_capture_edit(db, p, day_id):
     day = db.get(SchoolDay, day_id, populate_existing=True)
     if not day or day.child_id != child.id:
         raise HTTPException(404, "Schultag nicht gefunden.")
-    if day.school_date != local_day(child).isoformat():
+    if not allow_archived and day.school_date != local_day(child).isoformat():
         raise HTTPException(409, "Dieser Schultag ist gespeichert. Bitte den Assistenten für heute öffnen.")
     return day, child
 
@@ -382,7 +382,7 @@ def prepare(day_id: str, idempotency_key: str | None = Header(None), p=Depends(a
             capabilities: str | None = Header(None, alias="X-Schulpilot-Capabilities")):
     from .school_preparation import advance, preparation_data, submit
 
-    day, child = get_day(db, p, day_id, write=True, allow_archived=True)
+    day, child = get_day_for_capture_edit(db, p, day_id, allow_archived=True)
     submit(db, p, day, child, idempotency_key,
         learning_entry_enabled=isinstance(capabilities, str) and "learning-entry-v1" in capabilities.split(","))
     db.commit()

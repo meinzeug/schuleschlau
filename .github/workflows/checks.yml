@@ -193,6 +193,7 @@ jobs:
           backend/tests/test_learning_controller.py::test_waiting_round_feedback_requires_current_child_session
           backend/tests/test_daily_capture_authority.py
           backend/tests/test_school_day_capture_edit_authority.py
+          backend/tests/test_school_day_prepare_admission.py
           backend/tests/test_adaptive_plan.py::test_waiting_adaptive_retry_rechecks_current_session
           backend/tests/test_study_path.py::test_waiting_study_path_writer_rechecks_access
           backend/tests/test_coaching_stages.py::test_waiting_coach_practice_rechecks_revoked_session

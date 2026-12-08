@@ -397,6 +397,15 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     Normale Bearbeitung und Erweiterung blieben im PostgreSQL-Test
     nutzbar. Andere Heftaktionen wurden dadurch nicht mitgeprüft.
 
+  - [x] **Lernvorbereitung nach Sitzungswiderruf nicht mehr annehmen.**
+    Erstauftrag und Wiederholung prüfen nach dem Warten auf die
+    Kindersperre die aktuelle Sitzung. In zwei künstlichen
+    PostgreSQL-Fällen wurden weder ein neuer Vorbereitungsstand noch
+    gespeicherte Daten an den alten Zugang ausgegeben. Kein Auftrag,
+    Verbrauch oder Wecksignal; die frühere Anfrage blieb erhalten.
+    Normale Parallel-Anfragen und der Wiederanlauf nach einem
+    unterbrochenen Aufruf blieben in drei weiteren Tests nutzbar.
+
   - [x] **Reguläre Notenänderungen und Veröffentlichung einer Etappe abstimmen.**
     Anlegen ohne Anfrageschlüssel, Bearbeiten, Lernziel und Noteneinstellungen
     warten vor dem Speichern auf dieselbe Kindersperre wie die automatische

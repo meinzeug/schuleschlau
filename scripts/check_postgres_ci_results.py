@@ -104,6 +104,9 @@ REQUIRED_LIFECYCLE_TESTS = {
     ("backend.tests.test_school_day_capture_edit_authority", f"test_waiting_capture_edit_requires_current_child_session[{operation}]")
     for operation in ("extend", "reorder", "stage")
 } | {
+    ("backend.tests.test_school_day_prepare_admission", f"test_waiting_prepare_admission_rechecks_revoked_session[{replay}]")
+    for replay in (False, True)
+} | {
     ("backend.tests.test_adaptive_plan", f"test_waiting_adaptive_retry_rechecks_current_session[{replay}]")
     for replay in (False, True)
 } | {
