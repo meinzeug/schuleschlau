@@ -55,6 +55,12 @@ def test_browser_photo_submission_queues_its_exact_school_day(household, monkeyp
     _exercise_browser_upload(household, monkeypatch, tmp_path, ['brueche-gemischt.jpg'], prepare=True)
 
 
+@pytest.mark.skipif(os.getenv('PHOTO_BROWSER_MIXED_READY') != '1', reason='Requires isolated mixed-number opt-in')
+def test_child_browser_double_reads_photo_and_reopens_mixed_answer_without_parent(household, monkeypatch, tmp_path):
+    _exercise_browser_upload(household, monkeypatch, tmp_path, ['brueche-gemischt.jpg'],
+                             prepare=True, process_photo=True, automatic_double=True, solve_mixed=True)
+
+
 @pytest.mark.skipif(os.getenv('PHOTO_BROWSER_SIMULATED_REVIEW') != '1', reason='Requires isolated simulated review opt-in')
 def test_browser_photo_retains_parent_review_after_simulated_extraction(household, monkeypatch, tmp_path):
     _exercise_browser_upload(household, monkeypatch, tmp_path, ['brueche-gemischt.jpg'], prepare=True, process_photo=True)
@@ -113,7 +119,7 @@ def test_child_notebook_transport_error_offers_photo_entry(household, monkeypatc
 
 def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepare=False, process_photo=False,
                              parent_api=None, solve_mixed=False, notebook_subject=None, browser_parent=False,
-                             stale_source=False, recovery_existing_day=None, preview_draft_return=False):
+                             stale_source=False, recovery_existing_day=None, preview_draft_return=False, automatic_double=False):
 
     if os.getenv('TEST_DATABASE_URL') or settings.environment != 'test' or make_url(settings.database_url).get_backend_name() != 'sqlite':
         pytest.fail('An isolated SQLite database is required')
@@ -124,13 +130,18 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
     object.__setattr__(settings, 'real_data_approved', True)
     object.__setattr__(settings, 'privacy_evidence', 'Isolated synthetic browser photo fixture')
     child = household[1]
-    if parent_api is not None:
+    if parent_api is not None or automatic_double:
         from schulpilot import worker
         monkeypatch.setattr(worker, 'settings', replace(settings, mixed_fraction_entry_enabled=True))
     if prepare:
         from test_school_day import allow_synthetic_test_transport
 
         allow_synthetic_test_transport()
+
+    if automatic_double:
+        from test_material_auto_review import mode
+
+        mode()
 
     def unexpected_provider(*args, **kwargs):
         pytest.fail('A browser-only enqueue test must never process a provider job')
@@ -170,7 +181,7 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
                 'prepare': prepare, 'processPhoto': process_photo, 'readyMixed': parent_api is not None,
                 'solveMixed': solve_mixed, 'notebookSubject': notebook_subject, 'browserParent': browser_parent,
                 'staleSource': stale_source, 'recoveryExistingDay': recovery_existing_day,
-                'previewDraftReturn': preview_draft_return,
+                'previewDraftReturn': preview_draft_return, 'automaticDouble': automatic_double,
                 'photos': [str(ROOT / 'testdata/notebook_synthetic' / name) for name in photos]}
         def run_browser():
             return subprocess.run([node, 'qa/photo_local_browser.mjs'], input=json.dumps(data), text=True,
@@ -187,7 +198,13 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
                     time.sleep(.1)
                 if signal.is_file():
                     observed = json.loads(signal.read_text())
-                    _process_browser_photo(observed, child['id'], monkeypatch)
+                    if automatic_double:
+                        ready = _process_double_browser_photo(observed, child['id'], monkeypatch, unexpected_provider)
+                        if solve_mixed:
+                            _write_browser_questions(tmp_path, ready)
+                        (tmp_path / 'mixed-ready-id').write_text(ready)
+                    else:
+                        _process_browser_photo(observed, child['id'], monkeypatch)
                     (tmp_path / 'photo-reviewed').touch()
                     if parent_api is not None:
                         review_seen = _browser_signal(tmp_path / 'review-seen', browser)
@@ -206,12 +223,7 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
                                 else:
                                     ready = _process_browser_mixed_package(receipt, observed['upload'])
                                 if solve_mixed:
-                                    with DB() as db:
-                                        unit = db.get(LearningUnit, ready)
-                                        (tmp_path / 'mixed-test-tasks.json').write_text(json.dumps([
-                                            {key: question[key] for key in ('id', 'prompt', 'answer')}
-                                            for question in unit.questions
-                                        ]))
+                                    _write_browser_questions(tmp_path, ready)
                                 if not stale_source:
                                     (tmp_path / 'mixed-ready-id').write_text(ready)
                 result = browser.result()
@@ -220,6 +232,43 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
         assert result.returncode == 0, result.stderr[-4000:]
         evidence = json.loads(result.stdout)
         assert evidence['passed'] is True
+        if automatic_double:
+            [upload] = evidence['uploads']
+            assert evidence['confirmRequests'] == 0 and evidence['startRequests'] == int(solve_mixed)
+            assert evidence['submitRequests'] == 1
+            with DB() as db:
+                page = db.get(Material, upload['id'])
+                assert page.child_id == child['id'] and page.revision == upload['revision'] + 1
+                assert page.confirmed and page.confirmation_digest is None
+                revisions = list(db.scalars(select(SourceRevision).where(
+                    SourceRevision.material_id == page.id).order_by(SourceRevision.sequence)))
+                assert [revision.cause for revision in revisions] == ['extraction', 'auto_check_reading', 'auto_check']
+                assert revisions[-1].receipt['first_snapshot_id'] == revisions[0].id
+                assert revisions[-1].receipt['second_snapshot_id'] == revisions[1].id
+                jobs = list(db.scalars(select(Job)))
+                usage = list(db.scalars(select(Usage)))
+                expected = {'extract': 2, 'package': 1, **({'coach': 1} if solve_mixed else {})}
+                assert Counter(job.kind for job in jobs) == expected
+                assert {row.job_id for row in usage} == {job.id for job in jobs}
+                [local] = [row for row in usage if row.function == 'package']
+                assert local.cost_source == 'local' and local.cost_micros == 0
+                [unit] = list(db.scalars(select(LearningUnit)))
+                [source] = list(db.scalars(select(UnitSource)))
+                assert (source.unit_id, source.material_id, source.revision) == (unit.id, page.id, page.revision)
+                assert unit.id == evidence['readyUnit']
+                if solve_mixed:
+                    assert unit.status == 'completed'
+                    attempts = list(db.scalars(select(Attempt).where(Attempt.unit_id == unit.id)))
+                    assert len(attempts) == 3
+                    answers = {attempt.answer: attempt for attempt in attempts}
+                    assert answers['9/4'].evaluation['dimensions'] == {'content': 'correct', 'form': 'incorrect'}
+                    assert answers['2 1/4'].outcome == 'correct' and answers['2 1/4'].assisted
+                    [coach] = [row for row in jobs if row.kind == 'coach']
+                    assert coach.status == 'queued' and coach.attempts == 0 and coach.payload['unit_id'] == unit.id
+                else:
+                    assert unit.status == 'not_started' and unit.active_seconds == 0
+                    assert not list(db.scalars(select(Attempt)))
+            return
         if recovery_existing_day is not None:
             assert evidence['abortedReads'] >= 1
             assert evidence['dayCreates'] == (0 if recovery_existing_day else 1)
@@ -380,6 +429,64 @@ def _process_browser_photo(evidence, child_id, monkeypatch):
     worker.process(preparation['job'])
     assert provider.calls == 1
     advance(upload['day'])
+
+def _write_browser_questions(tmp_path, identifier):
+    with DB() as db:
+        unit = db.get(LearningUnit, identifier)
+        (tmp_path / 'mixed-test-tasks.json').write_text(json.dumps([
+            {key: question[key] for key in ('id', 'prompt', 'answer')} for question in unit.questions
+        ]))
+
+
+def _process_double_browser_photo(evidence, child_id, monkeypatch, reject_generation):
+    from photo_browser_processing_fixture import MIXED_FRACTION_TEXT
+    from schulpilot import material_review, worker
+    from schulpilot.extraction import TranscriptionOutput
+    from schulpilot.providers import Result
+    from schulpilot.school_preparation import advance
+    from test_extraction import transcription
+
+    upload, preparation = evidence['upload'], evidence['preparation']
+    assert upload['day'] == preparation['day']
+    with DB() as db:
+        page = db.get(Material, upload['id'])
+        assert page.child_id == child_id and page.revision == upload['revision'] and not page.confirmed
+        image_digest = page.image_digest
+    calls = []
+
+    def provider(config, function, payload, pixels=None, *, synthetic_fixture=False):
+        assert config.model == 'synthetic-mock-model' and function == 'extract' and not synthetic_fixture
+        assert pixels and hashlib.sha256(pixels).hexdigest() == image_digest
+        calls.append(payload['task'])
+        output = TranscriptionOutput.model_validate(transcription(
+            topic='Unechte Brüche als gemischte Zahlen',
+            blocks=[dict(kind='paragraph', text=MIXED_FRACTION_TEXT)],
+        )).as_material()
+        return Result(output, 10, 20, 0)
+
+    monkeypatch.setattr(worker, 'request_provider', provider)
+    monkeypatch.setattr(material_review, 'request_provider', provider)
+    with DB() as db:
+        assert worker.claim(db) == preparation['job']
+    worker.process(preparation['job'])
+    with DB() as db:
+        assert not db.get(Material, upload['id']).confirmed
+    advance(upload['day'])
+    with DB() as db:
+        second_id = worker.claim(db)
+        assert second_id and second_id != preparation['job']
+        job = db.get(Job, second_id)
+        assert job.payload[material_review.KEY]['first_job_id'] == preparation['job']
+    worker.process(second_id)
+    assert calls == ['transcribe_entire_image_verbatim', 'independent_image_transcription_and_literal_countercheck']
+    monkeypatch.setattr(worker, 'request_provider', reject_generation)
+    advance(upload['day'])
+    with DB() as db:
+        day = db.get(SchoolDay, upload['day'])
+        assert day.preparation['phase'] == 'package', day.preparation
+        identifier = day.preparation['job_id']
+    return _process_browser_mixed_package({'day': upload['day'], 'job': identifier}, upload)
+
 
 def _browser_signal(path, browser):
     for _ in range(600):

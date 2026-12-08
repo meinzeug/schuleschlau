@@ -360,6 +360,66 @@ def test_standalone_two_separate_saved_reserved_passes_and_idempotent_restart(pi
     assert set(pipeline["calls"][1]) == {"task", "transcription_check"}
 
 
+@pytest.mark.parametrize("second_fails", [False, True])
+def test_child_photo_does_not_need_parent_approval_after_two_reads(pipeline, monkeypatch, second_fails):
+    from schulpilot import worker
+    from schulpilot.db import Attempt, LearningUnit
+
+    child_id = pipeline["child"]["id"]
+    if second_fails:
+        pipeline["outputs"][:] = [reading(), ProviderError("Artificial second read failed")]
+    original = worker.request_provider
+    seen = []
+
+    def observe(config, function, payload, pixels=None, *, synthetic_fixture=False):
+        assert function == "extract" and pixels
+        seen.append((payload["task"], hashlib.sha256(pixels).hexdigest()))
+        return original(config, function, payload, pixels, synthetic_fixture=synthetic_fixture)
+
+    monkeypatch.setattr(worker, "request_provider", observe)
+    monkeypatch.setattr(review, "request_provider", observe)
+    with TestClient(app, headers=HEADERS) as kid:
+        login = kid.post("/api/auth/login", json={"username": "test-child", "password": "secure-child-pass-123"})
+        assert login.status_code == 200
+        kid.headers["Authorization"] = "Bearer " + login.json()["token"]
+        child_pipeline = {**pipeline, "api": kid}
+        day = kid.post(f"/api/children/{child_id}/school-day/today")
+        assert day.status_code == 201
+        page = upload(child_pipeline, day.json())
+        response = kid.post(f"/api/school-days/{day.json()['id']}/prepare",
+                            headers={"Idempotency-Key": "child-double-reading"})
+        assert response.status_code == 202
+        first_id = response.json()["preparation"]["job"]["id"]
+        with DB() as db:
+            assert claim(db) == first_id
+        process(first_id)
+        with DB() as db:
+            material = db.get(Material, page["id"])
+            assert not material.confirmed and not learning_source(db, material)["content"]
+            assert len(seen) == 1
+        advance_day()
+        with DB() as db:
+            second_id = claim(db)
+            assert second_id and first_id != second_id
+            assert db.get(Job, second_id).payload[review.KEY]["first_job_id"] == first_id
+        process(second_id)
+        with DB() as db:
+            material = db.get(Material, page["id"])
+            assert [task for task, _ in seen] == [
+                "transcribe_entire_image_verbatim", "independent_image_transcription_and_literal_countercheck",
+            ]
+            assert {digest for _, digest in seen} == {material.image_digest}
+            assert material.confirmed is not second_fails and material.confirmation_digest is None
+            assert bool(learning_source(db, material)["content"]) is not second_fails
+            assert review.public_status(db, material)["status"] == ("failed" if second_fails else "checked")
+            assert db.get(Job, second_id).status == ("failed" if second_fails else "completed")
+            assert db.scalar(select(func.count()).select_from(LearningUnit)) == 0
+            assert db.scalar(select(func.count()).select_from(Attempt)) == 0
+            assert {row.job_id for row in db.scalars(select(Usage))} >= {first_id, second_id}
+            assert not db.scalar(select(SourceRevision).where(
+                SourceRevision.material_id == material.id, SourceRevision.cause == "confirmation"))
+
+
 def test_manual_mode_never_queues_checks_or_confirms(pipeline):
     mode("manual")
     page = upload(pipeline)

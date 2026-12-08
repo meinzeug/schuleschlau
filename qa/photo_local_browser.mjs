@@ -6,11 +6,12 @@ import {restrictBrowserNetwork, closeRestrictedBrowserContext} from './browser_n
 
 let input = '';
 for await (const part of process.stdin) input += part;
-const {base, child, photos, screens, prepare = false, processPhoto = false, readyMixed = false, solveMixed = false, notebookSubject = null, browserParent = false, staleSource = false, recoveryExistingDay = null, previewDraftReturn = false} = JSON.parse(input);
+const {base, child, photos, screens, prepare = false, processPhoto = false, readyMixed = false, solveMixed = false, notebookSubject = null, browserParent = false, staleSource = false, recoveryExistingDay = null, previewDraftReturn = false, automaticDouble = false} = JSON.parse(input);
 const origin = new URL(base);
+assert.ok(typeof automaticDouble === 'boolean' && (!automaticDouble || (processPhoto && !readyMixed)));
 assert.ok(typeof readyMixed === 'boolean' && (!readyMixed || processPhoto));
 assert.ok(typeof browserParent === 'boolean' && (!browserParent || readyMixed));
-assert.ok(typeof solveMixed === 'boolean' && (!solveMixed || readyMixed));
+assert.ok(typeof solveMixed === 'boolean' && (!solveMixed || readyMixed || automaticDouble));
 assert.ok(typeof processPhoto === 'boolean' && (!processPhoto || prepare));
 assert.ok(notebookSubject === null || (processPhoto && /^[a-f0-9]{32}$/.test(notebookSubject)));
 assert.ok(recoveryExistingDay === null || typeof recoveryExistingDay === 'boolean');
@@ -32,7 +33,7 @@ async function expectFile(path) {
   throw new Error('Simulated test worker did not finish in time');
 }
 let phase = 'setup', page, readyUnit;
-let startRequests=0;
+let startRequests=0, confirmRequests=0;
 const mixedPackages=[];
 const mixedAnswers = new Map();
 const mixedAnswerPaths = new Set();
@@ -46,6 +47,82 @@ let previewOpenCheck=false, previewWriteCount=0;
 try {
   const uploads = [];
   const prepared = [];
+  async function solveReadyMixed() {
+    const [prior, practice] = JSON.parse(await readFile(screens+'/mixed-test-tasks.json','utf8'));
+    assert.equal(practice.answer,'2 1/4');
+    const button = name => page.getByRole('button',{name,exact:typeof name==='string'});
+    const text = value => page.getByText(value,{exact:false}).or(page.getByLabel(value,{exact:false}));
+    const quarter = page.getByRole('img',{name:/^1 Viertel: 1 von 4 Teilen markiert\.$/i});
+    const hasNoSolution = async () => assert.equal(await quarter.count(),0);
+    const feedbackReason = 'Der Wert stimmt. Schreibe ihn als ganze Zahl und einen Bruchteil kleiner als eins.';
+    async function sendAnswer(question,value) {
+      const path='/api/units/'+readyUnit+'/questions/'+question.id+'/answer';
+      const index=mixedAnswers.get(path)?.length ?? 0;
+      mixedAnswerPaths.add(path);
+      const sent=page.waitForResponse(r=>r.request().method()==='POST'
+        && new URL(r.url()).pathname===path,{timeout:30000});
+      sent.catch(()=>{});
+      await tap(button('Antwort prüfen'));
+      assert.equal((await sent).status(),200);
+      const receipt=mixedAnswers.get(path)?.[index];
+      assert.ok(receipt,'Missing answer receipt');
+      assert.equal(mixedAnswers.get(path).length,index+1);
+      assert.equal(receipt.answer,value);
+      return receipt.result;
+    }
+    phase='mixed-answer-start';
+    await tap(button('Einheit starten'));
+    await tap(button(/^(Erst selbst probieren|Weiter zu den Übungen)$/));
+    const [numerator,denominator]=prior.answer.split('/');
+    await type('Zähler',numerator);
+    await type('Nenner',denominator);
+    assert.equal((await sendAnswer(prior,prior.answer)).outcome,'correct');
+    await tap(button('Weiter'));
+    phase='mixed-answer-transition';
+    const bridge=button('Erklärung ansehen');
+    const mixedInput=page.getByRole('textbox',{name:'Deine Antwort',exact:true});
+    await mixedInput.or(bridge).first().waitFor({state:'visible',timeout:30000});
+    if(await bridge.isVisible()) {
+      await tap(bridge);
+      await tap(button('Weiter üben'));
+    }
+    phase='mixed-answer-format';
+    await reveal(mixedInput);
+    await hasNoSolution();
+    assert.equal(await mixedInput.count(),1,'Expected one plain mixed-number field');
+    assert.equal(await page.getByRole('textbox',{name:'Zähler',exact:true}).count(),0);
+    // Keep the clean question separately from the free-form typed value and the solution.
+    const prompt = text(/Schreibe 9(?: durch |\s*\/\s*)4 als gemischte Zahl/);
+    await reveal(prompt);
+    const initialTree = await page.locator('body').ariaSnapshot({timeout:5000});
+    assert.doesNotMatch(initialTree, /2 und 1 durch 4|2 1\/4|1 Viertel: 1 von 4 Teilen markiert/);
+    await page.screenshot({path:screens+'/mixed-prompt-390.png'});
+    await type('Deine Antwort','9/4');
+    let result=await sendAnswer(practice,'9/4');
+    assert.equal(result.outcome,'incorrect');
+    assert.deepEqual(result.evaluation.dimensions,{content:'correct',form:'incorrect'});
+    assert.equal(result.evaluation.reason,feedbackReason);
+    await reveal(text(feedbackReason));
+    await hasNoSolution();
+    phase='mixed-answer-retry';
+    await open('/unit/'+readyUnit);
+    await reveal(text(feedbackReason));
+    await hasNoSolution();
+    await tap(button('Noch einmal versuchen'));
+    await type('Deine Antwort','2 1/4');
+    result=await sendAnswer(practice,'2 1/4');
+    assert.equal(result.outcome,'correct');
+    assert.equal(result.assisted,true);
+    assert.ok(result.evaluation.support_reasons.includes('another_attempt'));
+    assert.deepEqual(result.evaluation.dimensions,{content:'correct',form:'correct'});
+    phase='mixed-answer-graphic';
+    await tap(button('Warum das stimmt'));
+    await tap(button('Lösung Schritt für Schritt ansehen'));
+    await page.getByText('Kurz erklärt',{exact:true}).waitFor({timeout:10000});
+    await reveal(quarter,{explanation:true});
+    assert.equal(await page.getByRole('img',{name:/^Ein Ganzes: 4 von 4 Teilen markiert\.$/i}).count(),2);
+    await page.screenshot({path:screens+'/mixed-solution-390.png'});
+  }
   const uploadPath = '/api/children/' + child + '/materials';
   await restrictBrowserNetwork(ctx, base, {abortRequest: request => {
     const path=new URL(request.url()).pathname, method=request.method();
@@ -61,6 +138,7 @@ try {
     return !(method === 'POST' && path === dayPath && !recoveryExistingDay && recoveryWrites.length === 1);
   }, observeResponse: async (request, response) => {
     const url = new URL(request.url());
+    if (request.method() === 'PUT' && /^\/api\/materials\/[a-f0-9]{32}\/confirm$/.test(url.pathname)) confirmRequests++;
     if (request.method() !== 'POST') return;
     if (/^\/api\/units\/[a-f0-9]{32}\/start$/.test(url.pathname)) startRequests++;
     if (mixedAnswerPaths.has(url.pathname)) {
@@ -336,6 +414,21 @@ try {
     await writeFile(signal+'.tmp',JSON.stringify({upload:uploads[0],preparation:prepared[0]}),{mode:0o600});
     await rename(signal+'.tmp',signal);
     await expectFile(screens+'/photo-reviewed');
+    if (automaticDouble) {
+      phase='automatic-double-photo-ready';
+      await expectFile(screens+'/mixed-ready-id');
+      readyUnit=(await readFile(screens+'/mixed-ready-id','utf8')).trim();
+      assert.match(readyUnit,/^[a-f0-9]{32}$/);
+      await open('/after-school/'+child+'?day='+uploads[0].day);
+      await tap(page.getByRole('button',{name:'Weiterlernen',exact:true}));
+      await page.waitForURL(base+'/unit/'+readyUnit,{timeout:30000});
+      await reveal(page.getByRole('button',{name:'Einheit starten',exact:true}));
+      assert.equal(confirmRequests,0);
+      assert.equal(startRequests,0);
+      assert.equal(prepared.length,1);
+      await page.screenshot({path:screens+'/double-photo-ready-390.png'});
+      if (solveMixed) await solveReadyMixed();
+    } else {
     await open('/after-school/'+child);
     const home = page.getByRole('button',{name:'Zur Startseite',exact:true});
     // A hard reload can render the canvas before Flutter's semantics toggle
@@ -396,91 +489,18 @@ try {
       await reveal(page.getByRole('button',{name:'Einheit starten',exact:true}));
       assert.equal(startRequests,0);
       await page.screenshot({path:screens+'/mixed-package-ready-390.png'});
-      if (solveMixed) {
-        const [prior, practice] = JSON.parse(await readFile(screens+'/mixed-test-tasks.json','utf8'));
-        assert.equal(practice.answer,'2 1/4');
-        const button = name => page.getByRole('button',{name,exact:typeof name==='string'});
-        const text = value => page.getByText(value,{exact:false}).or(page.getByLabel(value,{exact:false}));
-        const quarter = page.getByRole('img',{name:/^1 Viertel: 1 von 4 Teilen markiert\.$/i});
-        const hasNoSolution = async () => assert.equal(await quarter.count(),0);
-        const feedbackReason = 'Der Wert stimmt. Schreibe ihn als ganze Zahl und einen Bruchteil kleiner als eins.';
-        async function sendAnswer(question,value) {
-          const path='/api/units/'+readyUnit+'/questions/'+question.id+'/answer';
-          const index=mixedAnswers.get(path)?.length ?? 0;
-          mixedAnswerPaths.add(path);
-          const sent=page.waitForResponse(r=>r.request().method()==='POST'
-            && new URL(r.url()).pathname===path,{timeout:30000});
-          sent.catch(()=>{});
-          await tap(button('Antwort prüfen'));
-          assert.equal((await sent).status(),200);
-          const receipt=mixedAnswers.get(path)?.[index];
-          assert.ok(receipt,'Missing answer receipt');
-          assert.equal(mixedAnswers.get(path).length,index+1);
-          assert.equal(receipt.answer,value);
-          return receipt.result;
-        }
-        phase='mixed-answer-start';
-        await tap(button('Einheit starten'));
-        await tap(button(/^(Erst selbst probieren|Weiter zu den Übungen)$/));
-        const [numerator,denominator]=prior.answer.split('/');
-        await type('Zähler',numerator);
-        await type('Nenner',denominator);
-        assert.equal((await sendAnswer(prior,prior.answer)).outcome,'correct');
-        await tap(button('Weiter'));
-        phase='mixed-answer-transition';
-        const bridge=button('Erklärung ansehen');
-        const mixedInput=page.getByRole('textbox',{name:'Deine Antwort',exact:true});
-        await mixedInput.or(bridge).first().waitFor({state:'visible',timeout:30000});
-        if(await bridge.isVisible()) {
-          await tap(bridge);
-          await tap(button('Weiter üben'));
-        }
-        phase='mixed-answer-format';
-        await reveal(mixedInput);
-        await hasNoSolution();
-        assert.equal(await mixedInput.count(),1,'Expected one plain mixed-number field');
-        assert.equal(await page.getByRole('textbox',{name:'Zähler',exact:true}).count(),0);
-        // Keep the clean question separately from the free-form typed value and the solution.
-        const prompt = text(/Schreibe 9(?: durch |\s*\/\s*)4 als gemischte Zahl/);
-        await reveal(prompt);
-        const initialTree = await page.locator('body').ariaSnapshot({timeout:5000});
-        assert.doesNotMatch(initialTree, /2 und 1 durch 4|2 1\/4|1 Viertel: 1 von 4 Teilen markiert/);
-        await page.screenshot({path:screens+'/mixed-prompt-390.png'});
-        await type('Deine Antwort','9/4');
-        let result=await sendAnswer(practice,'9/4');
-        assert.equal(result.outcome,'incorrect');
-        assert.deepEqual(result.evaluation.dimensions,{content:'correct',form:'incorrect'});
-        assert.equal(result.evaluation.reason,feedbackReason);
-        await reveal(text(feedbackReason));
-        await hasNoSolution();
-        phase='mixed-answer-retry';
-        await open('/unit/'+readyUnit);
-        await reveal(text(feedbackReason));
-        await hasNoSolution();
-        await tap(button('Noch einmal versuchen'));
-        await type('Deine Antwort','2 1/4');
-        result=await sendAnswer(practice,'2 1/4');
-        assert.equal(result.outcome,'correct');
-        assert.equal(result.assisted,true);
-        assert.ok(result.evaluation.support_reasons.includes('another_attempt'));
-        assert.deepEqual(result.evaluation.dimensions,{content:'correct',form:'correct'});
-        phase='mixed-answer-graphic';
-        await tap(button('Warum das stimmt'));
-        await tap(button('Lösung Schritt für Schritt ansehen'));
-        await page.getByText('Kurz erklärt',{exact:true}).waitFor({timeout:10000});
-        await reveal(quarter,{explanation:true});
-        assert.equal(await page.getByRole('img',{name:/^Ein Ganzes: 4 von 4 Teilen markiert\.$/i}).count(),2);
-        await page.screenshot({path:screens+'/mixed-solution-390.png'});
-      }
+      if (solveMixed) await solveReadyMixed();
       }
     }
+    }
   }
-  if (!staleSource) console.log(JSON.stringify({passed:true,buttonBoxes,uploads,preparation:prepared[0],readyUnit}));
+  if (!staleSource) console.log(JSON.stringify({passed:true,buttonBoxes,uploads,preparation:prepared[0],readyUnit,
+    confirmRequests,startRequests,submitRequests:prepared.length}));
   }
 } catch (error) {
   if (page) {
     await page.screenshot({path:screens+'/failure-'+phase+'.png'}).catch(()=>{});
-    if (processPhoto && (phase === 'simulated-photo-review' || phase.startsWith('photo-picker-') || phase.startsWith('mixed-package-') || phase.startsWith('mixed-answer-') || phase==='mixed-source-changed')) {
+    if (processPhoto && (phase === 'simulated-photo-review' || phase.startsWith('photo-picker-') || phase.startsWith('mixed-package-') || phase.startsWith('mixed-answer-') || phase.startsWith('automatic-double-') || phase==='mixed-source-changed')) {
       const tree = await page.locator('body').ariaSnapshot({timeout:2000}).catch(()=> '');
       const lines = tree.split('\n').filter(line=>/Viertel|Ganzes|markiert|Lösung|Antwort|Kurz erklärt|Bitte warten|Weiter|Erklärung|Foto|Eltern|Startseite|prüf|Lernweg|starten|Etappe|vorbereiten/i.test(line)).slice(0,45);
       await writeFile(screens+'/review-accessibility.txt',lines.join('\n'),{mode:0o600}).catch(()=>{});
