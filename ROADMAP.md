@@ -393,6 +393,15 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     Vorhandene Antworten wurden in beiden Fällen nicht geändert.
     Keine allgemeine Atomaritätszusage für alle Planungs- und Evidenzpfade.
 
+  - [x] **Bestätigte PDF-Notenkorrekturen und verspätete Etappen abgleichen.**
+    Die Vorschau allein veränderte keine Note. Erst die bestätigte
+    Korrektur erhöhte genau eine Notenrevision. Die verspätete simulierte
+    Etappe wurde daraufhin nicht gespeichert; frühere Antworten und
+    unbeteiligte Noten blieben erhalten. Wiederholen importierte nichts
+    doppelt. Zusätzlich lehnte der Server Erstbestätigung und Wiederholung
+    nach einem Sitzungswiderruf während der Sperrwartezeit ab. Diese drei
+    isolierten PostgreSQL-Fälle sind verpflichtend in der Projektprüfung.
+
   - [x] **Lernaufträge bei entfallenem Elternzugang nicht entfernen.**
     Entfernen nutzt dieselbe Zugangsprüfung wie Anlegen, Bearbeiten und
     Abschließen: Nach dem Warten auf die Kindersperre werden Sitzung,

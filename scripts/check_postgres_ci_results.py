@@ -80,6 +80,12 @@ REQUIRED_LIFECYCLE_TESTS = {
     ("backend.tests.test_grade_planning_writer_lock", f"test_grade_edit_and_stage_publication_serialize[{first}]")
     for first in ("publication", "edit")
 } | {
+    ("backend.tests.test_grade_pdf_confirmation_race", f"test_waiting_pdf_confirmation_rechecks_revoked_parent[{replay}]")
+    for replay in (False, True)
+} | {
+    ("backend.tests.test_grade_pdf_stage_publication",
+     "test_confirmed_pdf_correction_rejects_late_stage_without_changing_old_attempts"),
+} | {
     ("backend.tests.test_calendar_delivery_race", f"test_waiting_assignment_delete_rechecks_parent_session[{reason}]")
     for reason in ("revoked", "expired")
 } | {

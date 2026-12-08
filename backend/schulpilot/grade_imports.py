@@ -230,10 +230,11 @@ class ImportConfirmation(s.Strict):
 
 @router.post("/children/{child_id}/grade-imports/{import_id}/confirm")
 def confirm_import(child_id: str, import_id: str, data: ImportConfirmation, p=Depends(parent), db=Depends(get_db)):
-    child = child_access(db, p, child_id, write=True)
-    lock_child(db, child)
-    # Ordinary grade editing locks its grade row. Serialize the snapshot with
-    # those writes too; child locking alone only serializes imports/creation.
+    from .parent_insights import lock_parent
+
+    child = lock_parent(db, p, child_id)
+    # Keep the existing grade-row snapshot behind the same Child lock as
+    # publication and the regular grade writers.
     list(
         db.scalars(
             select(SchoolGrade).where(SchoolGrade.child_id == child.id).order_by(SchoolGrade.id).with_for_update()
