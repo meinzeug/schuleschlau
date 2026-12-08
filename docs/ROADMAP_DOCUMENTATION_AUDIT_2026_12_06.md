@@ -18,6 +18,13 @@ Repository- und Auslieferungsstand sind nicht dasselbe.
 
 ## So wird die verbleibende Abnahme protokolliert
 
+Vorbereitete Unterlagen: [Familienkarte](acceptance/FAMILY_TASKS.md),
+[Technikkarte](acceptance/TECHNICAL_TASKS.md) und
+[Beobachtungsschlüssel für die Testleitung](acceptance/EVALUATOR_KEY.md).
+Die Familienkarte zuerst ohne Anleitung verwenden; danach den Versuch
+mit Anleitung getrennt erfassen. Die Unterlagen schließen die Abnahme
+nicht ab.
+
 - **Neue technische Person:** Anhand von [README](../README.md) und
   [Einrichtung](INSTALLATION.md) eine frische lokale Installation mit eigener
   Testdatenbank, Schlüssel und Datenablage aufsetzen. Nach erfolgreicher
