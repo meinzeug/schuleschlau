@@ -37,6 +37,8 @@ class _FixtureTransportCounts:
             route = "unit-read"
         elif method == "GET" and re.fullmatch(r"/api/units/[^/]+/learning-session", path):
             route = "session-read"
+        elif method == "GET" and re.fullmatch(r"/api/children/[^/]+/school-day/today|/api/school-days/[^/]+", path):
+            route = "school-day-read"
         elif method == "POST" and re.fullmatch(r"/api/units/[^/]+/questions/[^/]+/answer", path):
             route = "answer-write"
         else:
@@ -79,6 +81,8 @@ def test_transport_counts_never_include_request_content():
         for method, path in (
             ("GET", "/api/units/private-unit/learning-session"),
             ("POST", "/api/units/private-unit/questions/private-question/answer"),
+            ("GET", "/api/children/private-child/school-day/today"),
+            ("GET", "/api/school-days/private-day"),
             ("GET", "/private-account"),
         ):
             await tracker(
@@ -92,6 +96,7 @@ def test_transport_counts_never_include_request_content():
     assert asyncio.run(exercise()) == {
         "session-read:received": 1, "session-read:2xx": 1,
         "answer-write:received": 1, "answer-write:incomplete": 1,
+        "school-day-read:received": 2, "school-day-read:2xx": 2,
         "other:received": 1, "other:2xx": 1,
     }
 

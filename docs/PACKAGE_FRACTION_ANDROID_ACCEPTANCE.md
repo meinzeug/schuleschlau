@@ -54,7 +54,8 @@ und vertraut ausschließlich dem eingebetteten, kurzlebigen Testzertifikat.
    abgenommen wurde. Mit `fixture-stop` sauber beenden.
    Beim Beenden enthält `fixture-transport.json` ausschließlich aggregierte
    Zähler für das Laden der Einheit, das Laden der Sitzung, das Prüfen einer
-   Antwort sowie sonstige Anfragen. Ein 2xx-Zähler belegt eine vollständig
+   Antwort, das Laden eines Schultags sowie sonstige Anfragen. Ein
+   2xx-Zähler belegt eine vollständig
    an den lokalen HTTP-Server übergebene Antwort, nicht den Empfang durch
    Android. Eine Anfrage, die vor HTTP scheitert, wird nicht erfasst.
    Keine IDs, URLs, Zugangsdaten, Fehlertexte oder Anfrageinhalte schreiben.
