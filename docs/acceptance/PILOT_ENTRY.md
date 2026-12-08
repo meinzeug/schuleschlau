@@ -119,11 +119,38 @@ Metadaten, keine Bildinhalte oder Zugangsdaten:
 | Erneutes Öffnen | Lernstand bleibt erhalten; keine zusätzliche Fotoerkennung und keine erneute Abbuchung dafür. |
 | Abbruch | Keine Daten aus noch nicht begonnenem Auftrag senden. Bereits gesendete Aufträge nicht als zurückgerufen zählen; verspätete Ergebnisse nicht für Lernstoff freigeben. |
 
+### Technischer Live-Nachweis vom 08./09.12.2026
+
+Geprüfter Webstand: `1.38.178+333` (`45e6c710`). Die Probe lief im
+Browser mit künstlichen Heftseiten. Sie ersetzt weder den Handytest mit
+einer unabhängigen Familie noch die fachliche Abnahme.
+
+| Fall | Belegtes Ergebnis | Noch offen |
+| --- | --- | --- |
+| Gemischte Zahlen, 08.12. | Zwei echte OpenRouter-Aufträge lasen dasselbe Bild und gaben es ohne Elternklick frei. Die erste Paketausgabe brach an der Ausgabelänge ab; ein bewusster Neuversuch scheiterte an ungültigen Grafiken. Beide Ausgaben wurden abgelehnt; das Foto blieb erhalten. | Diese Seite im Livebetrieb bis zur passenden Lernrunde und Rückmeldung prüfen. |
+| Brüche als Teile eines Ganzen, 09.12. | Zwei echte OpenRouter-Aufträge lasen dasselbe Bild. Ein weiterer Auftrag erzeugte eine passende, quellgebundene Einheit mit fünf Aufgaben. Erst der ausdrückliche Start öffnete die Runde. Die erste Antwort blieb nach Neuladen erhalten. Ein Fehlversuch, ein Tipp und die anschließende Korrektur funktionierten. Nach Abschluss gab der Lerncoach eine passende Empfehlung. | Eine Frage enthielt interne Formatwörter und verriet dabei die gesuchte Schreibweise; zwei Aufgaben waren sich zu ähnlich. Das ist kein fachliches Ja. Die Korrektur ist auf dem geprüften Webstand noch nicht live. |
+| Schulbuddy im selben Bruchthema | Eine echte Anfrage an den konfigurierten Codex-Lernworker erklärte Zähler und Nenner richtig und zitierte eine Stelle aus der künstlichen Heftseite. | Dies ist kein OpenRouter-Nachweis für Schulbuddy und keine allgemeine Abnahme aller Hilfefälle. |
+
+Für den erfolgreichen Bruchfall wurden vier verschiedene OpenRouter-Aufträge
+mit dem Anbieter abgerechnet und abgeglichen:
+
+| Schritt | Modell | Anbieterdauer | Kosten laut Anbieterbeleg |
+| --- | --- | ---: | ---: |
+| Lesen | GPT-6 Luna | 21,5 s | 0,001575 USD |
+| Gegenlesen | GPT-6.1 Sol | 13,8 s | 0,016096 USD |
+| Lernpaket | GPT-6 Luna | 76,9 s | 0,004777 USD |
+| Lerncoach nach Abschluss | GPT-6 Luna | 10,1 s | 0,001072 USD |
+
+Diese vier Aufträge kosteten zusammen 0,023520 USD. Der Schulbuddy-Aufruf
+ist darin nicht enthalten; dafür ist kein vergleichbarer Dollarbetrag belegt.
+Neuladen der Antwort löste keine neue Fotoerkennung aus. Keine Kontodaten,
+Bildinhalte, Zugangsdaten oder rohen Anbieterantworten gehören in den Bericht.
+
 ## Was vor einem Ja belegt sein muss
 
 | Bereich | Muss vorliegen | Stand |
 | --- | --- | --- |
-| Kernablauf und Rückmeldung | Geprüfter Quellstand und tatsächlicher Mobilbrowser: zwei getrennte KI-Lesungen derselben Fotoversion; sicher gelesene Inhalte ohne Elternklick, das Kind startet selbst. Gleichwertige Brüche und verlangte Schreibweise werden richtig unterschieden. Ergebnis und frühere Antworten bleiben nach Neuladen erhalten. | Automatische Zweitlesung ist live eingestellt. Isolierter Chrome bei 390 Pixeln: zwei simulierte, bildgebundene Lesungen; kein Elternklick, kein Autostart. Das Kind startet, sieht nach Neuladen die Rückmeldung zur falschen Schreibweise, korrigiert auf 2 1/4 und sieht zwei volle Balken und ein Viertel. Alle 35 Fälle im lokalen Browser-Gesamtlauf bestanden. Nachweis am ausgewählten Release und echtes Handy noch offen. |
+| Kernablauf und Rückmeldung | Geprüfter Quellstand und tatsächlicher Mobilbrowser: zwei getrennte KI-Lesungen derselben Fotoversion; sicher gelesene Inhalte ohne Elternklick, das Kind startet selbst. Gleichwertige Brüche und verlangte Schreibweise werden richtig unterschieden. Ergebnis und frühere Antworten bleiben nach Neuladen erhalten. | Automatische Zweitlesung ist live eingestellt. Isolierter Chrome bei 390 Pixeln: zwei simulierte, bildgebundene Lesungen; kein Elternklick, kein Autostart. Das Kind startet, sieht nach Neuladen die Rückmeldung zur falschen Schreibweise, korrigiert auf 2 1/4 und sieht zwei volle Balken und ein Viertel. Alle 35 Fälle im lokalen Browser-Gesamtlauf bestanden. Technischer Live-Nachweis für einfache Brüche liegt vor. Der vollständige Live-Nachweis für gemischte Zahlen und das echte Handy bleiben offen. |
 | Rechte, Abbruch, Daten und Kosten | Fehlende oder beendete Familienberechtigung sperrt die Daten; niemand sieht fremde Fotos. Ein Abbruch startet nichts von selbst; erneutes Öffnen bucht keinen neuen Auftrag. Eltern verstehen Datenkopie und Löschung. Verwendete Anbieterroute, Datenflüsse, Kostenobergrenze und Stoppweg sind für den Umfang belegt. | Künstliche Nachtests und fachkundige Beurteilung vor Teilnahme erforderlich. |
 | Verständlichkeit bei echter Nutzung | [Familienaufgaben](FAMILY_TASKS.md) zuerst ohne Anleitung, [getrennt auswerten](EVALUATOR_KEY.md). Eine fachkundige Person prüft die begrenzten Aufgaben, Lösungen und Hilfen. Eltern verstehen nächsten Schritt, Unsicherheit, Hilfeweg und Abbruch. | Echte Geräteprobe, freiwillige unabhängige Beobachtung und fachliche Abnahme offen. |
 | Betrieb und Rückkehr | Exakt identischer Kandidat, Monitor, erreichbarer Support, kontrollierter Stopp, kompatible Rückkehr und getrennte Wiederherstellung geprüft. Berichte enthalten keine privaten Inhalte. Historische Löschlücke dokumentiert; kein ungeprüfter Rückgriff auf alte Kopien. | Der [Betriebsnachweis](../ROADMAP_RESTORE_RELEASE_2026_12_06.md) nennt die Teilproben und ihre Grenzen. Noch kein Nachweis der vorhandenen produktiven Kopie auf dem zweiten Rechner. |
