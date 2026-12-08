@@ -45,5 +45,9 @@ abgebrochener Lauf gilt nicht als Erfolg.
 
 Wiederholung: Flutter-Webbuild mit der fixierten Toolchain erzeugen und dann
 `python qa/run_notebook_local_browser.py --web-dir app/build/web` ausführen.
+Mit `--keep-failed` bleiben ausschließlich bei einem fehlgeschlagenen
+lokalen Lauf die künstlichen Diagnosebilder, der JUnit-Bericht und die
+temporären Testdaten im ausgegebenen Verzeichnis. Der Fehlerstatus bleibt
+unverändert. Ohne diese Option und bei Erfolg wird wie bisher aufgeräumt.
 Der PostgreSQL-Rennlauf verwendet `scripts/test_postgres.py` mit isoliertem
 temporärem Cluster. Die exakten CI-Kommandos stehen in der Workflowdatei.

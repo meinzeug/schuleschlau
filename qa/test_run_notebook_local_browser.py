@@ -45,6 +45,24 @@ class LocalRunnerSafety(unittest.TestCase):
         self.assertEqual(env["AUTH_LOCAL_BROWSER"], "1")
         self.assertEqual(env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"], "1")
 
+    def test_default_and_success_cleanup_and_failure_retention_are_independent(self):
+        for keep, fail in ((False, False), (False, True), (True, False), (True, True)):
+            with self.subTest(keep=keep, fail=fail), tempfile.TemporaryDirectory() as parent:
+                # A sibling directory is not owned by this invocation.
+                existing = Path(parent) / "existing"
+                existing.mkdir()
+                if fail:
+                    with self.assertRaisesRegex(RuntimeError, "synthetic failure"):
+                        with runner.browser_scratch(parent, keep) as scratch:
+                            (scratch / "browser-results.xml").write_text("<testsuites/>")
+                            raise RuntimeError("synthetic failure")
+                else:
+                    with runner.browser_scratch(parent, keep) as scratch:
+                        (scratch / "browser-results.xml").write_text("<testsuites/>")
+                self.assertEqual((scratch / "browser-results.xml").is_file(), fail and keep)
+                self.assertEqual(scratch.is_dir(), fail and keep)
+                self.assertTrue(existing.is_dir())
+
     def test_chromium_socket_preflight_counts_bytes_and_rejects_long_scratch(self):
         runner.validate_browser_scratch(Path("/tmp/sg/test"))
         for component in ("a" * 75, "ä" * 40):

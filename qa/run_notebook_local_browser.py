@@ -3,9 +3,11 @@
 
 import argparse
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -45,15 +47,32 @@ def validate_browser_scratch(scratch: Path) -> None:
         raise ValueError("Chromium socket path is too long; use a shorter --scratch-root")
 
 
+@contextmanager
+def browser_scratch(parent, keep_failed=False):
+    scratch = Path(tempfile.mkdtemp(prefix="notebook-browser-", dir=parent))
+    try:
+        yield scratch
+    except BaseException:
+        if keep_failed:
+            print(f"Retained local synthetic diagnostics: {scratch}", file=sys.stderr)
+        else:
+            shutil.rmtree(scratch)
+        raise
+    else:
+        shutil.rmtree(scratch)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--web-dir", required=True, type=Path, help="Locally built Flutter web release directory")
     parser.add_argument("--scratch-root", type=Path, help="Optional parent for disposable test directory")
+    parser.add_argument("--keep-failed", action="store_true",
+                        help="Keep artificial test screenshots, temporary data and JUnit on failure only")
     args = parser.parse_args()
     web_dir = args.web_dir.resolve(strict=True)
     if not (web_dir / "main.dart.js").is_file():
         parser.error("web directory needs a local main.dart.js")
-    with tempfile.TemporaryDirectory(prefix="notebook-browser-", dir=args.scratch_root) as scratch:
+    with browser_scratch(args.scratch_root, args.keep_failed) as scratch:
         try:
             validate_browser_scratch(Path(scratch))
         except ValueError as exc:
@@ -132,8 +151,6 @@ def check_results(path):
 
 
 def shutil_node():
-    import shutil
-
     node = shutil.which("node")
     if not node:
         raise RuntimeError("Node.js 20+ is required for Playwright")
