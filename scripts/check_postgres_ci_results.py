@@ -80,6 +80,9 @@ REQUIRED_LIFECYCLE_TESTS = {
     ("backend.tests.test_grade_planning_writer_lock", f"test_grade_edit_and_stage_publication_serialize[{first}]")
     for first in ("publication", "edit")
 } | {
+    ("backend.tests.test_calendar_delivery_race", f"test_waiting_assignment_delete_rechecks_parent_session[{reason}]")
+    for reason in ("revoked", "expired")
+} | {
     ("backend.tests.test_learning_controller", f"test_waiting_draft_write_rechecks_revoked_session[{replay}]")
     for replay in (False, True)
 } | {

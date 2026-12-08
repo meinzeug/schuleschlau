@@ -1472,8 +1472,9 @@ def edit_assignment(child_id: str, assignment_id: str, data: s.AssignmentCreate,
 @router.delete("/children/{child_id}/assignments/{assignment_id}")
 def delete_assignment(child_id: str, assignment_id: str, revision: int | None = Query(None, ge=1),
                       p=Depends(parent), db=Depends(get_db)):
-    child_access(db, p, child_id, write=True)
-    db.execute(update(Child).where(Child.id == child_id).values(grade=Child.grade))
+    from .parent_insights import lock_parent
+
+    lock_parent(db, p, child_id)
     a = db.get(Assignment, assignment_id)
     if not a or a.child_id != child_id:
         raise HTTPException(404, "Lernauftrag nicht gefunden.")

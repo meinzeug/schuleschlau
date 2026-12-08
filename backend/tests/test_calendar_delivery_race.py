@@ -7,7 +7,7 @@ import pytest
 from conftest import HEADERS, register
 from fastapi.testclient import TestClient
 from schulpilot import parent_plans
-from schulpilot.db import DB, Assignment, Child, Membership, Session, engine
+from schulpilot.db import DB, Activity, Assignment, Child, Membership, Session, engine
 from schulpilot.learning import local_day
 from schulpilot.main import app
 from sqlalchemy import event, select, update
@@ -173,3 +173,47 @@ def test_calendar_checks_more_than_one_lock_batch(api, household):
     response = api.get(f'/api/children/{child["id"]}/learning-deadlines.ics')
     assert response.status_code == 200
     assert response.text.count('BEGIN:VEVENT') == 501
+
+
+@pytest.mark.parametrize('session_change', ['revoked', 'expired'])
+def test_waiting_assignment_delete_rechecks_parent_session(api, household, session_change):
+    owner, child = household
+    child_id = child['id']
+    with DB.begin() as db:
+        assignment = Assignment(child_id=child_id, kind='parent', subject='Synthetic', topic='Synthetic goal')
+        db.add(assignment)
+        db.flush()
+        assignment_id, revision = assignment.id, assignment.revision
+
+    waiting, pids = Event(), []
+
+    def before(_conn, cursor, statement, _parameters, _context, _executemany):
+        if statement.lstrip().lower().startswith('update children'):
+            pids.append(cursor.connection.info.backend_pid)
+            waiting.set()
+
+    with DB() as holder:
+        holder.execute(update(Child).where(Child.id == child_id).values(grade=Child.grade))
+        event.listen(engine, 'before_cursor_execute', before)
+        try:
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                deleting = pool.submit(api.delete, f'/api/children/{child_id}/assignments/{assignment_id}',
+                                       params={'revision': revision})
+                try:
+                    assert waiting.wait(15)
+                    wait_for_db_lock(pids[0])
+                    values = {'revoked': True} if session_change == 'revoked' else {'expires': 1}
+                    with DB.begin() as auth:
+                        auth.execute(update(Session).where(Session.user_id == owner['id']).values(**values))
+                finally:
+                    holder.rollback()
+                response = deleting.result(timeout=15)
+        finally:
+            holder.rollback()
+            event.remove(engine, 'before_cursor_execute', before)
+
+    assert response.status_code == 401, response.status_code
+    with DB() as db:
+        row = db.get(Assignment, assignment_id)
+        assert row and row.revision == revision and not row.done
+        assert db.scalar(select(Activity.id).where(Activity.child_id == child_id, Activity.kind == 'assignment_removed')) is None

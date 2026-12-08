@@ -393,6 +393,15 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     Vorhandene Antworten wurden in beiden Fällen nicht geändert.
     Keine allgemeine Atomaritätszusage für alle Planungs- und Evidenzpfade.
 
+  - [x] **Lernaufträge bei entfallenem Elternzugang nicht entfernen.**
+    Entfernen nutzt dieselbe Zugangsprüfung wie Anlegen, Bearbeiten und
+    Abschließen: Nach dem Warten auf die Kindersperre werden Sitzung,
+    Elternrolle und Familienzugang erneut geprüft. Künstliche
+    PostgreSQL-Fälle mit widerrufener oder abgelaufener Sitzung lehnten
+    beide Anfragen ab. Auftrag, Revision und Aktivitätsverlauf blieben
+    unverändert. Alle elf Kalender- und Zugriffsprüfungen bestanden
+    isoliert. Das ersetzt keine Abnahme aller Elternaktionen.
+
   - [x] **Status automatischer Einzelheft-Runden im Lernbereich zeigen.**
     Wartende und laufende Vorbereitungen werden als solche angezeigt;
     bestehende passende Jobs öffnen ihre Statusseite. Nach einem Fehler führt
