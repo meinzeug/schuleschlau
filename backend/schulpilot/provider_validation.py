@@ -30,6 +30,29 @@ _REASONS = {
 }
 
 
+# Closed Pydantic error classes for graphics. Never keep raw types from
+# arbitrary validators, dynamic error text, typed values, or reason context.
+_GRAPHIC_SCHEMA_TYPES = {
+    "missing": "graphic_missing_field",
+    "extra_forbidden": "graphic_unexpected_field",
+    "literal_error": "graphic_disallowed_value",
+    "list_type": "graphic_wrong_type",
+    "dict_type": "graphic_wrong_type",
+    "model_type": "graphic_wrong_type",
+    "string_type": "graphic_wrong_type",
+    "int_type": "graphic_wrong_type",
+    "float_type": "graphic_wrong_type",
+    "string_too_short": "graphic_text_bounds",
+    "string_too_long": "graphic_text_bounds",
+    "too_short": "graphic_count_bounds",
+    "too_long": "graphic_count_bounds",
+    "greater_than": "graphic_number_bounds",
+    "greater_than_equal": "graphic_number_bounds",
+    "less_than": "graphic_number_bounds",
+    "less_than_equal": "graphic_number_bounds",
+    "finite_number": "graphic_number_bounds",
+}
+
 _PHASES = frozenset("""
 json envelope transport prepared_graphics source choice schema part_bounds normalization controller catalog extract exam_bounds
 subject practice counts factual coaching entry asset visual billing
@@ -189,8 +212,13 @@ def annotate(result, error, *, phase=None):
         return result
     if pydantic:
         entries = error.errors(include_input=False, include_context=False, include_url=False)
-        diagnostics = [{"location": _location(item.get("loc")),
-                        "reason": _REASONS.get(item.get("msg"), "schema_validation")} for item in entries[:3]]
+        diagnostics = []
+        for item in entries[:3]:
+            location = _location(item.get("loc"))
+            reason = _REASONS.get(item.get("msg"))
+            if reason is None and "blocks" in location.split("."):
+                reason = _GRAPHIC_SCHEMA_TYPES.get(item.get("type"))
+            diagnostics.append({"location": location, "reason": reason or "schema_validation"})
     else:
         reason = "schema_validation"
         if type(error) is ValueError and len(error.args) == 1 and type(error.args[0]) is str:

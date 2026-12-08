@@ -154,6 +154,13 @@ def _bind_references(schema, payload, *, unit_subject=None, skip_question_ids=()
             if variant in ("roots", "pollination") and stage != "solution":
                 return None
             fields["variant"] = {"type": "string", "enum": [variant]}
+        elif "enum" in fields["variant"]:
+            # These solution-only modes have their own curated recipes. A
+            # general reference must not let the model attach them freely.
+            variants = [value for value in fields["variant"]["enum"] if value not in ("roots", "pollination")]
+            if not variants:
+                return None
+            fields["variant"]["enum"] = variants
         if reference.get("id") in ORIGINAL_COMPARISONS:
             # The original-language comparison has one finite parameter
             # family. Do not invite irrelevant marks, numbers or relations.

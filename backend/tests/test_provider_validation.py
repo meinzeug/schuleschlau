@@ -392,3 +392,21 @@ def test_question_diagnostic_does_not_accept_private_suffix():
     annotate(value, caught.value, phase='schema')
     assert value.telemetry['validation']['errors'][0]['reason'] == 'schema_validation'
     assert 'PRIVATE' not in json.dumps(value.telemetry['validation'])
+
+
+def test_package_graphic_leaf_diagnostics_classify_closed_types_without_private_data():
+    prefix = ("units", 0, "questions", 1, "explanation_steps", 0, "presentation", "blocks", 0)
+    error = ValidationError.from_exception_data("PRIVATE_MODEL", [
+        {"type": "missing", "loc": (*prefix, "numbers"), "input": {"PRIVATE": "SECRET"}},
+        {"type": "string_too_short", "loc": (*prefix, "source_excerpt"), "input": "PRIVATE",
+         "ctx": {"min_length": 100}},
+        {"type": "literal_error", "loc": (*prefix, "variant"), "input": "PRIVATE",
+         "ctx": {"expected": "PRIVATE_VARIANT"}},
+    ])
+    outcome = result()
+    annotate(outcome, error, phase="schema")
+    assert [row["reason"] for row in outcome.telemetry["validation"]["errors"]] == [
+        "graphic_missing_field", "graphic_text_bounds", "graphic_disallowed_value",
+    ]
+    assert "PRIVATE" not in json.dumps(outcome.telemetry)
+    assert outcome.cost_micros == 789 and outcome.cost_source == "reported"

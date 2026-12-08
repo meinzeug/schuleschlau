@@ -153,6 +153,15 @@ def test_curated_variant_is_bound_even_when_base_variant_has_no_explicit_enum(va
     with pytest.raises(ValueError):
         value.encode(data)
 
+    # A generic reference for the same kind cannot acquire a pedagogically
+    # different, solution-only mode just because Graphic also supports it.
+    payload["visual_context"]["references"][-1].pop("variant")
+    generic = binding(payload)
+    assert generic.decode(generic.encode(data)) == data
+    block["variant"] = variant
+    with pytest.raises(ValueError):
+        generic.encode(data)
+
 
 @pytest.mark.parametrize("recipe,subject", [("physics.force_motion", "Physik"), ("german.sentence_shift", "Deutsch")])
 def test_lab_reference_is_bound_to_its_actual_finite_recipe_and_parameter_family(recipe, subject):
