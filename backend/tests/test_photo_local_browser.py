@@ -73,8 +73,17 @@ def test_browser_confirmed_mixed_photo_becomes_ready_without_start(api, househol
                              prepare=True, process_photo=True, parent_api=api)
 
 
+
+@pytest.mark.skipif(os.getenv('PHOTO_BROWSER_MIXED_READY') != '1', reason='Requires isolated mixed-number opt-in')
+def test_parent_browser_review_keeps_examples_out_of_homework(api, household, monkeypatch, tmp_path):
+    from schulpilot.subject_registry import identity
+
+    _exercise_browser_upload(household, monkeypatch, tmp_path, ['brueche-gemischt.jpg'],
+                             prepare=True, process_photo=True, parent_api=api,
+                             notebook_subject=identity('mathematik'), browser_parent=True)
+
 def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepare=False, process_photo=False,
-                             parent_api=None, solve_mixed=False, notebook_subject=None):
+                             parent_api=None, solve_mixed=False, notebook_subject=None, browser_parent=False):
 
     if os.getenv('TEST_DATABASE_URL') or settings.environment != 'test' or make_url(settings.database_url).get_backend_name() != 'sqlite':
         pytest.fail('An isolated SQLite database is required')
@@ -129,7 +138,7 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
         assert node
         data = {'base': f'http://127.0.0.1:{port}', 'child': child['id'], 'screens': str(tmp_path),
                 'prepare': prepare, 'processPhoto': process_photo, 'readyMixed': parent_api is not None,
-                'solveMixed': solve_mixed, 'notebookSubject': notebook_subject,
+                'solveMixed': solve_mixed, 'notebookSubject': notebook_subject, 'browserParent': browser_parent,
                 'photos': [str(ROOT / 'testdata/notebook_synthetic' / name) for name in photos]}
         def run_browser():
             return subprocess.run([node, 'qa/photo_local_browser.mjs'], input=json.dumps(data), text=True,
@@ -151,7 +160,10 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
                     if parent_api is not None:
                         review_seen = _browser_signal(tmp_path / 'review-seen', browser)
                         if review_seen:
-                            _confirm_browser_photo(parent_api, observed['upload'])
+                            if browser_parent:
+                                _assert_browser_parent_review(parent_api, observed['upload'])
+                            else:
+                                _confirm_browser_photo(parent_api, observed['upload'])
                             (tmp_path / 'photo-confirmed').touch()
                             package = tmp_path / 'queued-mixed-package.json'
                             if _browser_signal(package, browser):
@@ -334,6 +346,19 @@ def _confirm_browser_photo(api, upload):
     saved = api.put(f"/api/materials/{page['id']}/confirm", json={**request, 'uncertainties_resolved': True})
     assert saved.status_code == 200 and saved.json()['revision'] == page['revision'] + 1
 
+
+
+def _assert_browser_parent_review(api, upload):
+    from schulpilot.db import Assignment
+
+    material = api.get(f"/api/materials/{upload['id']}")
+    assert material.status_code == 200
+    saved = material.json()
+    assert saved['confirmed'] and saved['revision'] == upload['revision'] + 1
+    assert saved['homework'] == []
+    with DB() as db:
+        day = db.get(SchoolDay, upload['day'])
+        assert db.scalar(select(Assignment.id).where(Assignment.child_id == day.child_id).limit(1)) is None
 
 def _process_browser_mixed_package(receipt, upload):
     from schulpilot import worker

@@ -182,3 +182,11 @@ wurde genau einmal für den richtigen Schultag abgegeben. Nach der
 simulierten Erkennung blieb die Seite bis zur Elternprüfung gesperrt.
 Der Klick allein bestätigt weder das Fach noch die Quelle. Der Test
 nutzt keine echten Schülerdaten und keinen externen KI-Anbieter.
+
+Ein zusätzlicher 390-Pixel-Durchlauf nutzt nach dem Kinder-Upload eine
+getrennte Eltern-Browsersitzung. Der Klick auf „Stimmt, weiter“ fragt die
+tatsächliche Aufgabenvorschau ab und bestätigt genau die angezeigte
+Quellenrevision. Die Regel und die gerechneten Beispiele wurden nicht zu
+verbindlichen Hausaufgaben. Danach konnte das Kind dieselbe bestätigte
+Quelle für den Lernweg nutzen, ohne dass die Einheit schon gestartet war.
+Die Bilderkennung war simuliert; der Vorgang hat keine Anbieterkosten erzeugt.

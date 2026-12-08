@@ -6,9 +6,10 @@ import {restrictBrowserNetwork, closeRestrictedBrowserContext} from './browser_n
 
 let input = '';
 for await (const part of process.stdin) input += part;
-const {base, child, photos, screens, prepare = false, processPhoto = false, readyMixed = false, solveMixed = false, notebookSubject = null} = JSON.parse(input);
+const {base, child, photos, screens, prepare = false, processPhoto = false, readyMixed = false, solveMixed = false, notebookSubject = null, browserParent = false} = JSON.parse(input);
 const origin = new URL(base);
 assert.ok(typeof readyMixed === 'boolean' && (!readyMixed || processPhoto));
+assert.ok(typeof browserParent === 'boolean' && (!browserParent || readyMixed));
 assert.ok(typeof solveMixed === 'boolean' && (!solveMixed || readyMixed));
 assert.ok(typeof processPhoto === 'boolean' && (!processPhoto || prepare));
 assert.ok(notebookSubject === null || (processPhoto && /^[a-f0-9]{32}$/.test(notebookSubject)));
@@ -99,6 +100,71 @@ try {
     await page.keyboard.insertText(text);
     await page.waitForTimeout(350);
     assert.equal(await item.inputValue(),text);
+  }
+  async function reviewAsParent(upload) {
+    const childPage=page;
+    const parentContext=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
+    const receipts={previews:[], confirms:[]};
+    const endpoint='/api/materials/'+upload.id;
+    try {
+      await restrictBrowserNetwork(parentContext,base,{observeResponse:async (request,response)=>{
+        const path=new URL(request.url()).pathname;
+        if (path===endpoint+'/task-preview' && request.method()==='POST') {
+          assert.equal(response.status(),200);
+          receipts.previews.push(await response.json());
+        }
+        if (path===endpoint+'/confirm' && request.method()==='PUT') {
+          assert.equal(response.status(),200);
+          receipts.confirms.push({sent:request.postDataJSON(),saved:await response.json()});
+        }
+      }});
+      page=await parentContext.newPage();
+      phase='parent-photo-login';
+      await open('/login');
+      await type('E-Mail oder Benutzername','parent@example.org');
+      await type('Passwort','secure-parent-pass-123');
+      const authenticated=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/auth/login' && r.request().method()==='POST');
+      authenticated.catch(()=>{});
+      await tap(page.getByRole('button',{name:'Anmelden',exact:true}));
+      assert.equal((await authenticated).status(),200);
+      await page.waitForURL(base+'/app');
+      phase='parent-photo-revision';
+      await open('/material/'+upload.id);
+      const approve=page.getByRole('button',{name:'Stimmt, weiter',exact:true});
+      for (let i=0;i<60 && !(await approve.count());i++) {
+        await page.locator('flt-semantics-placeholder').evaluateAll(nodes=>nodes.forEach(n=>n.click()));
+        await page.waitForTimeout(100);
+      }
+      const preview=page.waitForResponse(r=>new URL(r.url()).pathname===endpoint+'/task-preview' && r.request().method()==='POST');
+      preview.catch(()=>{});
+      const confirmation=page.waitForResponse(r=>new URL(r.url()).pathname===endpoint+'/confirm' && r.request().method()==='PUT');
+      confirmation.catch(()=>{});
+      await tap(approve);
+      assert.equal((await preview).status(),200);
+      assert.equal(receipts.previews.length,1);
+      const proposal=receipts.previews[0];
+      assert.ok(Array.isArray(proposal.items) && Array.isArray(proposal.duplicates));
+      assert.ok(proposal.items.every(item=>item.classification!=='homework'));
+      if (proposal.items.length || proposal.duplicates.length) {
+        assert.equal(receipts.confirms.length,0);
+        await tap(page.getByRole('button',{name:proposal.items.length ? 'Auswahl übernehmen' : 'Seite bewusst behalten',exact:true}));
+      }
+      assert.equal((await confirmation).status(),200);
+      assert.equal(receipts.confirms.length,1);
+      const {sent,saved}=receipts.confirms[0];
+      assert.equal(sent.revision,upload.revision);
+      assert.equal(sent.uncertainties_resolved,true);
+      assert.ok((sent.task_decisions??[]).every(row=>row.classification!=='homework'));
+      assert.equal(saved.confirmed,true);
+      assert.equal(saved.revision,upload.revision+1);
+      assert.deepEqual(saved.homework,[]);
+    } catch (error) {
+      await page.screenshot({path:screens+'/parent-review-failure.png'}).catch(()=>{});
+      throw error;
+    } finally {
+      page=childPage;
+      await closeRestrictedBrowserContext(parentContext);
+    }
   }
   phase='login';
   await open('/login');
@@ -203,6 +269,7 @@ try {
     }
     await page.screenshot({path:screens+'/photo-parent-review-390.png'});
     if (readyMixed) {
+      if (browserParent) await reviewAsParent(uploads[0]);
       phase='mixed-package-request';
       await writeFile(screens+'/review-seen','',{mode:0o600});
       await expectFile(screens+'/photo-confirmed');
