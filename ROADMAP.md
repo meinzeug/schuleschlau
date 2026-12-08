@@ -350,6 +350,17 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     der aktuellen Revision. Die Probe startete keine Lernrunde und rief
     keinen Anbieter auf; sie prüft nicht die Ausführung des neuen Auftrags.
 
+  - [x] **Mathefoto und gemischte Zahl in einem echten Android-Emulator prüfen.**
+    Auf einem getrennten Android-35-Testpaket führte das Matheheft über die
+    Systemauswahl und den Zuschnitt zu genau einer künstlichen Seite. Nach
+    separater Elternbestätigung an der Test-API wurde die Runde ausdrücklich
+    gestartet. Die native Tastatur erlaubte Leerzeichen und Schrägstrich;
+    `9/4` und `2 1/4` wurden unterschiedlich bewertet. Nach dem Neustart
+    war die richtige Rückmeldung erneut sichtbar. Einzelne Verbindungswarnungen
+    waren über Neuabruf behebbar; die Ursache bleibt offen. Physisches Gerät,
+    Elternoberfläche auf Android und externe Bilderkennung nicht mitabgenommen.
+    Siehe `docs/PACKAGE_FRACTION_ANDROID_ACCEPTANCE.md`.
+
   - [x] **Status automatischer Einzelheft-Runden im Lernbereich zeigen.**
     Wartende und laufende Vorbereitungen werden als solche angezeigt;
     bestehende passende Jobs öffnen ihre Statusseite. Nach einem Fehler führt

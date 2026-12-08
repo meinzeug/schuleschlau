@@ -1,0 +1,126 @@
+# Native Abnahme: vom Matheheft zur Bruchaufgabe
+
+**Status: abgegrenzter Android-35-Emulatortest am 08.12.2026
+bestanden, physisches Gerät und störungsfreier Transport nicht abgenommen.**
+Die Browserabnahme ist separat in
+[PACKAGE_FRACTION_BROWSER_ACCEPTANCE.md](PACKAGE_FRACTION_BROWSER_ACCEPTANCE.md)
+dokumentiert. Der [frühere Redmi-14C-Test](ANDROID_PHYSICAL_2026_11_08.md)
+öffnete Kamera und Systemauswahl, prüfte aber weder Zuschnitt und Upload noch
+die Eingabe einer Bruchaufgabe. Der alte Android-Importtest
+`qa/android_photo_import.py` endet vor „Weiter“ und Texterkennung. Seine
+Bedienlogik ist eine Vorlage; den alten Konto- und Serverablauf nicht starten.
+
+## Vorbereitung und Abbruchbedingungen
+
+- Eigenen beschleunigten Emulator mit leerer Fotobibliothek oder ein
+  ausdrücklich bereitgestelltes Testgerät nutzen. API-Stufe, Gerätemodell
+  (bzw. Emulator), Tastatur und Test-Commit notieren. Nur ein eindeutig
+  ausgewähltes ADB-Gerät bedienen. Bei fehlendem Gerät, fehlender Beschleunigung
+  oder unpassendem Image keine Abnahme aus einem Software-Start ableiten.
+- Getrenntes Debug-Paket mit dem vorhandenen Suffix `.updateprobe` verwenden,
+  niemals die installierte reguläre App ersetzen oder deren Daten löschen.
+  Kein Produktionskonto, echtes Kinderfoto, Provider-Schlüssel, Push oder
+  produktives Firebase-Projekt. Vor dem Anmelden das tatsächliche Ziel im
+  isolierten System bestätigen: `API_URL` explizit auf die Test-API setzen,
+  Android-HTTPS-Prüfungen beibehalten, Backend separat und ohne Verbindung
+  zur Produktionsdatenbank oder zu einem KI-Anbieter betreiben. Ist der
+  Vertrauenspfad nicht eingerichtet, abbrechen, nicht TLS abschalten.
+- Künstliche Familie mit getrennten Eltern-/Kinderzugängen, leere Datenbank
+  und vorhandene künstliche Seite
+  `testdata/notebook_synthetic/brueche-gemischt.jpg` verwenden. Die gewöhnlichen
+  APIs, Speicherung und Auswertung laufen real; ausschließlich das
+  Erkennungsergebnis liefern die geprüften Testdaten aus
+  `backend/tests/photo_browser_processing_fixture.py`. Gemischte Brüche nur
+  in dieser Testumgebung aktivieren. Vor dem Test den Hash der Quelldatei
+  und währenddessen die serverseitige Bildquittung vergleichen.
+
+## Lokaler Testaufbau
+
+Der eigenständige Einstieg `app/qa/fraction_device_main.dart` startet die
+reguläre Oberfläche. Er verweigert nichtlokale Ziele sowie Nicht-Debug-Builds
+und vertraut ausschließlich dem eingebetteten, kurzlebigen Testzertifikat.
+
+1. In einem neuen privaten Verzeichnis `/tmp/school-native.*` ein
+   kurzlebiges Zertifikat mit SAN `IP:127.0.0.1` ablegen:
+   `fixture-tls.pem` und `fixture-tls.key`, jeweils nur für den Besitzer
+   lesbar. Das Zertifikat und vor allem der private Schlüssel gehören nicht
+   ins Repository. Den Test mit einem frischen Verzeichnis starten.
+2. `backend/tests/test_fraction_android_fixture.py` explizit mit
+   `SCHOOL_NATIVE_FRACTION_FIXTURE` auf dieses Verzeichnis und `TMPDIR`
+   dort ausführen. Er verlangt automatisch angelegte SQLite-Testdaten und
+   bindet ausschließlich `127.0.0.1:18443`. Die Datei
+   `fixture-ready.json` belegt, dass die lokale Test-API gestartet ist,
+   nicht dass ein Gerät verbunden, eine Seite verarbeitet oder der Ablauf
+   abgenommen wurde. Mit `fixture-stop` sauber beenden.
+3. Das getrennte Direct-Debug-Paket mit
+   `ORG_GRADLE_PROJECT_syntheticUpdateProbe=true`, Ziel
+   `qa/fraction_device_main.dart`, `API_URL=https://127.0.0.1:18443/api`
+   und `SCHOOL_NATIVE_QA_CERT` als Base64-kodiertem öffentlichen
+   Testzertifikat bauen. Paket-ID per APK-Metadaten vor der Installation
+   prüfen. Auf *diesem* Testgerät mit `adb -s <testgerät> reverse
+   tcp:18443 tcp:18443` zur lokalen Test-API leiten. Die Weiterleitung
+   und das Testpaket danach entfernen.
+
+## Ablauf und Belege
+
+1. Im Kindzugang ins Matheheft, Foto hinzufügen, die native Bildauswahl
+   öffnen und zunächst mit „Zurück“ schließen. Der zugehörige Schultag
+   bleibt sichtbar; es gibt noch keinen neuen Upload oder Erkennungsauftrag.
+2. Dieselbe Auswahl erneut öffnen, die eindeutig indexierte Testseite
+   wählen, zuschneiden und einmal abgeben. Oberfläche und API belegen
+   genau eine gespeicherte Seite für diesen Schultag und einen abgeschlossenen
+   simulierten Erkennungsauftrag. Der Zuschnitt kann den Dateihash ändern:
+   Original und tatsächlich gesendetes Bild getrennt belegen, nicht
+   Gleichheit mit den unveränderten Originalbytes erwarten.
+3. Mit separater Elternsitzung in der regulären Oberfläche die Seite
+   bestätigen. Die Revision steigt einmal; Beispiele erscheinen nicht als
+   Pflichtaufgaben. Danach im Kindzugang „Im Hintergrund vorbereiten“ tippen.
+   Die Bereitschaft zeigt „Einheit starten“ und bis zum bewussten Start
+   gibt es weder eine beantwortete Aufgabe noch einen Startvorgang.
+4. In der Bruchaufgabe mit der sichtbaren **nativen Tastatur** tippen,
+   nicht mit ADB-Textinjektion. Bei `9/4` muss der richtige Wert bei
+   falscher Schreibweise erklärt werden. Dann `2 1/4` eingeben; der
+   tatsächliche Leerraum und der Schrägstrich müssen eingetippt und
+   angenommen werden. Die Prüfaktion muss bei sichtbarer Tastatur
+   erreichbar sein, gegebenenfalls durch Scrollen. Beim Wiederöffnen
+   bleiben der belegte Versuch und das Ergebnis sichtbar.
+5. Mindestens Geräte-/Buildangabe, beobachtete Picker- und
+   Tastaturinteraktionen und anonymisierte serverseitige Prüfergebnisse
+   festhalten. Keine Zugangsdaten oder Uploads ins Git übernehmen.
+   Isolierte Konten und Testmaterial entfernen, das getrennte Testpaket
+   deinstallieren. Ohne physische Kameraaufnahme bleibt ein Emulatortest
+   ausdrücklich kein Nachweis für das Fotografieren mit einem echten Gerät.
+
+## Beobachteter Emulatorlauf am 08.12.2026
+
+- Android 15/API 35, Pixel-6-Profil, 1080 × 2400, Android-Systemfotoauswahl
+  und Gboard. Separater Direct-Debug-Build mit Quellstand `4cf34e97` und dem
+  unten dokumentierten QA-Einstieg; keine reguläre Installation ersetzt.
+- Aus dem Matheheft die Systemauswahl geöffnet und mit „Zurück“ geschlossen.
+  Die Datenbank enthielt weiterhin null Seiten und null Erkennungsaufträge.
+  Danach das einzige lokale künstliche Bild gewählt, den Zuschneiderahmen
+  bewegt, übernommen und abgegeben. Eine Seite mit Bildprüfsumme und genau
+  ein simulierter Erkennungsauftrag waren gespeichert.
+- Die Elternbestätigung wurde in diesem Lauf **über eine getrennte
+  authentifizierte Elternsitzung an der lokalen API** erledigt, nicht über
+  die native Elternoberfläche. Keine Hausaufgaben angelegt. Im Kindzugang
+  wurde das Paket bewusst vorbereitet; es war startbereit und hatte noch
+  keinen Versuch. Der Lernweg startete erst über „Einheit starten“.
+- Die Zifferntastatur übernahm Zähler und Nenner in der ersten Aufgabe.
+  In der zweiten wurden `9/4` und danach `2 1/4` einschließlich
+  Leerzeichen und Schrägstrich über die sichtbaren Gboard-Tasten eingegeben.
+  „Antwort prüfen“ war auch bei sichtbarer Tastatur erreichbar. Die
+  Anwendung unterschied richtigen Wert mit falscher Form von der richtigen
+  gemischten Zahl. Gespeichert waren genau drei Versuche, inklusive
+  Einstiegsaufgabe. Nach dem App-Neustart zeigte die geöffnete Rückmeldung
+  erneut „2 und 1 durch 4“ und „Richtig!“.
+- Einzelne Emulator-Anfragen zeigten eine Verbindungswarnung, darunter vor
+  dem korrekten Absenden und bei der Wiederöffnung. Der gespeicherte Stand
+  und der lokale Entwurf waren wieder abrufbar, die zulässige Wiederholung
+  legte keinen doppelten Versuch an. Ursache und störungsfreier Durchlauf
+  bleiben offen. Es gab keinen externen KI-Aufruf; ein separater
+  Rückblickauftrag blieb ungestartet. Testpaket und Weiterleitung entfernt.
+
+Die Elternbedienung auf Android, echte Kamerabilder auf einem physischen
+Gerät und die Stabilität des Emulator-Testtransports sind damit weiterhin
+keine abgeschlossenen Punkte. Ein responsiver Browsertest ersetzt sie nicht.
