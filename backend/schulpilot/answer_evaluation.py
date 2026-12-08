@@ -614,6 +614,10 @@ def evaluate(question, answer):
 
     if checked := fraction_integer_answer(question, answer):
         return checked
+    from .package_mixed_fraction_answer import evaluate as confirmed_mixed_fraction_answer
+
+    if checked := confirmed_mixed_fraction_answer(question, answer):
+        return checked
     if checked := fraction_comparison(question, answer):
         return checked
     if checked := fraction_component(question, answer):

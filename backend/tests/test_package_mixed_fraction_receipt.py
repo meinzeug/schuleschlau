@@ -60,3 +60,47 @@ def test_changed_output_and_changed_marker_cannot_be_restored(kind):
 def test_changed_current_authority_rejects_old_receipt(change):
     with pytest.raises(ValueError, match=ERROR):
         recheck(sample(), payload(), **{**AUTH, **change})
+
+
+def browser_entry():
+    return {"units": [{"group_id": "g1", "subject": "Mathematik", "prefix": "math",
+        "allocation_version": 2, "entry_mode": "prerequisite_probe", "probes": [{
+            "id": "prior_math_1", "type": "short",
+            "prompt": "Von sechs gleichen Teilen sind vier markiert. Schreib den Bruch.",
+            "answer": "4/6", "options": [], "accepted": [], "role": "prior_check",
+            "reference_id": "math.fractions.meaning",
+        }]}]}
+
+
+def test_browser_contract_preserves_prior_and_adds_one_proven_application():
+    entry = browser_entry()
+    output, marker = prepare(payload(), **AUTH, learning_entry=entry)
+    [unit] = output["units"]
+    prior, practice = unit["questions"]
+    reserved = entry["units"][0]["probes"][0]
+    assert all(prior[key] == reserved[key] for key in ("id", "type", "prompt", "answer", "options", "accepted"))
+    assert prior["explanation_steps"] is None
+    assert (practice["id"], practice["prompt"], practice["answer"]) == (
+        "main_math_1", "Schreibe 9/4 als gemischte Zahl.", "2 1/4")
+    assert practice["explanation_steps"][0]["disclosure"] == "solution"
+    receipt = {"output": output, "marker": marker}
+    assert recheck(receipt, payload(), **AUTH, learning_entry=entry) == (output, marker)
+    different = deepcopy(entry)
+    different["units"][0]["probes"][0]["answer"] = "3/6"
+    with pytest.raises(ValueError, match=ERROR):
+        recheck(receipt, payload(), **AUTH, learning_entry=different)
+
+
+@pytest.mark.parametrize("unsupported", ["unrelated-probe", "no-probe", "wrong-group"])
+def test_other_entry_allocations_do_not_enter_deterministic_fraction_path(unsupported):
+    entry = browser_entry()
+    [plan] = entry["units"]
+    if unsupported == "unrelated-probe":
+        plan["probes"][0]["reference_id"] = "math.fractions.components"
+    elif unsupported == "no-probe":
+        plan["probes"] = []
+        plan["entry_mode"] = "source_probe"
+    else:
+        plan["group_id"] = "g2"
+    with pytest.raises(ValueError, match=ERROR):
+        prepare(payload(), **AUTH, learning_entry=entry)

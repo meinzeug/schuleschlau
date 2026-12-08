@@ -29,8 +29,11 @@ Beobachtungen sind gespeicherte Originalversuche, kein Erfolgsversprechen.
 
 def verified_math_identity(question, goals):
     from .coaching import fraction_task_goal, fraction_task_signature
+    from .package_mixed_fraction_answer import verified_question
     from .schemas import Question
 
+    if verified_question(question):
+        return "math.fractions.improper_to_mixed"
     signature = fraction_task_signature(question["prompt"])
     if not signature or signature[0] not in ("expand", "reduce", "add", "compare"):
         return None

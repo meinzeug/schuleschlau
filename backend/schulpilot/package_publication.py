@@ -169,7 +169,21 @@ def publish_prefix(db, day, child, plan, *, complete=False):
         from .package_fraction_reservation import validate_publication as validate_fraction_publication
 
         fraction_plan = validate_fraction_publication(db, job, child, context, data, source_pages)
-        validate_part_output(data, fraction_plan=fraction_plan, question_count=plan["parts"][index]["question_count"])
+        mixed_snapshot = None
+        learning_context = context
+        entry = context.get("learning_entry", {})
+        if "mixed_fraction_entry_local" in entry:
+            from .package_mixed_fraction_evidence import REVISION as MIXED_REVISION
+            from .package_mixed_fraction_snapshot import checked_publication
+
+            _require(usage.cost_micros == 0 and usage.cost_source == "local"
+                     and receipt["provider"] == "local" and receipt["model"] == MIXED_REVISION
+                     and context == {"learning_entry": {"mixed_fraction_entry_local": entry["mixed_fraction_entry_local"]}},
+                     "Der lokale Bruch-Einstieg besitzt keinen gültigen Erzeugungs- oder Kostenbeleg.")
+            mixed_snapshot, learning_context = checked_publication(db, job, plan,
+                {"output": data, "marker": entry["mixed_fraction_entry_local"]})
+        else:
+            validate_part_output(data, fraction_plan=fraction_plan, question_count=plan["parts"][index]["question_count"])
         from .physics_circuit_entry_receipt import KEY as CIRCUIT_ENTRY
         from .physics_circuit_entry_receipt import recheck as recheck_circuit
 
@@ -179,9 +193,10 @@ def publish_prefix(db, day, child, plan, *, complete=False):
             _require(usage.cost_micros == 0 and usage.cost_source == "local"
                      and receipt["provider"] == "local" and receipt["model"] == circuit[1]["plan"]["revision"],
                      "Der lokale Stromkreis-Einstieg besitzt keinen gültigen Erzeugungs- oder Kostenbeleg.")
-        else:
+        elif mixed_snapshot is None:
             validate_visuals(db, data, context)
-        guard_entry_context(db, child, context, [material for material in source_pages if material.id in group["material_ids"]])
+        guard_entry_context(db, child, learning_context,
+                            [material for material in source_pages if material.id in group["material_ids"]])
         # Another worker may have stored a matching unpublished part after this
         # receipt was created. Child remains locked across this check and save.
         from .package_decimal_addition import validate_history as validate_decimal_history
@@ -197,7 +212,9 @@ def publish_prefix(db, day, child, plan, *, complete=False):
             if material.id in group["material_ids"]:
                 db.add(UnitSource(unit_id=unit.id, material_id=material.id, revision=material.revision))
         db.flush()
-        if circuit is None:
+        if mixed_snapshot is not None:
+            db.add(UnitVisualSnapshot(unit_id=unit.id, **mixed_snapshot))
+        elif circuit is None:
             remember_visuals(db, unit, data["units"][0], context)
         else:
             from .physics_circuit_entry_snapshot import remember as remember_circuit
@@ -206,9 +223,9 @@ def publish_prefix(db, day, child, plan, *, complete=False):
             remember_circuit(db, unit, marker["plan"], payload, [], marker["proof"])
         db.flush()
         visual = db.get(UnitVisualSnapshot, unit.id)
-        required = bool(context.get("visual_context", {}).get("required"))
+        required = mixed_snapshot is not None or bool(context.get("visual_context", {}).get("required"))
         _require(not required or visual is not None and visual.status == "ready", "Die geprüfte Grafik eines Lernpaketteils fehlt noch.")
-        remember_generated(db, unit, context, group_id=value.group_id)
+        remember_generated(db, unit, learning_context, group_id=value.group_id)
         remember_catalog(db, "unit", unit, context.get("catalog_assignment"))
         stored = state["package_outputs"].pop(str(index))
         entry = {"unit_id": unit.id, "job_id": job.id, "part_id": plan["parts"][index]["id"],

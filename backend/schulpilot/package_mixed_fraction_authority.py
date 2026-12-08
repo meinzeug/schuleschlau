@@ -1,12 +1,13 @@
 """Reproject a mixed-number package from the current database, not its receipt.
 
 The owning worker/publication caller must hold the existing preparation locks.
-This module is not yet attached to either call site.
+The entry plan is rederived from the current child, source and reserved capability.
 """
 
 from sqlalchemy import select
 
 from .db import Child, LearningUnit
+from .learning_entry import limit_partition_probes, with_learning_entry
 from .package_mixed_fraction_receipt import ERROR, RECIPE_VERSION, prepare, recheck
 from .package_partitions import check_plan
 from .school_day import validate_package_sources
@@ -42,11 +43,16 @@ def _current(db, job, plan):
                  "source_revisions": {source_pages[0].id: source_pages[0].revision},
                  "reference_digest": recipe.digest, "question_count": part["question_count"],
                  "has_history": db.scalar(select(LearningUnit.id).where(LearningUnit.child_id == child.id).limit(1)) is not None}
+    if job.payload.get("learning_entry_enabled"):
+        projected = limit_partition_probes(with_learning_entry(db, child, payload, source_pages, groups=[group], enabled=True))
+        authority["learning_entry"] = projected["learning_entry"]
     return payload, authority
 
 
-def prepare_current(db, job, plan):
+def prepare_current(db, job, plan, *, expected_entry=None):
     payload, authority = _current(db, job, plan)
+    if expected_entry is not None and expected_entry != authority.get("learning_entry"):
+        raise ValueError(ERROR)
     return prepare(payload, **authority)
 
 

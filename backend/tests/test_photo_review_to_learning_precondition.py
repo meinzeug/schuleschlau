@@ -1,6 +1,7 @@
 """Authorization and safe rejection of an unproven mixed-number lesson."""
 
 import hashlib
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -54,8 +55,12 @@ def package_without_graphics(payload):
     }]}, 10, 20, 0)
 
 
-@pytest.mark.parametrize("plan", [False, True], ids=["confirmation-only", "unproven-lesson-rejected"])
-def test_parent_confirms_exact_saved_fraction_photo_before_child_can_plan(api, household, monkeypatch, plan):
+@pytest.mark.parametrize("mode", ["confirmation-only", "unproven-lesson-rejected", "local-lesson-ready"])
+def test_parent_confirms_exact_saved_fraction_photo_before_child_can_plan(api, household, monkeypatch, mode):
+    plan = mode != "confirmation-only"
+    local = mode == "local-lesson-ready"
+    if local:
+        monkeypatch.setattr(worker, "settings", replace(worker.settings, mixed_fraction_entry_enabled=True))
     allow_synthetic_test_transport()
     child = household[1]["id"]
     photo = FIXTURE.read_bytes()
@@ -168,13 +173,17 @@ def test_parent_confirms_exact_saved_fraction_photo_before_child_can_plan(api, h
                 assert projection(db, unit)["explanation_visual_reason"] == "source_changed"
                 assert not question_projection(db, unit, first, closed=True)
                 db.rollback()
-            # The normal worker is deliberately still unmodified.
             worker.process(package_id)
             advance(day)
-            assert calls == 1
+            assert calls == (0 if local else 1)
             reopened = kid.get(f"/api/school-days/{day}").json()
-            assert reopened["preparation"]["status"] == "failed"
-            assert reopened["units"] == []
+            if local:
+                assert reopened["preparation"]["status"] == "ready", reopened["preparation"]
+                [ready] = reopened["units"]
+                assert ready["status"] == "not_started"
+            else:
+                assert reopened["preparation"]["status"] == "failed"
+                assert reopened["units"] == []
             [page_after_failure] = reopened["pages"]
             assert page_after_failure["id"] == material_id
             assert page_after_failure["confirmed"] and page_after_failure["revision"] == revision + 1
@@ -190,10 +199,20 @@ def test_parent_confirms_exact_saved_fraction_photo_before_child_can_plan(api, h
         usage = list(db.scalars(select(Usage)))
         assert {row.job_id for row in usage} == ({job_id, package_id} if plan else {job_id})
         assert all(row.cost_micros == 0 for row in usage)
-        if plan:
-            rejected = db.get(Job, package_id)
-            assert rejected.error_code == "invalid_output"
-            assert rejected.error == "Die Grafik der Teilrunde konnte nicht sicher geprüft werden."
-        assert not list(db.scalars(select(LearningUnit)))
-        assert not list(db.scalars(select(UnitSource)))
+        if local:
+            [ready] = list(db.scalars(select(LearningUnit)))
+            assert ready.school_day_id == day and ready.child_id == child
+            assert ready.active_seconds == 0 and ready.status == "not_started" and ready.model == REVISION
+            [source] = list(db.scalars(select(UnitSource)))
+            assert (source.unit_id, source.material_id, source.revision) == (ready.id, material_id, revision + 1)
+            assert projection(db, ready)["explanation_visual_status"] == "ready"
+            [settled] = [row for row in usage if row.job_id == package_id]
+            assert settled.cost_source == "local" and settled.input_tokens == settled.output_tokens == 0
+        else:
+            if plan:
+                rejected = db.get(Job, package_id)
+                assert rejected.error_code == "invalid_output"
+                assert rejected.error == "Die Grafik der Teilrunde konnte nicht sicher geprüft werden."
+            assert not list(db.scalars(select(LearningUnit)))
+            assert not list(db.scalars(select(UnitSource)))
         assert not list(db.scalars(select(Attempt)))

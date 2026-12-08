@@ -7,6 +7,11 @@ from .visual_references import _hydrate, digest, guard_context, source_binding
 
 
 def checked_snapshot(db, job, plan, receipt):
+    """Expose the exact sidecar for callers that do not publish the unit."""
+    return checked_publication(db, job, plan, receipt)[0]
+
+
+def checked_publication(db, job, plan, receipt):
     """Call before saving a unit, in the same locked publication transaction."""
     payload, authority = _current(db, job, plan)
     output, _ = recheck(receipt, payload, **authority)
@@ -19,9 +24,11 @@ def checked_snapshot(db, job, plan, receipt):
         "digest": authority["reference_digest"],
     }]}
     intro = _hydrate(unit["explanation_steps"], context)
-    by_question = {q["id"]: _hydrate(q["explanation_steps"], context) for q in unit["questions"]}
+    by_question = {q["id"]: _hydrate(q["explanation_steps"] or [], context) for q in unit["questions"]}
     steps = [*intro, *(step for values in by_question.values() for step in values)]
-    return {"source_signature": digest([[source["material_id"], source["revision"], source["content"]]]),
+    snapshot = {"source_signature": digest([[source["material_id"], source["revision"], source["content"]]]),
             "status": "ready", "reason": None, "steps": intro, "question_steps": by_question,
             "source_bindings": [source_binding(source, question_source_bound=True)],
             "receipts": [{"reference": step["reference"], "source_refs": step["source_refs"]} for step in steps]}
+    entry = authority.get("learning_entry")
+    return snapshot, {"learning_entry": entry} if entry else {}

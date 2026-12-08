@@ -1,4 +1,4 @@
-"""Canonical local mixed-number partition. No worker/publication wiring yet."""
+"""Canonical local mixed-number partition with its reserved entry contract."""
 
 import re
 from hashlib import sha256
@@ -12,7 +12,8 @@ ERROR = "Der belegte Einstieg für gemischte Zahlen ist nicht verfügbar."
 RECIPE_VERSION = 2
 
 
-def prepare(payload, *, day_id, day_revision, source_revisions, reference_digest, question_count, has_history):
+def prepare(payload, *, day_id, day_revision, source_revisions, reference_digest, question_count, has_history,
+            learning_entry=None):
     """Build only a fresh two-question partition from the trusted source projection."""
     if (has_history is not False or type(question_count) is not int or question_count != 2
             or not isinstance(reference_digest, str) or not re.fullmatch(r"[a-f0-9]{64}", reference_digest)):
@@ -32,6 +33,8 @@ def prepare(payload, *, day_id, day_revision, source_revisions, reference_digest
             "hints": ["Wie viele vollständige Gruppen kannst du bilden?"], "explanation": explanation,
             "explanation_steps": [_step(proof, explanation, solution=True)],
         })
+    if learning_entry is not None:
+        questions = _respect_entry(learning_entry, group, questions)
     output = PackageOutput.model_validate({"units": [{
         "group_id": group, "subject": "Mathematik", "topic": "Unechte Brüche als gemischte Zahlen",
         "explanation": introduction, "explanation_steps": [_step(proofs[0], introduction, solution=False)],
@@ -43,7 +46,35 @@ def prepare(payload, *, day_id, day_revision, source_revisions, reference_digest
               "source": [proofs[0].material_id, proofs[0].material_revision],
               "group_id": group, "day_revision": day_revision,
               "day_digest": sha256(day_id.encode()).hexdigest()}
+    if learning_entry is not None:
+        from .learning_entry import validate_entry_output
+
+        validate_entry_output({"learning_entry": learning_entry}, output)
     return output, marker
+
+
+def _respect_entry(entry, group, questions):
+    from .learning_entry import CORE, _specs
+
+    units = entry.get("units", [])
+    if len(units) != 1:
+        raise ValueError(ERROR)
+    plan = units[0]
+    if (plan.get("group_id") != group or plan.get("subject") != "Mathematik"
+            or plan.get("allocation_version") != 2 or plan.get("entry_mode") != "prerequisite_probe"):
+        raise ValueError(ERROR)
+    prior, practice = _specs(plan, 2)
+    if (prior.get("role") != "prior_check" or prior.get("reference_id") != "math.fractions.meaning"
+            or prior.get("type") != "short" or practice.get("type") is not None
+            or practice.get("role") != "practice" or prior.get("options") or prior.get("accepted")
+            or not re.fullmatch(r"[1-9][0-9]*/[1-9][0-9]*", prior.get("answer", ""))):
+        raise ValueError(ERROR)
+    numerator, denominator = prior["answer"].split("/")
+    check = {**{key: prior[key] for key in CORE},
+             "hints": ["Schreibe die ausgewählten Teile über die Anzahl aller gleich großen Teile."],
+             "explanation": (f"{numerator} Teile sind ausgewählt. Ein Ganzes hat {denominator} gleich große Teile. "
+                             f"Der Bruch lautet {prior['answer']}.")}
+    return [check, {**questions[0], "id": practice["id"]}]
 
 
 def _step(proof, text, *, solution):

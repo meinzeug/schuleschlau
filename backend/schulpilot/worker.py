@@ -247,6 +247,7 @@ def _process(job_id):
     provider_requested = False
     review_composition = None
     circuit_entry = None
+    mixed_entry = None
     try:
         with DB() as db:
             job = db.get(Job, job_id)
@@ -621,6 +622,18 @@ def _process(job_id):
                 plan = _state(db.get(SchoolDay, job.payload["school_day_id"])).get("package_plan") or {}
                 if len(plan.get("parts", [])) == 1:
                     circuit_entry = entry_plan(payload, novelty_prompts)
+            if (settings.mixed_fraction_entry_enabled and function == "package" and not synthetic
+                    and payload.get("package_partition") == 0 and not previous):
+                from .package_mixed_fraction_authority import prepare_current
+                from .package_mixed_fraction_receipt import ERROR as MIXED_ERROR
+                from .school_preparation import _state
+
+                plan = _state(db.get(SchoolDay, job.payload["school_day_id"])).get("package_plan") or {}
+                try:
+                    mixed_entry = prepare_current(db, job, plan, expected_entry=payload.get("learning_entry"))
+                except ValueError as error:
+                    if error.args != (MIXED_ERROR,):
+                        raise
             if not synthetic or fixture:
                 from .commerce import usage_terms
 
@@ -628,7 +641,7 @@ def _process(job_id):
             # Release the DB transaction before the bounded external request.
             db.rollback()
         groups = payload.get("selected_groups") or []
-        if (function == "package" and payload.get("package_partition") is not None
+        if (mixed_entry is None and function == "package" and payload.get("package_partition") is not None
                 and config_values["provider"] == "openrouter" and not synthetic
                 and len(groups) == 1 and groups[0].get("subject") == "Mathematik"
                 and (payload.get("visual_context") or {}).get("required") is True
@@ -653,7 +666,7 @@ def _process(job_id):
             if fraction_plan is not None:
                 payload = {**payload, "visual_context": {**payload["visual_context"],
                            "package_fraction_plan": copy.deepcopy(fraction_plan)}}
-        if circuit_entry is not None:
+        if circuit_entry is not None or mixed_entry is not None:
             # The deterministic output is built after taking the child lock.
             data = None
         elif synthetic and not fixture:
@@ -769,6 +782,24 @@ def _process(job_id):
                         raise ProviderError("Der belegte Stromkreis-Einstieg wurde geändert. Bitte neu vorbereiten.",
                                             code="invalid_output") from error
                     result = LocalResult(data, 0, 0, 0, cost_source="local")
+                mixed_context = None
+                if mixed_entry is not None:
+                    from .package_mixed_fraction_authority import recheck_current
+                    from .package_mixed_fraction_evidence import REVISION as MIXED_REVISION
+                    from .package_mixed_fraction_receipt import ERROR as MIXED_ERROR
+                    from .providers import Result as LocalResult
+                    from .school_preparation import _state
+
+                    plan = _state(day).get("package_plan") or {}
+                    try:
+                        data, marker = recheck_current(db, job, plan,
+                            {"output": mixed_entry[0], "marker": mixed_entry[1]})
+                    except ValueError as error:
+                        if error.args != (MIXED_ERROR,):
+                            raise
+                        raise ProviderError(MIXED_ERROR, code="invalid_output") from None
+                    mixed_context = {"learning_entry": {"mixed_fraction_entry_local": marker}}
+                    result = LocalResult(data, 0, 0, 0, cost_source="local")
                 if payload.get("package_fraction_plan") is not None:
                     from .package_fraction_reservation import validate_result as validate_fraction_result
 
@@ -798,16 +829,16 @@ def _process(job_id):
                     plan = state["package_plan"]
                     try:
                         state = store_validated_part(state, plan, job.payload["package_partition"], data,
-                            job_id=job.id, provider="local" if circuit_context is not None else config_values["provider"],
-                            model=circuit_entry["revision"] if circuit_context is not None else config_values["model"],
-                            config_revision=config_values["revision"], context=circuit_context if circuit_context is not None else {
+                            job_id=job.id, provider="local" if circuit_context or mixed_context else config_values["provider"],
+                            model=MIXED_REVISION if mixed_context else circuit_entry["revision"] if circuit_context else config_values["model"],
+                            config_revision=config_values["revision"], context=mixed_context or circuit_context or {
                                 **{key: payload[key] for key in ("visual_context", "learning_entry") if key in payload},
                                 **({"catalog_assignment": result.catalog_assignment} if result and result.catalog_assignment else {})})
                     except InvalidPartOutput as error:
                         raise ProviderError("Die erzeugte Teilrunde konnte nicht sicher geprüft werden.",
                                             code="invalid_output") from error
                     try:
-                        if circuit_context is None:
+                        if not circuit_context and not mixed_context:
                             validate_visual_output(db, data, payload)
                     except ValueError as error:
                         raise ProviderError("Die Grafik der Teilrunde konnte nicht sicher geprüft werden.",
