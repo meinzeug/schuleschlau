@@ -113,6 +113,12 @@ und vertraut ausschließlich dem eingebetteten, kurzlebigen Testzertifikat.
   die native Elternoberfläche. Keine Hausaufgaben angelegt. Im Kindzugang
   wurde das Paket bewusst vorbereitet; es war startbereit und hatte noch
   keinen Versuch. Der Lernweg startete erst über „Einheit starten“.
+- Die Aufgabenansicht der zweiten Aufgabe zeigt im Emulator die 9
+  sichtbar über einem waagerechten Bruchstrich und die 4 darunter.
+  Die Lösung ist in der Aufnahme vor dem Absenden nicht sichtbar.
+  Das ist getrennt von der Eingabe mit Schrägstrich geprüft; ein
+  physisches Gerät und tatsächliche Screenreader-Ausgabe waren nicht Teil
+  dieses visuellen Nachweises.
 - Die Zifferntastatur übernahm Zähler und Nenner in der ersten Aufgabe.
   In der zweiten wurden `9/4` und danach `2 1/4` einschließlich
   Leerzeichen und Schrägstrich über die sichtbaren Gboard-Tasten eingegeben.

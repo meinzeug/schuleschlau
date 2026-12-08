@@ -151,8 +151,11 @@ bewertet.
 
 Ein zweiter, gezielter Durchlauf hat den ausdrücklichen Start, die
 unveränderte Vorwissensfrage und die Bruchaufgabe in derselben Kinderansicht
-geprüft. Die Antwort `9/4` war beim Wert richtig, aber nicht in der
-verlangten Form. Die genaue Rückmeldung blieb nach dem Neuladen erhalten.
+geprüft. Vor der Eingabe zeigt die bei 390 Pixeln aufgenommene
+Aufgabe die 9 über einem waagerechten Bruchstrich und die 4 darunter.
+Das leere Antwortfeld und der Barrierefreiheitsbaum geben die Lösung
+nicht vor. Eine tatsächliche Screenreader-Ausgabe wurde nicht geprüft.
+Die Antwort `9/4` war beim Wert richtig, aber nicht in der verlangten Form. Die genaue Rückmeldung blieb nach dem Neuladen erhalten.
 Die Lösung blieb bis dahin verborgen. Nach dem ausdrücklichen erneuten
 Versuch wurde `2 1/4` als richtig bewertet; der Versuch ist als Wiederholung
 hinterlegt und zählt nicht als neuer selbstständiger Erstversuch.

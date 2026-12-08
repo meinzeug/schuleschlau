@@ -396,6 +396,12 @@ try {
         await hasNoSolution();
         assert.equal(await mixedInput.count(),1,'Expected one plain mixed-number field');
         assert.equal(await page.getByRole('textbox',{name:'Zähler',exact:true}).count(),0);
+        // Keep the clean question separately from the free-form typed value and the solution.
+        const prompt = text(/Schreibe 9(?: durch |\s*\/\s*)4 als gemischte Zahl/);
+        await reveal(prompt);
+        const initialTree = await page.locator('body').ariaSnapshot({timeout:5000});
+        assert.doesNotMatch(initialTree, /2 und 1 durch 4|2 1\/4|1 Viertel: 1 von 4 Teilen markiert/);
+        await page.screenshot({path:screens+'/mixed-prompt-390.png'});
         await type('Deine Antwort','9/4');
         let result=await sendAnswer(practice,'9/4');
         assert.equal(result.outcome,'incorrect');
