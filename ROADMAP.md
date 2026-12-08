@@ -357,9 +357,18 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     gestartet. Die native Tastatur erlaubte Leerzeichen und Schrägstrich;
     `9/4` und `2 1/4` wurden unterschiedlich bewertet. Nach dem Neustart
     war die richtige Rückmeldung erneut sichtbar. Einzelne Verbindungswarnungen
-    waren über Neuabruf behebbar; die Ursache bleibt offen. Physisches Gerät,
-    Elternoberfläche auf Android und externe Bilderkennung nicht mitabgenommen.
+    waren über Neuabruf behebbar; die Ursache bleibt offen. Dieser Lauf
+    verwendete kein physisches Gerät und keine externe Bilderkennung.
     Siehe `docs/PACKAGE_FRACTION_ANDROID_ACCEPTANCE.md`.
+
+  - [x] **Dasselbe Mathefoto separat in der nativen Elternansicht prüfen.**
+    Im isolierten Android-35-Nachtest gab der Kindzugang eine künstliche
+    Seite ab. Ein getrennt angemeldeter Elternzugang öffnete dieselbe Seite
+    und bestätigte sie über „Stimmt, weiter“. Eine Seite war geprüft,
+    die gespeicherte Revision stieg genau einmal. Es entstand kein
+    Pflichtauftrag und keine Lernrunde. Verbindungswarnungen beim Öffnen
+    ließen sich über die vorhandenen Lesewege überwinden; die Ursache
+    und ein störungsfreier Durchlauf bleiben offen.
 
   - [x] **Status automatischer Einzelheft-Runden im Lernbereich zeigen.**
     Wartende und laufende Vorbereitungen werden als solche angezeigt;

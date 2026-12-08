@@ -128,6 +128,27 @@ und vertraut ausschließlich dem eingebetteten, kurzlebigen Testzertifikat.
   bleiben offen. Es gab keinen externen KI-Aufruf; ein separater
   Rückblickauftrag blieb ungestartet. Testpaket und Weiterleitung entfernt.
 
-Die Elternbedienung auf Android, echte Kamerabilder auf einem physischen
-Gerät und die Stabilität des Emulator-Testtransports sind damit weiterhin
-keine abgeschlossenen Punkte. Ein responsiver Browsertest ersetzt sie nicht.
+## Separater nativer Elternlauf am 08.12.2026
+
+- Quellstand des QA-Builds: `19578a64`. Erneut Android 15/API 35 mit
+  frischem Pixel-6-Profil, genau einem künstlichen Foto und abgeschotteter
+  lokaler HTTPS-API. Der Kindzugang gab das ausgewählte Foto über die
+  App ab. Genau eine Seite und ein simulierter Erkennungsauftrag waren
+  gespeichert; in diesem Nachtest wurde nicht erneut zugeschnitten.
+- Das Kind wurde regulär abgemeldet. Ein anderes, künstliches
+  Elternkonto meldete sich in der App an. Die Heftmeldung verwies auf
+  genau diesen Schultag. Der Einstieg über den Heftbereich zeigte die
+  ausgewählte Seite und den erkannten Beispieltext. Nach „Stimmt,
+  weiter“ zeigte die Oberfläche „1 geprüft“. In der Datenbank stieg die
+  Revision einmal; es gab keine Hausaufgaben, keine Pflichtaufträge
+  und keine gestartete oder gespeicherte Lernrunde.
+- Die Verbindungswarnung ließ sich im Kindzugang beim Öffnen des
+  Schultags reproduzieren. „Heutigen Stand prüfen“ öffnete die richtige
+  Fotoansicht; die lokale HTTPS-API war parallel erreichbar.
+  Auch in der Elternansicht erschienen vor dem erfolgreichen Zugriff
+  zeitweise Ladehinweise. Die Zähler des damaligen Builds erfassten den
+  Schultag noch unter „sonstige Anfragen“: kein Nachweis einzelner
+  fehlerhafter oder nicht eingegangener Aufrufe. Die Ursache bleibt offen.
+- Testpaket, Weiterleitung, Emulator und Testdaten wurden entfernt.
+  Echte Kamerabilder auf einem physischen Gerät, externe Bilderkennung
+  und die Stabilität des Emulator-Testtransports bleiben offen.
