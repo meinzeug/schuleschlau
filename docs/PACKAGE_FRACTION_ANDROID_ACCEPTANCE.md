@@ -52,6 +52,12 @@ und vertraut ausschließlich dem eingebetteten, kurzlebigen Testzertifikat.
    `fixture-ready.json` belegt, dass die lokale Test-API gestartet ist,
    nicht dass ein Gerät verbunden, eine Seite verarbeitet oder der Ablauf
    abgenommen wurde. Mit `fixture-stop` sauber beenden.
+   Beim Beenden enthält `fixture-transport.json` ausschließlich aggregierte
+   Zähler für das Laden der Einheit, das Laden der Sitzung, das Prüfen einer
+   Antwort sowie sonstige Anfragen. Ein 2xx-Zähler belegt eine vollständig
+   an den lokalen HTTP-Server übergebene Antwort, nicht den Empfang durch
+   Android. Eine Anfrage, die vor HTTP scheitert, wird nicht erfasst.
+   Keine IDs, URLs, Zugangsdaten, Fehlertexte oder Anfrageinhalte schreiben.
 3. Das getrennte Direct-Debug-Paket mit
    `ORG_GRADLE_PROJECT_syntheticUpdateProbe=true`, Ziel
    `qa/fraction_device_main.dart`, `API_URL=https://127.0.0.1:18443/api`
