@@ -332,6 +332,16 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     legt keine KI-Aufträge oder Kosten an und belegt weder Texterkennung noch
     die Erstellung oder Anzeige einer Lernrunde.
 
+  - [x] **Foto direkt aus dem Matheheft zur Elternprüfung übergeben.**
+    Im Mobilbrowser öffnet der Foto-Knopf im Matheheft den Upload desselben
+    Kindes. Das ausgewählte und zugeschnittene künstliche Bild landet genau
+    einmal am richtigen Schultag. Nach simulierter Erkennung ist noch keine
+    Lernrunde verfügbar. Eine getrennte Elternsitzung bestätigte über die
+    sichtbare Oberfläche genau diese Revision; Beispiele wurden nicht als
+    verbindliche Hausaufgaben gespeichert. Danach war die lokale Lernrunde
+    mit gültiger Quelle startbereit, ohne sie zu starten. Das belegt keine
+    echte Bilderkennung, Geräteabnahme oder allgemeine Themenabdeckung.
+
   - [x] **Status automatischer Einzelheft-Runden im Lernbereich zeigen.**
     Wartende und laufende Vorbereitungen werden als solche angezeigt;
     bestehende passende Jobs öffnen ihre Statusseite. Nach einem Fehler führt
@@ -3139,6 +3149,16 @@ Bestandteil des bestehenden Buildvertrags.
     des aktuellen Zeigers, werden weder Migration noch Schreibdienste
     gestartet. Eine echte Stromausfall- oder Produktionsprüfung wurde
     damit nicht durchgeführt.
+
+  - [x] **Bereits vermerkten Abbruch vor weiteren Aktivierungsschritten prüfen.**
+    Abbruch und Änderung der Release-Zeiger werden durch dieselbe Sperre
+    geordnet. Tests mit dem tatsächlichen Aktivierungsskript und simulierten
+    Systemdiensten belegen die Grenzen vor dem Zeigerwechsel sowie vor und
+    nach der Migration. Bei bereits erkanntem Abbruch gibt es keinen neuen
+    Start der Schreibdienste; Marker und Sperre bleiben zur Wiederherstellung
+    bestehen. Bereits laufende Betriebssystembefehle lassen sich dadurch
+    nicht rückwirkend stoppen. Probe mit tatsächlichem Verbindungsabbruch und
+    echten Diensten bleibt separat offen; kein Produktionswechsel.
 
   - [x] **Ausgangsrelease beim Versionswechsel eindeutig binden.**
     Verschachtelte, umgeleitete oder nicht vertrauenswürdige Verzeichnisse
