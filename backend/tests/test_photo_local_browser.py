@@ -11,6 +11,7 @@ import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -223,6 +224,12 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
                         if review_seen:
                             if browser_parent:
                                 _assert_browser_parent_review(parent_api, observed['upload'])
+                                # Reproduce the observed Berlin midnight boundary
+                                # without depending on the runner clock.
+                                with DB() as db:
+                                    previous_day = date.fromisoformat(db.get(SchoolDay, observed['upload']['day']).school_date)
+                                next_day = previous_day + timedelta(days=1)
+                                monkeypatch.setattr('schulpilot.school_day.local_day', lambda _child: next_day)
                             else:
                                 _confirm_browser_photo(parent_api, observed['upload'])
                             (tmp_path / 'photo-confirmed').touch()

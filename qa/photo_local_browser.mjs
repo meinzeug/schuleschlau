@@ -484,7 +484,8 @@ try {
       await page.screenshot({path:screens+'/double-photo-ready-390.png'});
       if (solveMixed) await solveReadyMixed();
     } else {
-    await open('/after-school/'+child);
+    const uploadedDay = '/after-school/' + child + '?day=' + uploads[0].day;
+    await open(uploadedDay);
     const home = page.getByRole('button',{name:'Zur Startseite',exact:true});
     // A hard reload can render the canvas before Flutter's semantics toggle
     // exists. Wait for the user-facing control, not just the canvas.
@@ -505,7 +506,8 @@ try {
       phase='mixed-package-request';
       await writeFile(screens+'/review-seen','',{mode:0o600});
       await expectFile(screens+'/photo-confirmed');
-      await open('/after-school/'+child);
+      // Continue this upload's day, not the current day after a midnight rollover.
+      await open(uploadedDay);
       const response=page.waitForResponse(r=>r.request().method()==='POST'
         && new URL(r.url()).pathname==='/api/school-days/'+uploads[0].day+'/prepare');
       response.catch(()=>{});
