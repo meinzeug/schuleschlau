@@ -8,12 +8,18 @@ from conftest import HEADERS
 from fastapi.testclient import TestClient
 from photo_browser_processing_fixture import MixedFractionReading
 from schulpilot import providers, worker
-from schulpilot.db import DB, Attempt, Job, LearningUnit, Material, UnitSource, Usage
+from schulpilot.db import DB, Attempt, Job, LearningUnit, Material, SchoolDay, UnitSource, Usage
 from schulpilot.main import app
+from schulpilot.package_mixed_fraction_authority import prepare_current, recheck_current
+from schulpilot.package_mixed_fraction_evidence import REVISION
+from schulpilot.package_mixed_fraction_receipt import ERROR
+from schulpilot.package_mixed_fraction_snapshot import checked_snapshot
 from schulpilot.package_prepared_graphics import compile_candidates
 from schulpilot.providers import Result
-from schulpilot.school_preparation import advance
+from schulpilot.school_preparation import _state, advance
 from schulpilot.source_lineage_models import SourceRevision
+from schulpilot.visual_reference_models import UnitVisualSnapshot
+from schulpilot.visual_references import projection, question_projection
 from sqlalchemy import select
 from test_school_day import allow_synthetic_test_transport
 
@@ -127,6 +133,42 @@ def test_parent_confirms_exact_saved_fraction_photo_before_child_can_plan(api, h
             package_id = next_preparation["job"]["id"]
             with DB() as db:
                 assert worker.claim(db) == package_id
+            with DB() as db:
+                job = db.get(Job, package_id)
+                private_plan = _state(db.get(SchoolDay, day))["package_plan"]
+                output, marker = prepare_current(db, job, private_plan)
+                [validated_unit] = output["units"]
+                assert len(validated_unit["questions"]) == 2 and marker["source"] == [material_id, revision + 1]
+                receipt = {"output": output, "marker": marker}
+                assert recheck_current(db, job, private_plan, receipt) == (output, marker)
+                with pytest.raises(ValueError, match=ERROR):
+                    recheck_current(db, job, private_plan, {**receipt, "marker": {**marker, "source": [material_id, revision]}})
+                snapshot = checked_snapshot(db, job, private_plan, receipt)
+                # Preview an isolated would-be saved unit, never commit it in this test.
+                unit = LearningUnit(child_id=child, school_day_id=day, material_id=material_id,
+                                    provider="local", model=REVISION, **{
+                                        k: v for k, v in validated_unit.items() if k not in {"group_id", "explanation_steps"}
+                                    })
+                db.add(unit)
+                db.flush()
+                db.add(UnitSource(unit_id=unit.id, material_id=material_id, revision=revision + 1))
+                db.add(UnitVisualSnapshot(unit_id=unit.id, **snapshot))
+                db.flush()
+                assert unit.status == "not_started" and unit.active_seconds == 0
+                first = unit.questions[0]
+                intro = projection(db, unit)
+                assert intro["explanation_visual_status"] == "ready"
+                assert len(intro["explanation_steps"][0]["presentation"]["blocks"]) == 1
+                assert not question_projection(db, unit, first, hints=3)
+                [solution] = question_projection(db, unit, first, closed=True)
+                assert [block["numbers"] for block in solution["presentation"]["blocks"]] == [[4, 4], [4, 4], [1, 4]]
+                assert all("source_excerpt" not in block for block in solution["presentation"]["blocks"])
+                db.get(Material, material_id).revision += 1
+                db.flush()
+                assert projection(db, unit)["explanation_visual_reason"] == "source_changed"
+                assert not question_projection(db, unit, first, closed=True)
+                db.rollback()
+            # The normal worker is deliberately still unmodified.
             worker.process(package_id)
             advance(day)
             assert calls == 1

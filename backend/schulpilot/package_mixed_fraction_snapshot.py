@@ -1,0 +1,27 @@
+"""Private source-bound visualization for the deterministic mixed-number partition."""
+
+from .package_mixed_fraction_authority import _current
+from .package_mixed_fraction_receipt import RECIPE_VERSION, recheck
+from .unit_fraction_compositions import RECIPE
+from .visual_references import _hydrate, digest, guard_context, source_binding
+
+
+def checked_snapshot(db, job, plan, receipt):
+    """Call before saving a unit, in the same locked publication transaction."""
+    payload, authority = _current(db, job, plan)
+    output, _ = recheck(receipt, payload, **authority)
+    [unit] = output["units"]
+    context = payload["visual_context"]
+    [source] = context["sources"]
+    guard_context(db, job.child_id, context)
+    context = {**context, "references": [*context["references"], {
+        "id": RECIPE, "version": RECIPE_VERSION, "subject": "Mathematik", "kind": "fraction",
+        "digest": authority["reference_digest"],
+    }]}
+    intro = _hydrate(unit["explanation_steps"], context)
+    by_question = {q["id"]: _hydrate(q["explanation_steps"], context) for q in unit["questions"]}
+    steps = [*intro, *(step for values in by_question.values() for step in values)]
+    return {"source_signature": digest([[source["material_id"], source["revision"], source["content"]]]),
+            "status": "ready", "reason": None, "steps": intro, "question_steps": by_question,
+            "source_bindings": [source_binding(source, question_source_bound=True)],
+            "receipts": [{"reference": step["reference"], "source_refs": step["source_refs"]} for step in steps]}
