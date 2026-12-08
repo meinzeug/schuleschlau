@@ -95,3 +95,55 @@ def test_source_excerpt_and_result_bars_do_not_appear_before_answer_closes():
     bars = public_presentation(result, closed=True)["blocks"]
     assert [bar["numbers"] for bar in bars] == [[4, 4], [4, 4], [1, 4]]
     assert all(bar["disclosure"] == "solution" and "source_excerpt" not in bar for bar in bars)
+
+
+OCR_EXAMPLES = (
+    "Unechte Brüche als gemischte Zahlen\n\n"
+    r"\(\frac{9}{4} = 2\) GANZE UND 1 VIERTEL"
+    "\n\n"
+    r"\(\frac{7}{4} = 1\) GANZES UND 3 VIERTEL"
+)
+
+
+def test_literal_live_notebook_format_builds_exact_proofs_without_rewriting_source():
+    value = payload()
+    value["visual_context"]["sources"][0]["content"] = OCR_EXAMPLES
+    before = deepcopy(value)
+    first, second = compile(value)
+    assert first.excerpt == r"\(\frac{9}{4} = 2\) GANZE UND 1 VIERTEL"
+    assert first.solution_bars() == ((4, 4), (4, 4), (1, 4))
+    assert second.excerpt == r"\(\frac{7}{4} = 1\) GANZES UND 3 VIERTEL"
+    assert second.solution_bars() == ((4, 4), (3, 4))
+    assert value == before
+
+
+@pytest.mark.parametrize("old,new", [
+    ("1 VIERTEL", "2 VIERTEL"), ("1 VIERTEL", "1 DRITTEL"),
+    ("1 VIERTEL", "1"), ("1 VIERTEL", "1 VIERTEL + 1/4"),
+    ("1 VIERTEL", "1\nVIERTEL"), ("7}{4}", "−7}{4}"),
+    ("GANZES", "GANZE"), ("7}{4}", "9}{4}"),
+    ("1 VIERTEL", "1 VIERTEL oder 1 DRITTEL"),
+])
+def test_literal_live_notebook_format_rejects_misread_or_ambiguous_values(old, new):
+    value = payload()
+    value["visual_context"]["sources"][0]["content"] = OCR_EXAMPLES.replace(old, new)
+    assert compile(value) == ()
+
+
+def test_old_proofs_stay_identical_when_a_new_format_precedes_them():
+    value = payload()
+    source = value["visual_context"]["sources"][0]
+    source["content"] = OCR_EXAMPLES + "\n\n" + source["content"]
+    # Preserve the old replay rule for this exact already-saved snapshot.
+    import re
+
+    from schulpilot.package_mixed_fraction_evidence import REVISION, _digest
+
+    [first, second] = compile(value)
+    for proof in (first, second):
+        match = re.search(re.escape(proof.excerpt), source["content"])
+        assert match is not None
+        shape = [REVISION, value["package_plan_digest"], 0, DAY, 3, "g1", _digest(source),
+                 match.start(), match.end()]
+        assert proof.proof_id == "pmf_" + _digest(shape)[:24]
+        assert not proof.excerpt.startswith("\\")

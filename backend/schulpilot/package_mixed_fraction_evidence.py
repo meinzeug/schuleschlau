@@ -23,6 +23,46 @@ EQUATION = re.compile(
 )
 
 
+# The two notebook transcribers can preserve a fraction as inline LaTeX
+# with the remainder written as German words outside the math delimiter.
+# Match whole literal lines, never complete a partially read equation.
+_DENOMINATOR_WORDS = {
+    "halb": 2, "halbe": 2, "drittel": 3, "viertel": 4,
+    "fünftel": 5, "sechstel": 6, "siebtel": 7, "achtel": 8,
+    "neuntel": 9, "zehntel": 10, "elftel": 11, "zwölftel": 12,
+}
+_OCR_MIXED_LINE = re.compile(
+    r"^[^\S\n]*"
+    r"(?P<quote>\\\([ \t]*\\(?:d?frac)\{(?P<n>[1-9][0-9]?)\}\{(?P<d>[1-9][0-9]?)\}"
+    r"[ \t]*=[ \t]*(?P<whole>[1-3])[ \t]*\\\)[ \t]+(?P<whole_word>Ganzes?)"
+    r"[ \t]+und[ \t]+(?P<rest>[1-9][0-9]?)[ \t]+(?P<rest_word>"
+    + "|".join(_DENOMINATOR_WORDS)
+    + r"))[.!]?[ \t]*$",
+    re.MULTILINE | re.IGNORECASE,
+)
+
+
+def _literal_candidates(text):
+    legacy = [
+        (*map(int, match.groups()), match.start(), match.end(), match.group())
+        for match in EQUATION.finditer(text)
+        if not (re.search(r"[+=−–-]\s*$", text[:match.start()])
+                or re.match(r"\s*[+=−–*/-]", text[match.end():]))
+    ]
+    # A legacy proof can be replayed byte-for-byte, even if a page also
+    # contains newer recognized notation. Never modify a saved proof.
+    if len(legacy) >= 2:
+        return legacy
+    candidates = list(legacy)
+    for match in _OCR_MIXED_LINE.finditer(text):
+        n, d, q, r = (int(match[name]) for name in ("n", "d", "whole", "rest"))
+        if (match["whole_word"].casefold() == "ganzes") != (q == 1):
+            continue
+        candidates.append((n, d, q, r, _DENOMINATOR_WORDS[match["rest_word"].casefold()],
+                           *match.span("quote"), match["quote"]))
+    return sorted(candidates, key=lambda row: row[5])
+
+
 @dataclass(frozen=True)
 class Evidence:
     proof_id: str
@@ -75,17 +115,13 @@ def compile_evidence(payload, *, day_id, day_revision, source_revisions):
             or not isinstance(text, str) or not isinstance(topic, str) or not eligible(source)):
         return ()
     rows, seen = [], set()
-    for match in EQUATION.finditer(text):
-        n, d, q, r, rest_d = map(int, match.groups())
-        if re.search(r"[+=−–-]\s*$", text[:match.start()]) or re.match(r"\s*[+=−–*/-]", text[match.end():]):
-            continue
+    for n, d, q, r, rest_d, start, end, excerpt in _literal_candidates(text):
         if not (1 < d <= 24 and rest_d == d and 0 < r < d and divmod(n, d) == (q, r)):
             return ()  # A conflicting explicit equation requires review, not a partial proof.
         value = Fraction(n, d)
         if value not in seen:
-            excerpt = match.group()
             proof_id = "pmf_" + _digest([REVISION, plan, partition, day_id, day_revision, group,
-                                         _digest(source), match.start(), match.end()])[:24]
+                                         _digest(source), start, end])[:24]
             rows.append(Evidence(proof_id, mid, rev, ref, excerpt, n, d, q, r))
             seen.add(value)
     return tuple(rows[:2]) if len(rows) >= 2 else ()  # Do not duplicate or invent the second task.
