@@ -164,3 +164,15 @@ Die Fächerabrufe wurden in diesem Lauf noch nicht separat gezählt. Die
 Testdatenbank enthielt keine abgegebene Seite und keinen Erkennungsauftrag.
 Der andere Port verhinderte das Symptom nicht; weder die Ursache noch
 die Stabilität auf einem physischen Gerät ist damit geklärt.
+
+## Abgrenzung beim nächsten Transportvergleich
+
+Nur der separate QA-Einstieg kann für Schultag und Fächerliste die festen
+`SchoolQaHttp`-Marken für Beginn, empfangene Antwort-Header und bekannte
+Fehlerklassen ausgeben. Die reguläre App verwendet diesen Client nicht.
+Nur diese Marken aus dem Geräteprotokoll übernehmen; weder die komplette
+Ausgabe noch URLs, Kennungen, Zugangsdaten, Fehlertexte oder Inhalte
+speichern. Ein Header belegt nicht den Empfang des Antwortinhalts.
+Die getrennten Serverzähler belegen HTTP-Eingang und Übergabe an den
+lokalen Server, nicht ob Android die Antwort verarbeitet hat. Der
+Testclient wiederholt keine Anfragen und verändert die Antworten nicht.

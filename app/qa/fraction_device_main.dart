@@ -3,7 +3,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 import 'package:schulpilot/main.dart' as app;
+
+import 'fraction_transport_trace.dart';
 
 class _FixtureTrust extends HttpOverrides {
   final SecurityContext trust;
@@ -32,5 +36,15 @@ Future<void> main() async {
   }
   final trust = SecurityContext(withTrustedRoots: false)
     ..setTrustedCertificatesBytes(base64.decode(certificate));
-  await HttpOverrides.runWithHttpOverrides(app.main, _FixtureTrust(trust));
+  await HttpOverrides.runWithHttpOverrides(
+    () => http.runWithClient(
+      app.main,
+      () => FractionTransportTraceClient(
+        IOClient(HttpClient()),
+        endpoint,
+        (line) => debugPrint(line),
+      ),
+    ),
+    _FixtureTrust(trust),
+  );
 }
