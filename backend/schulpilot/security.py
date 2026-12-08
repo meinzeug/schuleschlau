@@ -189,41 +189,54 @@ def admin(p=Depends(authenticated)):
     return p
 
 
-def family_access(db, p, family_id=None, write=False, owner=False):
+def family_access(db, p, family_id=None, write=False, owner=False, *, fresh=False):
     if p.user.role != "parent":
         raise HTTPException(403, "Nur für Eltern verfügbar.")
     query = select(Membership).where(Membership.user_id == p.user.id)
     if family_id:
         query = query.where(Membership.family_id == family_id)
+    if fresh:
+        query = query.execution_options(populate_existing=True)
     memberships = list(db.scalars(query))
     if len(memberships) != 1:
         raise HTTPException(404, "Familie nicht gefunden; gegebenenfalls Familie auswählen.")
     membership = memberships[0]
     if (owner and membership.permission != "owner") or (write and membership.permission == "view"):
         raise HTTPException(403, "Diese Familienberechtigung erlaubt keine Änderung.")
-    family = db.get(Family, membership.family_id)
+    family = db.get(Family, membership.family_id, populate_existing=fresh)
     if family.expires and family.expires < now():
         raise HTTPException(410, "Dieser synthetische Testraum ist abgelaufen.")
     return family, membership
 
 
-def child_access(db, p, child_id, write=False):
-    child = db.get(Child, child_id)
+def child_access(db, p, child_id, write=False, *, fresh=False):
+    child = db.get(Child, child_id, populate_existing=fresh)
     if not child:
         raise HTTPException(404, "Kind nicht gefunden.")
     if p.user.role == "child":
         if child.user_id != p.user.id:
             raise HTTPException(404, "Kind nicht gefunden.")
     elif p.user.role == "parent":
-        family_access(db, p, child.family_id, write=write)
+        family_access(db, p, child.family_id, write=write, fresh=fresh)
     else:
         audit(db, p.user.id, "admin.private_access_denied", "private-learning-resource")
         db.commit()
         raise HTTPException(403, "Administratoren haben keinen Zugriff auf private Lerninhalte.")
-    family = db.get(Family, child.family_id)
+    family = db.get(Family, child.family_id, populate_existing=fresh)
     if family.expires and family.expires < now():
         raise HTTPException(410, "Dieser Testraum ist abgelaufen.")
     return child
+
+
+def lock_daily_capture_child(db, p, child_id):
+    """Lock the child before writing or returning the daily capture state."""
+    role = p.user.role
+    child_access(db, p, child_id, write=role == "parent")
+    db.execute(update(Child).where(Child.id == child_id).values(grade=Child.grade))
+    lock_session_after_child(db, p.user.id, p.session.id)
+    if p.user.role != role:
+        raise HTTPException(403, "Dieser Zugang hat sich geändert. Bitte erneut anmelden.")
+    return child_access(db, p, child_id, write=role == "parent", fresh=True)
 
 
 def own_child(db, p):

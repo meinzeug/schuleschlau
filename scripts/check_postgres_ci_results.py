@@ -95,6 +95,12 @@ REQUIRED_LIFECYCLE_TESTS = {
     ("backend.tests.test_learning_controller", f"test_waiting_round_feedback_requires_current_child_session[{change}]")
     for change in ("revoked", "expired")
 } | {
+    ("backend.tests.test_daily_capture_authority", f"test_waiting_daily_capture_requires_current_actor[{scenario}]")
+    for scenario in (
+        "child_check_in-revoked-401", "child_begin-revoked-401", "parent_begin-revoked-401",
+        "parent_resume-revoked-401", "parent_resume-view_only-403", "child_begin-family_expired-410",
+    )
+} | {
     ("backend.tests.test_adaptive_plan", f"test_waiting_adaptive_retry_rechecks_current_session[{replay}]")
     for replay in (False, True)
 } | {

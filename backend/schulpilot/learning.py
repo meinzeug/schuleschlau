@@ -31,7 +31,16 @@ from .db import (
     now,
 )
 from .families import child_data
-from .security import authenticated, child_access, child_user, digest, own_child, parent, rate_limit
+from .security import (
+    authenticated,
+    child_access,
+    child_user,
+    digest,
+    lock_daily_capture_child,
+    own_child,
+    parent,
+    rate_limit,
+)
 
 router = APIRouter(tags=["Lernen und Planung"])
 
@@ -1220,8 +1229,7 @@ def capture_status(db, child, current_plan):
 
 @router.post("/children/{child_id}/day-check-in")
 def no_new_pages(child_id: str, p=Depends(child_user), db=Depends(get_db)):
-    child = child_access(db, p, child_id)
-    db.execute(update(Child).where(Child.id == child.id).values(grade=Child.grade))
+    child = lock_daily_capture_child(db, p, child_id)
     day = local_day(child).isoformat()
     existing = db.scalar(
         select(Activity.id)

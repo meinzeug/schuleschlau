@@ -28,7 +28,7 @@ from .fixtures import DAY_FIXTURE_IDS, worksheet
 from .learning import local_day, material_data, plan, record, unit_data
 from .materials import enqueue, lock_material_units
 from .providers import ProviderError, config_for_function, external_allowed
-from .security import authenticated, child_access, rate_limit
+from .security import authenticated, child_access, lock_daily_capture_child, rate_limit
 
 router = APIRouter(tags=["Nach der Schule"])
 MAX_PAGES = 24
@@ -245,8 +245,7 @@ def today(child_id: str, p=Depends(authenticated), db=Depends(get_db)):
 
 @router.post("/children/{child_id}/school-day/today", status_code=201)
 def begin(child_id: str, p=Depends(authenticated), db=Depends(get_db)):
-    child = child_access(db, p, child_id, write=p.user.role == "parent")
-    db.execute(update(Child).where(Child.id == child.id).values(grade=Child.grade))
+    child = lock_daily_capture_child(db, p, child_id)
     day = db.scalar(
         select(SchoolDay).where(SchoolDay.child_id == child.id, SchoolDay.school_date == local_day(child).isoformat())
     )
