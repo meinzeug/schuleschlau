@@ -30,9 +30,9 @@ try:
 except ImportError:
     from deploy.activation_health import expected_commit, require_stopped_writers, wait_for_release
 try:
-    from stage_release import RELEASE_ID, activation_target
+    from stage_release import RELEASE_ID, activation_checkpoint, activation_target
 except ImportError:
-    from deploy.stage_release import RELEASE_ID, activation_target
+    from deploy.stage_release import RELEASE_ID, activation_checkpoint, activation_target
 try:
     from first_install_guard import previous_release, read_first_environment, verify_first_install
 except ImportError:
@@ -248,7 +248,10 @@ def checked_backup():
 
 operation = "activate" if token else "rollback"
 try:
-    with release_operation(base, operation, release_id, token=token, stage="activating"):
+    with release_operation(base, operation, release_id, token=token, stage="activating") as lease:
+        def checkpoint(effect=None):
+            return activation_checkpoint(base, lease["token"], release_id, effect=effect)
+
         # The target could have disappeared after the initial check. In a
         # rollback the legacy-prune guard is now in place before we use it.
         if (activation_target(base, release_id) != target_identity
@@ -319,6 +322,7 @@ try:
                 # This uses the old current release and captures work finished while
                 # the worker was draining, before the pointer or schema is changed.
                 require_stopped_writers(run=subprocess.run)
+                checkpoint()
                 checked_backup()
             if not photo_supported and photo_previous.loaded:
                 subprocess.run(["systemctl", "disable", "schulpilot-photo.service"], check=True)
@@ -326,7 +330,7 @@ try:
                 raise RuntimeError("Active release changed during preparation")
             if previous:
                 require_stopped_writers(run=subprocess.run)
-            publish_pointer(current, release)
+            checkpoint(lambda: publish_pointer(current, release))
             for name in UNIT_NAMES:
                 source = release / "deploy" / name
                 if source.is_file():
@@ -371,6 +375,7 @@ try:
             if previous:
                 verify_restore_configuration(release, rollback=rollback_compatible, active=previous, check_interpreter=True)
                 require_stopped_writers(run=subprocess.run)
+            checkpoint()
             if not rollback_compatible:
                 migration_started = True
                 subprocess.run(
@@ -379,6 +384,7 @@ try:
                     env=environment,
                     check=True,
                 )
+            checkpoint()
             if photo_supported:
                 # Start in its own cgroup and verify matching service + decoder +
                 # locked dependencies as the API UID before any new writer starts.
@@ -386,9 +392,11 @@ try:
                 start_candidate(release)
             # A failed restart can still have started one writer. SQL schema equality
             # cannot prove compatibility with JSON formats persisted by the new code.
+            checkpoint()
             new_writers_may_have_started = True
             subprocess.run(["systemctl", "restart", "schulpilot-api", "schulpilot-worker"], check=True)
             wait_for_release(release, release_id, source_commit)
+            checkpoint()
             # These change enabled/active timer state. Only do so once new writers may
             # have run: earlier failures can then restore the old service definitions
             # without having to guess the operator's previous timer configuration.
@@ -401,11 +409,12 @@ try:
             subprocess.run(["systemctl", "enable", *enable_services], check=True)
             subprocess.run(["systemctl", "start", *timers], check=True)
             wait_for_release(release, release_id, source_commit)
+            checkpoint()
             subprocess.run(["systemctl", "reload", "caddy"], check=True)
             if previous and previous != release:
                 if active_release_identity(releases, previous) != previous_identity:
                     raise RuntimeError("Active release changed before its rollback pointer was published")
-                publish_pointer(prior, previous)
+                checkpoint(lambda: publish_pointer(prior, previous))
             if token:
                 update_lock(base, token, stage="activated", release_id=release_id)
             print("SCHULPILOT activated: " + release_id)

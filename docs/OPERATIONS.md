@@ -249,6 +249,15 @@ nachträglich sperren. Den Rückweg über das aktuell aktive Skript ausführen,
 nicht über eine historische Kopie. Bei einem abgebrochenen Rückweg Marker und
 Lease erst nach Prüfung von Prozessen und Releasezustand manuell auflösen.
 
+Bei einer als unterbrochen markierten Aktivierung verweigert das aktuelle
+Skript weitere Zeigerwechsel. Abbruchmarkierung und Zeigerwechsel werden durch
+dieselbe Sperre geordnet: Wurde der Zeiger kurz vorher schon gewechselt,
+bleibt der neue Zeiger bestehen und ist noch kein Abnahmenachweis. Vor der
+Migration und dem Dienststart wird die Freigabe erneut geprüft. Ein bereits
+gestarteter Systembefehl lässt sich dadurch nicht rückwirkend abbrechen.
+Bei unklarem Ausgang Dienste, Schema und Zeiger getrennt prüfen; die
+Sperre bleibt zur geordneten Wiederherstellung erhalten.
+
 ```bash
 ssh dorfspy 'python3 /opt/schulpilot/current/deploy/activate.py <vorherige-release-id> --rollback-compatible'
 ```

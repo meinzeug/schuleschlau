@@ -328,3 +328,64 @@ def test_web_rsync_removes_group_write_without_breaking_readability(root, tmp_pa
     assert stat.S_IMODE((dest / 'index.html').stat().st_mode) == 0o644
     assert stat.S_IMODE((dest / 'executable').stat().st_mode) & 0o111
     stage.publish(root, RELEASE, owner, token=token, public_gid=group)
+
+
+def test_interrupted_activation_never_executes_a_later_pointer_write(root):
+    token = stage.acquire_lock(root, 'deploy', RELEASE, stage='activating')['token']
+    target = root / 'releases' / CURRENT
+    current = root / 'current'
+    old_inode = current.lstat().st_ino
+    with pytest.raises(stage.ReleaseLockError, match='no longer permits'):
+        stage.activation_checkpoint(root, 'another-token', RELEASE)
+    stage.abort(root, RELEASE, token=token)
+    with pytest.raises(stage.ReleaseLockError, match='no longer permits'):
+        stage.activation_checkpoint(root, token, RELEASE, effect=lambda: current.unlink())
+    assert current.resolve() == target and current.lstat().st_ino == old_inode
+    assert stage.check_lock(root)['stage'] == 'interrupted'
+
+
+def test_pointer_effect_and_abort_are_serialized(root):
+    token = stage.acquire_lock(root, 'deploy', RELEASE, stage='activating')['token']
+    entered = threading.Event()
+    abort_called = threading.Event()
+    abort_finished = threading.Event()
+    resume = threading.Event()
+    order = []
+
+    def effect():
+        entered.set()
+        assert resume.wait(5)
+        order.append('pointer')
+
+    def abort():
+        assert entered.wait(5)
+        abort_called.set()
+        stage.abort(root, RELEASE, token=token)
+        abort_finished.set()
+        order.append('abort')
+
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        pointer = pool.submit(stage.activation_checkpoint, root, token, RELEASE, effect=effect)
+        aborter = pool.submit(abort)
+        try:
+            assert abort_called.wait(5)
+            assert not abort_finished.wait(.1)
+        finally:
+            resume.set()
+        pointer.result(timeout=5)
+        aborter.result(timeout=5)
+    assert order == ['pointer', 'abort']
+    with pytest.raises(stage.ReleaseLockError, match='no longer permits'):
+        stage.activation_checkpoint(root, token, RELEASE)
+
+
+def test_current_rollback_holder_can_checkpoint(root):
+    with stage.release_operation(root, 'rollback', PREVIOUS, stage='activating') as lease:
+        replacement = root / 'current.pending'
+        replacement.symlink_to(root / 'releases' / PREVIOUS)
+        stage.activation_checkpoint(root, lease['token'], PREVIOUS, effect=lambda: replacement.replace(root / 'current'))
+        assert (root / 'current').resolve() == root / 'releases' / PREVIOUS
+        assert (root / 'releases/.deploy-in-progress').is_file()
+    assert stage.check_lock(root) is None

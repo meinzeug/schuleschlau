@@ -345,6 +345,26 @@ def update_lock(
 
 
 @_serialize_lock_mutation
+def activation_checkpoint(base: Path, token: str, release_id: str, *, effect=None, owner: int | None = None):
+    """Reject an interrupted activation; optionally serialize a short pointer write.
+
+    Never pass a subprocess or anything that can wait on another deployment
+    step as the effect. The lock must stay available for the disconnect handler.
+    """
+    _check_id(release_id)
+    owner = _resolve_owner(base, owner)
+    existing = _read_lock_file(base / '.deploy.lock', owner)
+    if (not existing or not token or existing.get('token') != token
+            or existing.get('release_id') != release_id
+            or existing.get('holder_pid') != os.getpid()
+            or existing.get('operation') not in ('deploy', 'activate', 'rollback')
+            or existing.get('stage') != 'activating'):
+        raise ReleaseLockError('Activation lease no longer permits changes; inspect interruption before recovery')
+    if effect is not None:
+        return effect()
+
+
+@_serialize_lock_mutation
 def release_lock(base: Path, token: str | None = None, *, owner: int | None = None, force: bool = False) -> None:
     """Release the lock if token matches or force is True."""
     owner = _resolve_owner(base, owner)
