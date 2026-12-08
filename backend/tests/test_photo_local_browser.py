@@ -26,6 +26,16 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @pytest.mark.skipif(os.getenv('NOTEBOOK_LOCAL_BROWSER') != '1', reason='Requires isolated browser opt-in')
 def test_photo_picker_and_crop_in_mobile_browser(household, monkeypatch, tmp_path):
+    _exercise_browser_upload(household, monkeypatch, tmp_path, ['arbeitsblatt.jpg', 'arbeitsblatt.jpg'])
+
+
+@pytest.mark.skipif(os.getenv('NOTEBOOK_LOCAL_BROWSER') != '1', reason='Requires isolated browser opt-in')
+def test_distinct_drawn_notebook_pages_remain_distinct(household, monkeypatch, tmp_path):
+    _exercise_browser_upload(household, monkeypatch, tmp_path, ['brueche-teile.jpg', 'brueche-gemischt.jpg'])
+
+
+def _exercise_browser_upload(household, monkeypatch, tmp_path, photos):
+
     if os.getenv('TEST_DATABASE_URL') or settings.environment != 'test' or make_url(settings.database_url).get_backend_name() != 'sqlite':
         pytest.fail('An isolated SQLite database is required')
     if not settings.web_dir or not (Path(settings.web_dir) / 'main.dart.js').is_file():
@@ -65,7 +75,7 @@ def test_photo_picker_and_crop_in_mobile_browser(household, monkeypatch, tmp_pat
         node = shutil.which('node')
         assert node
         data = {'base': f'http://127.0.0.1:{port}', 'child': child['id'], 'screens': str(tmp_path),
-                'photo': str(ROOT / 'testdata/notebook_synthetic/arbeitsblatt.jpg')}
+                'photos': [str(ROOT / 'testdata/notebook_synthetic' / name) for name in photos]}
         result = subprocess.run([node, 'qa/photo_local_browser.mjs'], input=json.dumps(data), text=True,
             capture_output=True, timeout=240, env={'PATH': str(Path(node).parent) + ':/usr/bin:/bin',
                 'LANG': 'C.UTF-8', 'TMPDIR': os.environ.get('TMPDIR', '/tmp')})
@@ -88,11 +98,16 @@ def test_photo_picker_and_crop_in_mobile_browser(household, monkeypatch, tmp_pat
             assert (high + .05) / (low + .05) >= 4.5
         with DB() as db:
             pages = list(db.scalars(select(Material).where(Material.child_id == child['id'])))
-            # The browser selected the same synthetic photo at both widths.
-            # Both uploads succeed, but the second key must reuse the page.
-            assert len(pages) == 1 and pages[0].status == 'uploaded'
+            assert len(pages) == len(set(photos))
+            assert all(page.status == 'uploaded' and not page.confirmed for page in pages)
+            assert all(page.path and re.fullmatch(r'[0-9a-f]{64}', page.image_digest or '') for page in pages)
+            assert len({page.image_digest for page in pages}) == len(pages)
+            assert len({page.path for page in pages}) == len(pages)
             aliases = list(db.scalars(select(MaterialUploadAlias).where(MaterialUploadAlias.child_id == child['id'])))
-            assert len(aliases) == 1 and aliases[0].material_id == pages[0].id
+            if len(pages) == 1:
+                assert len(aliases) == 1 and aliases[0].material_id == pages[0].id
+            else:
+                assert not aliases
             assert not list(db.scalars(select(Job))) and not list(db.scalars(select(Usage)))
     finally:
         server.should_exit = True

@@ -28,5 +28,17 @@
     "file": "klassenarbeit.jpg",
     "sha256": "93d978a80dbc3bfb33a34c4c3b2a262839eca1aafc8d1e2f847294ae9e559317",
     "size": 118990
+  },
+  {
+    "name": "brueche-teile",
+    "file": "brueche-teile.jpg",
+    "sha256": "db63d42883dbb2085bb939694c337f07ae7fe2dc889be09d0c71eb3a092a802f",
+    "size": 286406
+  },
+  {
+    "name": "brueche-gemischt",
+    "file": "brueche-gemischt.jpg",
+    "sha256": "b8ee5024649142a8ab2c8a5fb5408bf537a31b3671beb030ea103c0a4f7158cf",
+    "size": 307025
   }
 ]

@@ -33,6 +33,14 @@ def test_environment(web_dir, scratch, path):
     }
 
 
+def validate_browser_scratch(scratch: Path) -> None:
+    # Linux sockaddr_un.sun_path has 108 bytes including the trailing NUL.
+    # Chromium creates this socket inside TMPDIR before loading any test page.
+    socket_path = scratch.resolve() / "com.google.Chrome.XXXXXX" / "SingletonSocket"
+    if len(os.fsencode(socket_path)) >= 108:
+        raise ValueError("Chromium socket path is too long; use a shorter --scratch-root")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--web-dir", required=True, type=Path, help="Locally built Flutter web release directory")
@@ -42,6 +50,10 @@ def main():
     if not (web_dir / "main.dart.js").is_file():
         parser.error("web directory needs a local main.dart.js")
     with tempfile.TemporaryDirectory(prefix="notebook-browser-", dir=args.scratch_root) as scratch:
+        try:
+            validate_browser_scratch(Path(scratch))
+        except ValueError as exc:
+            parser.error(str(exc))
         subprocess.run(
             [
                 sys.executable, "-m", "pytest", "-q",
@@ -86,6 +98,7 @@ def check_results(path):
         ("test_schulbuddy_local_browser", "test_schulbuddy_source_and_saved_reply_in_mobile_browser"),
         ("test_schulbuddy_local_browser", "test_schulbuddy_browser_rejects_external_database_before_import"),
         ("test_photo_local_browser", "test_photo_picker_and_crop_in_mobile_browser"),
+        ("test_photo_local_browser", "test_distinct_drawn_notebook_pages_remain_distinct"),
         ("test_parent_multichild_acceptance", "test_parent_reads_multiple_children_facts_without_creating_learning_or_provider_calls"),
         ("test_parent_multichild_acceptance", "test_parent_multichild_local_flutter_browser"),
         ("test_parent_multichild_acceptance", "test_parent_multichild_pdf_local_flutter_browser"),

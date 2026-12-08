@@ -8,10 +8,52 @@ const base = new URL(input.base);
 assert(base.protocol === 'http:' && base.hostname === '127.0.0.1' && Number(base.port) >= 1024);
 const browser = await chromium.launch({headless:true, executablePath:'/opt/google/chrome/chrome', args:['--no-sandbox']});
 const context = await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
-await restrictBrowserNetwork(context,input.base);
+const observedPosts = new Map();
+const postPath = (question, action) => `/api/units/${input.unit}/questions/${question.id}/${action}`;
+const transferPath = `/api/units/${input.unit}/biology-transfer-answer`;
+const bodyPaths = new Set([transferPath, ...input.questions.map(q => postPath(q, 'hint'))]);
+await restrictBrowserNetwork(context,input.base,{
+  async observeResponse(request, response) {
+    const path = new URL(request.url()).pathname;
+    if (request.method() !== 'POST' || !bodyPaths.has(path) || response.status() !== 200) return;
+    // Read the same upstream body before fulfillment. Chromium can discard
+    // its debugger copy while the test waits for Flutter to render or scroll.
+    const queued = observedPosts.get(path) ?? [];
+    queued.push(await response.json());
+    observedPosts.set(path,queued);
+  },
+});
+function takePostBody(path) {
+  const queued = observedPosts.get(path);
+  assert.equal(queued?.length, 1, 'Expected one observed synthetic POST response');
+  observedPosts.delete(path);
+  return queued[0];
+}
 const page = await context.newPage();
 const errors = [];
+const draftResponses = [];
 page.on('pageerror', e => errors.push(e.name));
+page.on('response', r => {
+  const url = new URL(r.url());
+  if (url.origin !== input.base || r.request().method() !== 'PUT' ||
+      url.pathname !== `/api/units/${input.unit}/learning-session/draft`) return;
+  const entry = {status:r.status()};
+  try {
+    const data = r.request().postDataJSON();
+    entry.revision = Number.isSafeInteger(data.revision) ? data.revision : null;
+    entry.question = input.questions.findIndex(q => q.id === data.question_id) + 1;
+  } catch { /* do not print raw request data */ }
+  draftResponses.push(entry);
+  if (draftResponses.length > 10) draftResponses.shift();
+  if (entry.status === 409) void r.json().then(({detail}) => {
+    if (typeof detail !== 'string') return;
+    if (detail.startsWith('Die Antwort wurde auf einem anderen Gerät')) entry.reason = 'revision';
+    else if (detail.startsWith('Dieser Entwurf gehört nicht zur aktuellen Aufgabe')) entry.reason = 'current_question';
+    else if (detail.startsWith('Die Antwort auf diese Aufgabe ist bereits abgegeben')) entry.reason = 'already_answered';
+    else if (detail.startsWith('Dieser Speichervorgang gehört zu einer anderen Antwort')) entry.reason = 'request_key';
+    else if (detail.startsWith('Diese Runde ist bereits beendet')) entry.reason = 'round_closed';
+  }).catch(()=>{});
+});
 page.on('response', r => {
   const url = new URL(r.url());
   if(url.origin === input.base && url.pathname.startsWith('/api/') && r.status() >= 500) errors.push(r.status());
@@ -62,7 +104,7 @@ function questionPost(question, action) {
   return page.waitForResponse(response => {
     const url = new URL(response.url());
     return url.origin === input.base &&
-      url.pathname === `/api/units/${input.unit}/questions/${question.id}/${action}` &&
+      url.pathname === postPath(question, action) &&
       response.request().method() === 'POST';
   }, {timeout:30000});
 }
@@ -88,7 +130,7 @@ async function hint(question, label, expected){
   await tap(control,{body:label==='Noch ein Tipp'});
   const response=await sent;
   assert.equal(response.status(),200);
-  const result=await response.json();
+  const result=takePostBody(postPath(question,'hint'));
   assert.equal(result.hints_used,expected);
   await page.getByText(result.hint,{exact:false}).first().waitFor({timeout:18000});
   return result.hint;
@@ -221,11 +263,11 @@ try {
       await tap(option,{body:true,safeBottom:775});
       await submit.and(page.locator(':not([aria-disabled="true"])')).waitFor({timeout:18000});
       const sent=page.waitForResponse(response => response.request().method()==='POST' &&
-        new URL(response.url()).pathname===`/api/units/${input.unit}/biology-transfer-answer`,{timeout:30000});
+        new URL(response.url()).pathname===transferPath,{timeout:30000});
       await tap(submit,{body:true,safeBottom:775});
       const result=await sent;
       assert.equal(result.status(),200);
-      assert.equal((await result.json()).correct,true);
+      assert.equal(takePostBody(transferPath).correct,true);
       await text('Das stimmt!').waitFor({timeout:18000});
       await screenshot('transfer-saved');
       phase='reload separately stored transfer answer';
@@ -238,6 +280,7 @@ try {
 } catch(error) {
   await screenshot('failure').catch(()=>{});
   console.error('Browser phase: '+phase);
+  console.error('Recent synthetic draft responses: '+JSON.stringify(draftResponses));
   console.error((await page.locator('flt-semantics-host').ariaSnapshot().catch(()=>'' )).slice(0,3500));
   throw error;
 } finally {

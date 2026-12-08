@@ -95,6 +95,7 @@ class _UnitScreenState extends State<UnitScreen> with WidgetsBindingObserver {
   Timer? coachingPoll;
   Timer? draftTimer;
   bool savingDraft = false, draftOffline = false, draftConflict = false;
+  bool submittingAnswer = false;
   Completer<void>? draftDone;
   String? savedDraftSignature;
   String? pendingDraftKey, pendingDraftSignature;
@@ -428,6 +429,7 @@ class _UnitScreenState extends State<UnitScreen> with WidgetsBindingObserver {
         !state.isChild ||
         updatingDraft ||
         awaitingContinue ||
+        submittingAnswer ||
         draftConflict) {
       return;
     }
@@ -466,6 +468,7 @@ class _UnitScreenState extends State<UnitScreen> with WidgetsBindingObserver {
         currentQuestion?['type'] == 'grouped' &&
         (snapshot?['answer']?.toString().runes.length ?? 0) > 1000;
     if (snapshot == null ||
+        submittingAnswer ||
         draftConflict ||
         ownerAccount == null ||
         !identical(state.user, ownerAccount)) {
@@ -3759,56 +3762,91 @@ class _UnitScreenState extends State<UnitScreen> with WidgetsBindingObserver {
             : 'Fülle erst alle Felder aus.',
       );
     }
-    FocusManager.instance.primaryFocus?.unfocus();
     final id = u['id'];
-    noteInteraction();
-    await beat();
-    if (!requestIsCurrent(id, requestedOwner) || !routeVisible) return;
-    if (groupedSource != null &&
-        (currentQuestion == null ||
-            currentQuestion?['type'] != 'grouped' ||
-            groupedSignature(currentQuestion!) != groupedSource)) {
-      return;
-    }
-    if (q['language'] is Map || u['supports_answer_idempotency'] == true) {
-      final body = '$id:${q['id']}:$answer:$speechAnswer';
-      if (answerRequestBody != body) {
-        answerRequestBody = body;
-        answerRequestKey = vocabularyKey();
+    if (submittingAnswer || draftConflict) return;
+    submittingAnswer = true;
+    draftTimer?.cancel();
+    try {
+      final recovery = draftSnapshot();
+      if (recovery != null &&
+          requestedOwner != null &&
+          recovery.toString() != savedDraftSignature) {
+        // Keep the latest input recoverable if this page closes before the
+        // answer response, without starting another server draft write.
+        await saveAuthenticationDraft(
+          {
+            ...recovery,
+            'source_signature': unit?['learning_session']?['source_signature'],
+          },
+          requestedOwner,
+          id,
+        );
       }
-    }
-    final data = await state.api.post(
-      '/units/$id/questions/${q['id']}/answer',
-      {
-        'answer': answer,
-        if (answerRequestKey != null) 'request_id': answerRequestKey,
-        if (q['language'] is Map)
-          'input_method': speechAnswer ? 'speech' : 'typed',
-        if (u.containsKey('pending_feedback')) 'guided_feedback': true,
-      },
-    );
-    if (!requestIsCurrent(id, requestedOwner)) return;
-    noteInteraction();
-    setState(() {
-      unit = Map<String, dynamic>.from(data['unit']);
-      acceptClockSnapshot();
-      answeredQuestion = Map<String, dynamic>.from(
-        (unit!['questions'] as List).firstWhere(
-          (question) => question['id'] == q['id'],
-        ),
+      // The answer clears the draft and advances its revision on the server.
+      // Let an already-started save settle before that transition; otherwise
+      // its late response can install the old revision or show a false conflict.
+      await draftDone?.future;
+      if (!requestIsCurrent(id, requestedOwner) ||
+          !routeVisible ||
+          currentQuestion?['id'] != q['id'] ||
+          draftConflict) {
+        return;
+      }
+      FocusManager.instance.primaryFocus?.unfocus();
+      noteInteraction();
+      await beat();
+      if (!requestIsCurrent(id, requestedOwner) || !routeVisible) return;
+      if (groupedSource != null &&
+          (currentQuestion == null ||
+              currentQuestion?['type'] != 'grouped' ||
+              groupedSignature(currentQuestion!) != groupedSource)) {
+        return;
+      }
+      if (q['language'] is Map || u['supports_answer_idempotency'] == true) {
+        final body = '$id:${q['id']}:$answer:$speechAnswer';
+        if (answerRequestBody != body) {
+          answerRequestBody = body;
+          answerRequestKey = vocabularyKey();
+        }
+      }
+      final data = await state.api.post(
+        '/units/$id/questions/${q['id']}/answer',
+        {
+          'answer': answer,
+          if (answerRequestKey != null) 'request_id': answerRequestKey,
+          if (q['language'] is Map)
+            'input_method': speechAnswer ? 'speech' : 'typed',
+          if (u.containsKey('pending_feedback')) 'guided_feedback': true,
+        },
       );
-      answerOutcome = data['outcome'];
-      answerAssisted = data['assisted'] == true;
-      explanation = data['explanation'];
-      answeredText = answer;
-      feedbackAttemptId = null;
-      awaitingContinue = true;
-      restoreFeedback(unit!);
-    });
-    revealStep();
-    if (unit!['status'] == 'completed') {
-      watchCoaching();
-      state.refreshState();
+      if (!requestIsCurrent(id, requestedOwner)) return;
+      noteInteraction();
+      setState(() {
+        unit = Map<String, dynamic>.from(data['unit']);
+        acceptClockSnapshot();
+        answeredQuestion = Map<String, dynamic>.from(
+          (unit!['questions'] as List).firstWhere(
+            (question) => question['id'] == q['id'],
+          ),
+        );
+        answerOutcome = data['outcome'];
+        answerAssisted = data['assisted'] == true;
+        explanation = data['explanation'];
+        answeredText = answer;
+        feedbackAttemptId = null;
+        awaitingContinue = true;
+        restoreFeedback(unit!);
+      });
+      revealStep();
+      if (unit!['status'] == 'completed') {
+        watchCoaching();
+        state.refreshState();
+      }
+    } finally {
+      submittingAnswer = false;
+      if (requestIsCurrent(id, requestedOwner) && !awaitingContinue) {
+        scheduleDraft();
+      }
     }
   }
 

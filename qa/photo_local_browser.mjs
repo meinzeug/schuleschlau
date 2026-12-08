@@ -5,8 +5,9 @@ import {restrictBrowserNetwork, closeRestrictedBrowserContext} from './browser_n
 
 let input = '';
 for await (const part of process.stdin) input += part;
-const {base, child, photo, screens} = JSON.parse(input);
+const {base, child, photos, screens} = JSON.parse(input);
 const origin = new URL(base);
+assert.ok(Array.isArray(photos) && photos.length === 2 && photos.every(value => typeof value === 'string'));
 if (origin.protocol !== 'http:' || origin.hostname !== '127.0.0.1' || !origin.port || !/^[a-f0-9]{32}$/.test(child)) throw new Error('Invalid fixture');
 const browser = await chromium.launch({headless:true, executablePath:'/opt/google/chrome/chrome', args:['--no-sandbox']});
 const ctx = await browser.newContext({viewport:{width:390,height:844}, serviceWorkers:'block'});
@@ -69,7 +70,7 @@ try {
     const picker=page.waitForEvent('filechooser',{timeout:30000});
     picker.catch(()=>{});
     await tap(page.getByRole('button',{name:'Fotos auswählen',exact:true}));
-    await (await picker).setFiles(photo);
+    await (await picker).setFiles(photos[width === 390 ? 0 : 1]);
     phase='crop-'+width;
     await tap(page.getByRole('button',{name:`Foto ${width === 390 ? 1 : 2} bearbeiten`,exact:true}));
     await page.getByRole('button',{name:'Foto übernehmen',exact:true}).waitFor({timeout:30000});

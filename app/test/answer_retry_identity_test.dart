@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:schulpilot/api.dart';
@@ -60,6 +61,108 @@ class AttemptServer {
 }
 
 void main() {
+  for (final conflicts in [false, true]) {
+    testWidgets(
+      'Submitting waits for autosave and ${conflicts ? 'preserves a real conflict' : 'avoids a false conflict'}',
+      (tester) async {
+        FlutterSecureStorage.setMockInitialValues({});
+        final server = AttemptServer();
+        final pendingDraft = Completer<http.Response>();
+        addTearDown(() {
+          if (!pendingDraft.isCompleted) {
+            pendingDraft.complete(jsonReply({}, 500));
+          }
+        });
+        final session = <String, dynamic>{
+          'draft_revision': 0,
+          'source_signature': 'synthetic-source',
+        };
+        server.round.value['learning_session'] = session;
+        var drafts = 0;
+        await openRound(
+          tester,
+          server.round,
+          handle: (request) {
+            if (request.method == 'PUT' &&
+                request.url.path.endsWith('/learning-session/draft')) {
+              drafts++;
+              expect(jsonDecode(request.body)['revision'], 0);
+              return pendingDraft.future;
+            }
+            return server.handle(request);
+          },
+        );
+        await tapText(tester, 'Hund');
+        await tester.pump(const Duration(seconds: 1));
+        expect(drafts, 1);
+        await tester.ensureVisible(find.text('Antwort prüfen'));
+        await tester.pump();
+        await tester.tap(find.text('Antwort prüfen'));
+        await tester.pump(const Duration(seconds: 1));
+        expect(server.keys, isEmpty);
+        expect(drafts, 1);
+        pendingDraft.complete(
+          conflicts
+              ? jsonReply({'detail': 'Künstlicher Gerätekonflikt.'}, 409)
+              : jsonReply({...session, 'draft_revision': 1}),
+        );
+        await tester.pumpAndSettle();
+        if (conflicts) {
+          expect(server.keys, isEmpty);
+          expect(find.text('Meine Eingabe hier behalten'), findsOneWidget);
+        } else {
+          expect(server.keys, hasLength(1));
+          expect(find.text('Noch nicht ganz'), findsOneWidget);
+          expect(find.text('Meine Eingabe hier behalten'), findsNothing);
+        }
+        expect(drafts, 1);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets(
+    'Reopening restores the latest input if a pending answer fails before saving',
+    (tester) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      final server = AttemptServer();
+      server.round.value['learning_session'] = {
+        'draft_revision': 4,
+        'source_signature': 'synthetic-source',
+      };
+      final pending = Completer<http.Response>();
+      final sent = <String>[];
+      Future<http.Response> handle(http.Request request) async {
+        if (request.url.path.endsWith('/answer')) {
+          sent.add(jsonDecode(request.body)['answer'] as String);
+          if (sent.length == 1) return pending.future;
+        }
+        return server.handle(request);
+      }
+
+      final first = await openRound(tester, server.round, handle: handle);
+      await tapText(tester, 'Katze');
+      await tapText(tester, 'Hund');
+      await tester.ensureVisible(find.text('Antwort prüfen'));
+      await tester.pump();
+      await tester.tap(find.text('Antwort prüfen'));
+      await tester.pump();
+      expect(sent, ['Hund']);
+      expect(server.round.answers, 0);
+      await first.close();
+      pending.complete(jsonReply({'detail': 'Künstlicher Ausfall.'}, 503));
+      await tester.pumpAndSettle();
+
+      await openRound(tester, server.round, handle: handle);
+      expect(find.text('Noch nicht ganz'), findsNothing);
+      await tapText(tester, 'Antwort prüfen');
+      expect(sent, ['Hund', 'Hund']);
+      expect(server.round.answers, 1);
+      expect(find.text('Noch nicht ganz'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   for (final guided in [true, false]) {
     testWidgets(
       'The same deliberate wrong answer gets a fresh attempt after ${guided ? 'saved' : 'legacy'} feedback',
