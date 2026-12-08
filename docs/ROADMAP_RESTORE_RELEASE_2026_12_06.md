@@ -432,3 +432,32 @@ keine zusätzliche Migration. Sie nutzte eine verlängerte Startfrist im
 Gast und statische Marker anstelle der öffentlichen Web- und APK-Artefakte.
 Sie verändert und ersetzt weder den Produktions- noch einen zweiten
 unabhängigen Datenwiederherstellungstest. Live bleibt 1.38.177.
+
+### Nachweisstand am 08.12.2026: Was vor der Freigabe noch fehlt
+
+Auf `8cf98a5a3ccae293d75cb854703673c73e172968` bestanden **73 isolierte
+Tests und 13 Untertests ohne Überspringer**. Die Prüfung deckte die
+Artefaktbindung, Release-Zeitstempel, Erhalt des Reparaturdienstzustands,
+Offsite-Voraussetzungen, getrennte Restore-Laufzeit und öffentliche
+Überwachung mit künstlichen Eingaben ab. Sie änderte weder Dienste noch
+Daten in Produktion. Reproduzierbar mit:
+
+```bash
+python -m pytest -q \
+  scripts/tests/test_release_attestation.py \
+  scripts/tests/test_release_timestamp.py \
+  scripts/tests/test_deploy_repair_state.py \
+  scripts/tests/test_offsite_deploy_feasibility.py \
+  scripts/tests/test_restore_release_guard.py \
+  scripts/tests/test_watch_public.py
+```
+
+| Teilnachweis | Belegt | Grenze und nächster Schritt |
+| --- | --- | --- |
+| Kompatible Rückkehr | Die obige Probe mit dem Live-Paar startete beide Backends im Gast; synthetische Lernstände blieben erhalten. | Vor einem weiteren Live-Wechsel den konkreten Kandidaten mit seinen vorgesehenen Artefakten prüfen. Die Gastprobe ersetzt keinen produktiven Rückweg. |
+| Sicherung nach der Freischaltung | [Produktionsprotokoll](STATUS.md): isolierte Wiederherstellung auf dem Server und übereinstimmende Prüfsummen der verschlüsselten Kopie auf beiden Rechnern. | Die Kopie wurde auf dem zweiten Rechner nicht wiederhergestellt. Dafür ist ein ausdrücklich isoliertes Ziel erforderlich. |
+| Historische Löschungen | Die Schutzprüfung benennt die Beweisgrenze. Aktuelle, authentifizierte Einträge sind kein Beleg für fehlende historische Einträge. | Nur eine unabhängige Quelle kann alte Lücken schließen. Ein neuer Ausgangspunkt und ein koordinierter Schreibstopp können nur die anschließend abgedeckte Zeit belegen. |
+
+Beide P0-Hauptpunkte bleiben offen. Ein unvollständig belegter historischer
+Stand wird durch diese Prüfung nicht zur produktiven Wiederherstellung
+freigegeben. Die bestehende Live-Version blieb unverändert.
