@@ -342,6 +342,14 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     mit gültiger Quelle startbereit, ohne sie zu starten. Das belegt keine
     echte Bilderkennung, Geräteabnahme oder allgemeine Themenabdeckung.
 
+  - [x] **Geänderte Heftseite während der Vorbereitung im Mobilbrowser erklären.**
+    Ein Elternkonto korrigierte eine bestätigte künstliche Seite, als deren
+    Vorbereitung bereits eingeplant war. Aus der alten Fassung wurde keine
+    Lernrunde veröffentlicht. Der Kindzugang zeigte die Änderung und
+    reservierte erst nach bewusstem Tippen genau einen neuen Auftrag mit
+    der aktuellen Revision. Die Probe startete keine Lernrunde und rief
+    keinen Anbieter auf; sie prüft nicht die Ausführung des neuen Auftrags.
+
   - [x] **Status automatischer Einzelheft-Runden im Lernbereich zeigen.**
     Wartende und laufende Vorbereitungen werden als solche angezeigt;
     bestehende passende Jobs öffnen ihre Statusseite. Nach einem Fehler führt

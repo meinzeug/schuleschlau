@@ -190,3 +190,14 @@ Quellenrevision. Die Regel und die gerechneten Beispiele wurden nicht zu
 verbindlichen Hausaufgaben. Danach konnte das Kind dieselbe bestätigte
 Quelle für den Lernweg nutzen, ohne dass die Einheit schon gestartet war.
 Die Bilderkennung war simuliert; der Vorgang hat keine Anbieterkosten erzeugt.
+
+### Elternkorrektur bei wartender Vorbereitung
+
+Am 08.12.2026 bestätigte ein getrennter Elternzugang die geänderte
+Überschrift einer künstlichen Seite nach Einplanung des ersten Auftrags.
+Der Worker verwarf die alte Revision, veröffentlichte keine Einheit und
+löste keinen Anbieteraufruf aus. Im Mobilbrowser (390 Pixel) erschien der
+Hinweis zur geänderten Heftseite. Erst der bewusste Klick auf „Mit den
+aktuellen Seiten neu vorbereiten“ legte genau einen neuen wartenden Auftrag für
+die neue Revision an. Der Test lässt den neuen Auftrag bewusst unausgeführt;
+er ersetzt nicht den getrennten PostgreSQL-Nachweis für ältere Antworten.

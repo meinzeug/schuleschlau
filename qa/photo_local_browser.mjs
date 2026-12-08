@@ -6,7 +6,7 @@ import {restrictBrowserNetwork, closeRestrictedBrowserContext} from './browser_n
 
 let input = '';
 for await (const part of process.stdin) input += part;
-const {base, child, photos, screens, prepare = false, processPhoto = false, readyMixed = false, solveMixed = false, notebookSubject = null, browserParent = false} = JSON.parse(input);
+const {base, child, photos, screens, prepare = false, processPhoto = false, readyMixed = false, solveMixed = false, notebookSubject = null, browserParent = false, staleSource = false} = JSON.parse(input);
 const origin = new URL(base);
 assert.ok(typeof readyMixed === 'boolean' && (!readyMixed || processPhoto));
 assert.ok(typeof browserParent === 'boolean' && (!browserParent || readyMixed));
@@ -283,6 +283,25 @@ try {
       const queued=screens+'/queued-mixed-package.json';
       await writeFile(queued+'.tmp',JSON.stringify(mixedPackages[0]),{mode:0o600});
       await rename(queued+'.tmp',queued);
+      if (staleSource) {
+        phase='mixed-source-changed';
+        await expectFile(screens+'/mixed-stale-ready');
+        await open('/after-school/'+child+'?day='+uploads[0].day);
+        await reveal(visible(/Eine Heftseite wurde geändert/));
+        await reveal(visible(/Deine gespeicherten Runden bleiben erhalten/));
+        const retry=page.getByRole('button',{name:/Mit den aktuellen Seiten neu vorbereiten/});
+        await reveal(retry);
+        assert.equal(mixedPackages.length,1);
+        assert.equal(await page.getByRole('button',{name:'Einheit starten',exact:true}).count(),0);
+        const retried=page.waitForResponse(r=>r.request().method()==='POST'
+          && new URL(r.url()).pathname==='/api/school-days/'+uploads[0].day+'/prepare');
+        retried.catch(()=>{});
+        await tap(retry);
+        assert.equal((await retried).status(),202);
+        assert.equal(mixedPackages.length,2);
+        assert.equal(startRequests,0);
+        console.log(JSON.stringify({passed:true,uploads,packages:mixedPackages}));
+      } else {
       phase='mixed-package-ready';
       await expectFile(screens+'/mixed-ready-id');
       readyUnit=(await readFile(screens+'/mixed-ready-id','utf8')).trim();
@@ -362,13 +381,14 @@ try {
         assert.equal(await page.getByRole('img',{name:/^Ein Ganzes: 4 von 4 Teilen markiert\.$/i}).count(),2);
         await page.screenshot({path:screens+'/mixed-solution-390.png'});
       }
+      }
     }
   }
-  console.log(JSON.stringify({passed:true,buttonBoxes,uploads,preparation:prepared[0],readyUnit}));
+  if (!staleSource) console.log(JSON.stringify({passed:true,buttonBoxes,uploads,preparation:prepared[0],readyUnit}));
 } catch (error) {
   if (page) {
     await page.screenshot({path:screens+'/failure-'+phase+'.png'}).catch(()=>{});
-    if (processPhoto && (phase === 'simulated-photo-review' || phase.startsWith('mixed-package-') || phase.startsWith('mixed-answer-'))) {
+    if (processPhoto && (phase === 'simulated-photo-review' || phase.startsWith('mixed-package-') || phase.startsWith('mixed-answer-') || phase==='mixed-source-changed')) {
       const tree = await page.locator('body').ariaSnapshot({timeout:2000}).catch(()=> '');
       const lines = tree.split('\n').filter(line=>/Viertel|Ganzes|markiert|Lösung|Antwort|Kurz erklärt|Bitte warten|Weiter|Erklärung|Foto|Eltern|Startseite|prüf|Lernweg|starten|Etappe|vorbereiten/i.test(line)).slice(0,45);
       await writeFile(screens+'/review-accessibility.txt',lines.join('\n'),{mode:0o600}).catch(()=>{});
