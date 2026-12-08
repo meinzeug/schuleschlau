@@ -6,6 +6,7 @@ import importlib.util
 import json
 import os
 import sys
+from contextlib import nullcontext
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -42,6 +43,30 @@ def snapshot(tmp_path):
         "before": dict.fromkeys(("families", "children", "materials", "learning_units", "attempts", "unit_coaching"), 0),
         "after": dict.fromkeys(("families", "children", "materials", "learning_units", "attempts", "unit_coaching"), 0)}
     return tmp_path, latest, older, report
+
+
+@pytest.mark.parametrize("restore_status", ["missing", "malformed"])
+def test_retention_entrypoint_keeps_archives_when_restore_report_cannot_be_read(
+    snapshot, monkeypatch, restore_status
+):
+    directory, latest, older, _ = snapshot
+    monitor = directory / "monitor"
+    monitor.mkdir()
+    if restore_status == "malformed":
+        (monitor / "restore-check.json").write_text("not a restore report")
+    paths = [latest, older, *(path.with_name(path.name + ".journal.json") for path in (latest, older))]
+    before = [(path.read_bytes(), path.stat().st_mtime_ns) for path in paths]
+    monkeypatch.setattr(retention, "BACKUP_DIR", directory)
+    monkeypatch.setattr(retention, "MONITOR_DIR", monitor)
+    monkeypatch.setattr(retention, "OFFSITE_ENABLED", directory / "offsite-disabled")
+    # Keep the real per-directory backup lock, but never touch host deploy state.
+    monkeypatch.setattr(retention, "guarded_operation", nullcontext)
+    monkeypatch.setattr(retention.os, "umask", lambda _mask: None)
+
+    with pytest.raises(RuntimeError, match="Invalid backup metadata"):
+        retention.main()
+
+    assert [(path.read_bytes(), path.stat().st_mtime_ns) for path in paths] == before
 
 
 def test_expired_copies_are_identified_without_writing_and_removed_under_lock(snapshot):

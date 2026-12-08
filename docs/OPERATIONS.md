@@ -266,8 +266,14 @@ für Staging, Prune und manuellen Rückweg wurden abgewiesen. Der aktive
 Zeiger blieb auf dem alten Stand; die Lease, ihr Schutzmarker und die
 gestoppten Schreibdienste blieben erhalten. Ein parallel ausgelöster
 Backup-Aufbewahrungsdienst endete in der Probe mit Fehler; dessen
-Wiederanlauf ist nicht mitabgenommen. Dies war kein Test gegen Produktion
-und kein Beleg für weitere Abbruchzeitpunkte.
+Wiederanlauf ist nicht mitabgenommen. Die erhaltene synthetische Monitorablage
+enthielt keinen erfolgreichen Restore-Bericht. Der Monitor meldete unter
+anderem die fehlende Restore-Probe. Ein separater Test des tatsächlichen
+Aufbewahrungs-Einstiegs belegt, dass ein fehlender oder unlesbarer Bericht
+keine der künstlichen Sicherungsdateien oder ihrer Begleitdateien verändert.
+Das erklärt eine mögliche Sperre in der VM, ersetzt aber nicht das
+fehlende Dienstjournal zur exakten Ursache. Dies war kein Test gegen
+Produktion und kein Beleg für weitere Abbruchzeitpunkte.
 
 ```bash
 ssh dorfspy 'python3 /opt/schulpilot/current/deploy/activate.py <vorherige-release-id> --rollback-compatible'
