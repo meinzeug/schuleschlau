@@ -362,3 +362,56 @@ Wechsel und vor der Veröffentlichung als Rückkehrziel nochmals geprüft.
 Lokale Tests simulieren einen Austausch nach der zweiten Sicherung und
 nach dem Caddy-Reload. Sie ersetzen keine Abnahme bei gleichzeitigen
 privilegierten Eingriffen am Produktivsystem.
+
+### Systemprobe im getrennten Ubuntu-Gast
+
+Am 7. Dezember bestand eine vollständige dreiphasige Systemprobe mit
+dem Release-Aktivator, systemd, Caddy, API, Worker und PostgreSQL 16.
+Der Ubuntu-Gast hatte kein Netzwerk und keine Freigabe auf Host-Dateien.
+Nur die Gastkopie des Aktivators verwendete eine längere Startfrist.
+
+| Phase | Aktiver Backendstand | Verifiziertes Schema |
+| --- | --- | --- |
+| Ausgang | `b63098f223f24965db32115a0a43ce33e71bbaa7` | `0071` |
+| Migration | `bc91d7eb1ede5f1b4274c9bcbb443f1beae31192` | `0072` |
+| Kompatible Rückkehr | `b63098f223f24965db32115a0a43ce33e71bbaa7` | `0072` |
+
+Nach der Rückkehr blieb der neue, nicht eindeutige Index auf
+`job_id` erhalten. Der Aktivator startete wieder die alte API und den
+alten Worker aus dem erwarteten Release-Verzeichnis. Der vom Release
+getrennte Restore-Reader blieb auf dem neuen Stand. HTTPS lieferte in
+jeder Phase die passende Release-Kennung, einen authentifizierten Zugriff
+auf alle bisherigen künstlichen Runden und HTTP 401 ohne Anmeldung.
+Je Phase wurde genau ein künstlicher Lernauftrag ohne externe Anbieter
+oder Kosten verarbeitet. Der äußere Runner endete mit Status 0 und
+bestätigte alle drei Phasen nach Prüfsummenabgleich der Eingaben.
+
+Frühere Anläufe lieferten nur den alten Stand: einmal reichte der
+Gastspeicher nicht aus, einmal lief das äußere Zeitbudget ab. Der erfolgreiche
+Lauf nutzte eine getrennte Testplatte mit 12 GiB. Temporäre Timer für
+Monitor und Aufbewahrung lösten Fehlstarts aus; sie gelten hier nicht als
+geprüft. Statische Testmarker ersetzen keinen signierten APK-Build und
+keine Abnahme des öffentlichen Webartefakts. Die Standard-Startfrist,
+das aktuelle Produktionspaar in dieser historischen Probe, der Betrieb mit öffentlichen Zertifikaten
+und historische Journalvollständigkeit sind nicht nachgewiesen. Der
+Live-Dienst wurde bei dieser Probe nicht verändert.
+
+
+### Rückwegprobe mit dem aktuellen Release-Paar
+
+Im getrennten Ubuntu-Gast wurden am 8. Dezember die echten Backend- und
+Dienststände der aktuellen und unmittelbar vorherigen Live-Version getestet:
+`a4bd7474ae192ba0c7f7e12a34ea33a5d43cac7f` (1.38.176) →
+`238176ce7fa6f39ae45e5be925be82fbd8ef9c8b` (1.38.177) → 1.38.176.
+Alle drei Phasen wurden auf Schema `0072` bestätigt. Die Rückkehr
+erhielt die mit beiden Versionen gespeicherten künstlichen Lernrunden sowie
+den unabhängigen Restore-Reader auf dem neueren Stand. API und Worker
+liefen aus dem jeweils erwarteten Release-Verzeichnis, der geschützte
+Zugriff funktionierte über lokales HTTPS. Alle Eingaben bestanden den
+Prüfsummenabgleich; der Runner endete mit Status 0.
+
+Diese Probe belegt Versionskompatibilität bei gleichbleibendem Schema,
+keine zusätzliche Migration. Sie nutzte eine verlängerte Startfrist im
+Gast und statische Marker anstelle der öffentlichen Web- und APK-Artefakte.
+Sie verändert und ersetzt weder den Produktions- noch einen zweiten
+unabhängigen Datenwiederherstellungstest. Live bleibt 1.38.177.

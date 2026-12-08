@@ -324,6 +324,14 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     künstlichen Bildern geprüft. Bei älteren Clients ohne Schlüssel und bei
     anderen Fotozuschnitten bleibt die bisherige Prüfung gesondert offen.
 
+  - [x] **Zwei unterschiedliche gezeichnete Heftseiten im Browser getrennt speichern.**
+    Die isolierte Mobil- und Desktop-Prüfung wählt zwei künstliche Bruchseiten
+    über den echten Dateidialog, schneidet beide zu und lädt sie als Stapel
+    hoch. Beide bleiben mit eigenem Datensatz, Bild und Prüfsumme erhalten;
+    der Kontrollfall mit identischen Fotos bleibt ein Datensatz. Dieser Test
+    legt keine KI-Aufträge oder Kosten an und belegt weder Texterkennung noch
+    die Erstellung oder Anzeige einer Lernrunde.
+
   - [x] **Status automatischer Einzelheft-Runden im Lernbereich zeigen.**
     Wartende und laufende Vorbereitungen werden als solche angezeigt;
     bestehende passende Jobs öffnen ihre Statusseite. Nach einem Fehler führt
@@ -3185,6 +3193,22 @@ Bestandteil des bestehenden Buildvertrags.
     Runden gesperrt. Der öffentliche Release-Installer, die Live-Dienste
     und ein zweiter Host waren nicht beteiligt.
 
+  **07.12.2026, getrennte Offline-Systemprobe:** Der Release-Aktivator
+  startete mit systemd, Caddy und PostgreSQL die alte API und den Worker auf
+  `0071`, migrierte auf `0072` und schaltete beide Dienste kompatibel zum
+  alten Code zurück. Schema, neuer Index und alle künstlichen Lernrunden
+  blieben erhalten. Der unabhängige Restore-Reader blieb auf dem neueren
+  Stand. Die [Testgrenzen und Quellstände](docs/ROADMAP_RESTORE_RELEASE_2026_12_06.md#systemprobe-im-getrennten-ubuntu-gast)
+  trennen diesen Nachweis von der Probe des aktuellen Live-Paars.
+
+  **08.12.2026, Abgleich des aktuellen Release-Paars im selben isolierten
+  Aufbau:** `1.38.176 → 1.38.177 → 1.38.176` gelang auf Schema `0072` mit
+  geschütztem HTTPS und erhaltenen künstlichen Lernrunden. Beide Versionen
+  haben denselben Migrationsstand. Die Produktionsdienste wurden nicht
+  zurückgesetzt; Live bleibt 1.38.177. Die offene Abnahme unter regulärer
+  Startfrist und mit den vollständigen öffentlichen Artefakten bleibt davon
+  getrennt.
+
   **27.11.2026, Release 1.38.167+322:** Der Quellstand `4654a9e` wurde
   nach gesicherter und koordinierter Umstellung des Restore-Readers und des
   Offsite-Clients aktiviert. API, Worker, Caddy und der öffentliche Health-
@@ -4693,6 +4717,19 @@ Bestandteil des bestehenden Buildvertrags.
   Die vollständige mobile und breite Browserabnahme bleibt offen.
 
   Heute, Lernen, Fach- und Themenübersicht, Lernweg, aktive Runde, Ergebnis und freiwilliges Weiterlernen im 320-/390-Pixel-Web sowie auf breiten Ansichten bedienen. Pro Zustand die nächste Hauptaktion, Rückweg, Warteanzeige, eigene Eingaben und Fehlermeldung prüfen; laufende Runden, Quellen und verpflichtende Elternaufträge dürfen sich nicht gegenseitig verdecken. Gerätewechsel, Reload, parallele Sitzungen, unvollständige Antworten und offene Rückmeldung einbeziehen.
+
+  **Lokaler Zwischenstand vom 07.12.2026:** Im Fotosynthese-Ablauf konnte
+  automatisches Speichern beim Abgeben einer Antwort einen Gerätekonflikt
+  auf demselben Gerät auslösen. Abgeben wartet jetzt auf laufende
+  Entwurfsspeicherung; bei unterbrochenem Versand bleibt die letzte
+  Eingabe lokal wiederherstellbar. 31 synthetische Flutter-Tests
+  bestanden, darunter verzögerte Speicherung, echte Revisionskonflikte
+  und erneutes Öffnen nach einem Ausfall. Auf dem neu gebauten Webstand
+  bestanden die gezielten Abläufe für Fotosynthese, Stromkreis und
+  Wiederholungslauf an drei Bildschirmbreiten. Am 08.12.2026 bestand
+  der vollständige lokale Browserlauf mit allen 24 Fällen, inklusive
+  Hinweis nach einer falschen Antwort und Wiederöffnen. Die Abnahme auf
+  physischer Hardware bleibt offen.
 
   **Abnahme:** Jede getestete Route erreicht ihr tatsächliches Ziel ohne festhängende Schleife; Feedback bleibt bis zur bewussten Fortsetzung sichtbar, Antworten und Position überleben Wiederaufnahme und angezeigte Zeit beruht auf gespeicherten Aktivitätssekunden.
 
