@@ -1878,10 +1878,14 @@ Bei der Bestandsaufnahme vom 31.10. waren physische Android- und aktuelle sichtb
     die Hausaufgabensuite besteht mit 76 PostgreSQL-Fällen. Mobile Widget- und
     Chrome-Webrunnertests prüfen Eingabe, Status, Fehler und Wiederaufnahme. Ein
     einzelner echter Modellaufruf mit künstlichem Material und vorbesetzter
-    Rückfrage ist [dokumentiert](docs/HOMEWORK_CLARIFY_ISOLATED_TEST.md); eine
-    durchgehende tatsächliche Browserabnahme steht noch aus. Ein ungesendeter
-    Entwurf bleibt bisher beim Navigieren im
-    selben Konto erhalten, nicht aber nach App-Neustart oder Gerätewechsel.
+    Rückfrage ist [dokumentiert](docs/HOMEWORK_CLARIFY_ISOLATED_TEST.md).
+    Im echten 390-Pixel-Browser beantwortete ein künstliches Kind eine
+    gespeicherte Rückfrage. Genau ein Folgeauftrag nutzte die bestätigte
+    Quelle; nach Neuladen blieb die Aufgabe ohne weitere Buchung sichtbar.
+    Der Anbieter war simuliert, Quelle und Lernstand blieben unverändert.
+    Ein ungesendeter Entwurf bleibt bisher beim Navigieren im selben Konto
+    erhalten, nicht aber nach App-Neustart oder Gerätewechsel. Die technische
+    Probe belegt weder einen realen Anbieteraufruf noch diesen Entwurfsweg.
 
   - [x] **Einen Klärungsauftrag mit echtem Anbieter prüfen.** Ein einzelner
     regulär reservierter Auftrag nutzte festes künstliches Material; die
