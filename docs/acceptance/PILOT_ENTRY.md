@@ -1,0 +1,132 @@
+# Kleiner begleiteter SchuleSchlau-Pilot: Kriterien vor dem Start
+
+**Status am 08.12.2026: Vorbereitung, noch keine Freigabe.** Dieses Blatt
+legt den Arbeitsschnitt für die Abnahme fest. Es schaltet keine Funktion
+frei und lädt niemanden ein. Die [allgemeine Freigabematrix](../RELEASE_SCOPE.md)
+und die Schutzregeln der [Roadmap](../../ROADMAP.md) bleiben verbindlich.
+
+## Kleinster sinnvoller Startumfang
+
+Vorschlag: eine begleitete Familie, Mathe der 6. Klasse, im Handy-Browser,
+mit getrenntem Eltern- und Kinderzugang. Das Kind lädt eine Heftseite zu
+gemischten Zahlen hoch. Die KI liest das Originalbild und prüft es in einem
+zweiten Auftrag erneut. Sicher gelesene Inhalte sind ohne Einzel-Freigabe
+durch die Eltern für eine passende Übung nutzbar. Das Kind startet die
+Übung bewusst, erhält Rückmeldung und kann sie erneut öffnen. Die gleiche Strecke einmal über den vorgesehenen Supportweg
+abbrechen und wieder aufnehmen. Eine reale Testperson wählt die Schritte
+selbst; künstliche Proben nehmen keine Beurteilung einer Person vorweg.
+
+Nicht Bestandteil dieses Vorschlags: Play Store, Verkauf, öffentliche
+Registrierung für den Pilot, native Android-App, Push, Familienanrufe,
+Klassenräume, Offline-Synchronisation oder zusätzliche automatische
+Runden. Die bestehende Übungsumgebung wird dadurch nicht umkonfiguriert.
+Für jede zusätzliche Funktion ist eine eigene Abnahme nötig. Tests der
+Vorbereitung verwenden ausschließlich die bereitgestellten künstlichen
+Materialien und Testkonten. Ob im späteren Pilot eigenes Material oder ein
+echter Anbieter eingesetzt werden darf, wird für genau diesen Umfang
+getrennt entschieden und geprüft. Bei nicht aufgelösten Widersprüchen
+werden die betroffenen Stellen nicht zum Lernstoff. Bei unleserlichen
+Fotos bietet der Ablauf ein neues Foto an; Eltern helfen nur bei Bedarf.
+Die allgemeine Einwilligung in die Verarbeitung bleibt davon getrennt.
+
+## Begrenzter Zugang und kontrollierter Stopp
+
+- Für den ersten Pilot keine öffentliche Beta und keinen öffentlichen
+  Testtarif eigens einschalten. Die bestehende [Beta-Freigabe](../BETA.md)
+  hebt persönliche KI-Budgets für genehmigte Familien auf und passt daher
+  nicht zu dieser Abnahme. Ein betreutes Konto muss getrennt vom vorhandenen
+  Familienbestand und mit nachgewiesenen regulären Grenzen bereitstehen.
+  Ein begrenzter Testtarif ist technisch ein anderer Zugang; seine Aktivierung
+  für neue Konten ist nicht Teil dieses Vorschlags. Der vorhandene
+  [interne Zugang für künstliche Fototests](../PRIVATE_QA_ACCESS_2026_10_28.md)
+  akzeptiert nur einen isolierten Testhaushalt mit einem vorab festgelegten
+  Satz künstlicher Fotos. Er ist **kein Zugang für eine echte Pilotfamilie**.
+- Vor Teilnahme die tatsächliche Kontoart, Familien- und Kindergrenzen, die
+  anwendbare Anbieterfreigabe und den Ablauf schriftlich festhalten. Prüfen,
+  dass der Betreiber die Teilnahme beenden kann und dass gespeicherte eigene
+  Inhalte entweder entsprechend der Vereinbarung erreichbar bleiben oder
+  auf dem vorgesehenen Weg exportiert und gelöscht werden können.
+- Kann der begrenzte Zugang nicht bereitgestellt oder im Zielsystem überprüft
+  werden, bleibt die Teilnahme gesperrt. Die technische Probe läuft weiter
+  mit künstlichen Konten. Keine Vergrößerung globaler Budgets und kein
+  Wechsel der Anbieterroute als Ersatz.
+
+## Betreiberprobe: Zugang und Stopp getrennt abnehmen
+
+| Weg | Für diese Vorbereitung |
+| --- | --- |
+| Künstliches, befristetes Konto auf isoliertem System | Für die technische Probe geeignet. Identitäten und Inhalte bleiben künstlich; Zugang und Ablauf werden im Test nachgewiesen. |
+| Bestehende Tarifeinstellungen im Adminbereich | Begrenzen vorhandene berechtigte Familien. Bei neuen Konten ohne gültige Zahlungs- oder Testberechtigung ersetzen diese Einstellungen die fehlende Berechtigung nicht. Keine Testzahlung anlegen. |
+| Teilnahme einer echten Familie ohne öffentliche Öffnung | Noch kein geprüfter Weg. Vor einem Start für genau diese Familie belegen, dass die Berechtigung mit festen Grenzen gesetzt und zu einem dokumentierten Zeitpunkt beendet werden kann, ohne andere Konten zu ändern. |
+
+Ablauf, Sperre und Löschung nicht verwechseln: Das Ende einer begrenzten
+Testberechtigung sperrt neue KI-Nutzung, lässt eigene gespeicherte Inhalte
+aber erreichbar. Eine Kontosperre widerruft Sitzungen. Sie ersetzt nicht
+die getrennte Prüfung, ob bereits vorgemerkte oder laufende Aufträge noch
+Daten an den Anbieter senden können. Bei einem Stopp wird vor einer
+Wiederaufnahme geprüft, dass für die betroffene Familie keine weiteren
+Anbieteraufträge laufen oder nachrücken. Datenkopie und Löschung folgen
+dem vereinbarten Verfahren; eine Kontosperre ist keine Löschbestätigung.
+Zwei isolierte Fototests mit nachgebildetem Anbieter bestätigen: Ein
+Sitzungswiderruf vor dem Gegenlesen vermeidet dessen Anbieteraufruf;
+bei einem Widerruf während des Anbieteraufrufs wird die verspätete
+Lesung nicht veröffentlicht. Der bereits ausgelöste Aufruf kann trotzdem
+berechnet werden. Der allgemeine Stopp einer Familie ist damit nicht
+nachgewiesen.
+
+## Fachliche Kurzprüfung am künstlichen Mathe-Beispiel
+
+Unechte Brüche und gemischte Zahlen passen zum gemeinsamen Themenrahmen
+5/6 in Sachsen-Anhalt, sowohl im [Gymnasium](https://bildung-lsa.de/files/b45de329c361a40a2f0a7211902d5815/FLP_Mathe_Gym_010822_swd.pdf#page=37)
+als auch in der [Sekundarschule](https://bildung-lsa.de/files/164f3f97e3adf65ff6f44685dd9e1ced/lp_sks_mathe_01_08_2019.pdf#page=25).
+Das belegt weder, dass die Klasse schon so weit ist, noch die Qualität
+der Übung. Für die spätere Prüfung Build, Gerät, Datum und Ergebnis je Zeile
+festhalten. Keine Screenshots echter Heftinhalte für die Abnahme ablegen.
+
+| Probe | Erwartung |
+| --- | --- |
+| [Künstliche Heftseite](../PACKAGE_FRACTION_BROWSER_ACCEPTANCE.md) mit zwei getrennt belegten Beispielen, darunter 9 : 4 = 2 Rest 1 | Zwei getrennte KI-Lesungen beziehen sich auf dieselbe Fotoversion. Eltern müssen nichts bestätigen. Der Upload startet keine Übung. |
+| „Schreibe 9/4 als gemischte Zahl“ | 9/4 ist der richtige Wert in der falschen Form; 2 1/4 ist richtig; 2 3/4 hat einen anderen Wert. Die Rückmeldung macht den Unterschied leicht verständlich. |
+| Darstellung nach Abschluss, dann Browser schließen und erneut öffnen | Zwei volle Balken und ein Viertel eines gleich großen dritten Balkens. Antwort und Rückmeldung bleiben erhalten. Die Lösung wird nicht vorzeitig verraten. |
+| Unleserliche oder fachfremde Seite, widersprüchliche Lesungen oder ausgefallene Zweitprüfung | Keine Übung aus ungesicherten Stellen. Je nach Ursache neues Foto oder gezielte Hilfe anbieten. Ohne Zweitlesung keine automatische Freigabe. Nur klar belegte Teile verwenden und unzulässige weitere Anbieteraufrufe ausschließen. |
+
+### Prüfnachweis für die beiden Lesungen
+
+Als Muster dient der [synthetische Browserlauf vom 30.10.2026](../EVERYDAY_QA_2026_10_30.md#L395-L430):
+Er dokumentiert Erkennung, Gegenlesen und Paketerstellung getrennt, mit
+abgeglichenen Anbieterbelegen. Die damaligen Routen, Kosten und Zeiten
+sind kein Nachweis für den heutigen Kandidaten. Der bisherige lokale
+Nullkosten-Nachweis gilt allein für die Übungserstellung **nach simulierter
+Fotoerkennung**.
+
+Falls ein echter Anbieteraufruf für den gewählten Kandidaten nötig ist:
+zuerst Weg, Datenfluss und Höchstbetrag für genau diese Probe klären.
+Dann ein künstliches Foto mit fachlich vorab markierten Sollstellen und
+einer absichtlich uneindeutigen Stelle verwenden. Zwei übereinstimmende
+Fehllesungen gelten nicht als Erfolg. Bei Wiederöffnen darf die App keine
+erneute Erkennung bezahlen oder starten. Für den Nachweis genügen diese
+Metadaten, keine Bildinhalte oder Zugangsdaten:
+
+| Schritt | Festhalten |
+| --- | --- |
+| Erste Lesung und Zweitlesung, jeweils getrennt | Gleiche Fotoversion, getrennte Aufträge, tatsächlich gewählte Route, Dauer, Kosten und Herkunft der Kostenangabe. Fehlt der Beleg, „unbekannt“, nicht null. Zwei Aufträge bedeuten nicht zwei unabhängige Anbieter. |
+| Übungserstellung | Lokalen oder externen Schritt ausweisen; nur sichere Stellen übernehmen, keine Übung automatisch starten. |
+| Erneutes Öffnen | Lernstand bleibt erhalten; keine zusätzliche Fotoerkennung und keine erneute Abbuchung dafür. |
+| Abbruch | Keine Daten aus noch nicht begonnenem Auftrag senden. Bereits gesendete Aufträge nicht als zurückgerufen zählen; verspätete Ergebnisse nicht für Lernstoff freigeben. |
+
+## Was vor einem Ja belegt sein muss
+
+| Bereich | Muss vorliegen | Stand |
+| --- | --- | --- |
+| Kernablauf und Rückmeldung | Geprüfter Quellstand und tatsächlicher Mobilbrowser: zwei getrennte KI-Lesungen derselben Fotoversion; sicher gelesene Inhalte ohne Elternklick, das Kind startet selbst. Gleichwertige Brüche und verlangte Schreibweise werden richtig unterschieden. Ergebnis und frühere Antworten bleiben nach Neuladen erhalten. | Automatische Zweitlesung ist live eingestellt. Isolierter Chrome bei 390 Pixeln: zwei simulierte, bildgebundene Lesungen; kein Elternklick, kein Autostart. Das Kind startet, sieht nach Neuladen die Rückmeldung zur falschen Schreibweise, korrigiert auf 2 1/4 und sieht zwei volle Balken und ein Viertel. Alle 35 Fälle im lokalen Browser-Gesamtlauf bestanden. Nachweis am ausgewählten Release und echtes Handy noch offen. |
+| Rechte, Abbruch, Daten und Kosten | Fehlende oder beendete Familienberechtigung sperrt die Daten; niemand sieht fremde Fotos. Ein Abbruch startet nichts von selbst; erneutes Öffnen bucht keinen neuen Auftrag. Eltern verstehen Datenkopie und Löschung. Verwendete Anbieterroute, Datenflüsse, Kostenobergrenze und Stoppweg sind für den Umfang belegt. | Künstliche Nachtests und fachkundige Beurteilung vor Teilnahme erforderlich. |
+| Verständlichkeit bei echter Nutzung | [Familienaufgaben](FAMILY_TASKS.md) zuerst ohne Anleitung, [getrennt auswerten](EVALUATOR_KEY.md). Eine fachkundige Person prüft die begrenzten Aufgaben, Lösungen und Hilfen. Eltern verstehen nächsten Schritt, Unsicherheit, Hilfeweg und Abbruch. | Echte Geräteprobe, freiwillige unabhängige Beobachtung und fachliche Abnahme offen. |
+| Betrieb und Rückkehr | Exakt identischer Kandidat, Monitor, erreichbarer Support, kontrollierter Stopp, kompatible Rückkehr und getrennte Wiederherstellung geprüft. Berichte enthalten keine privaten Inhalte. Historische Löschlücke dokumentiert; kein ungeprüfter Rückgriff auf alte Kopien. | Der [Betriebsnachweis](../ROADMAP_RESTORE_RELEASE_2026_12_06.md) nennt die Teilproben und ihre Grenzen. Noch kein Nachweis der vorhandenen produktiven Kopie auf dem zweiten Rechner. |
+| Betreiberentscheidung | Datum, Version und Commit, vereinbarte Familie und Geräte, Art der Materialien, Anbieterfreigaben, Zuständigkeit für Hilfe sowie Beginn und Ende des Piloten. Ergebnisse, Einschränkungen und Entscheidung getrennt von Veröffentlichung, Verkauf und Store festhalten. | Nicht entschieden; keine Einladung, kein Start. |
+
+Stoppen und nachprüfen, wenn fremde Inhalte erscheinen, eine Antwort verloren
+geht, eine fachliche Bewertung falsch ist, ein ungeplanter Anbieteraufruf
+entsteht oder der Support nicht erreichbar ist. In einer späteren
+Pilotentscheidung offene Nachweise ausdrücklich benennen. Ein grüner
+Browserlauf ersetzt weder die Geräte- und Familienprobe noch die
+fachkundige Beurteilung oder den geprüften Rückweg.
