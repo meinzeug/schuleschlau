@@ -186,7 +186,10 @@ Future<(AppState, GoRouter, List<http.Request>)> open(
       ),
       GoRoute(
         path: '/after-school/:id',
-        builder: (_, _) => const Scaffold(body: Text('Deine neuen Heftfotos')),
+        builder: (_, route) => Scaffold(
+          key: ValueKey(route.uri.toString()),
+          body: const Text('Deine neuen Heftfotos'),
+        ),
       ),
     ],
   );
@@ -287,6 +290,44 @@ Future<void> refreshNotebook(WidgetTester tester, {bool settle = true}) async {
 }
 
 void main() {
+  testWidgets('child can open the photo view from a notebook transport error', (
+    tester,
+  ) async {
+    final (_, router, requests) = await open(
+      tester,
+      shelf: true,
+      width: 390,
+      respond: (request) async {
+        expect(request.method, 'GET');
+        expect(request.url.path, '/api/children/child/subjects');
+        throw http.ClientException('synthetic transport failure', request.url);
+      },
+    );
+    expect(find.text('Erneut laden'), findsOneWidget);
+    expect(router.routeInformationProvider.value.uri.path, '/library/child');
+    await tap(tester, find.text('Zu den heutigen Heftfotos'));
+    expect(find.text('Deine neuen Heftfotos'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('/after-school/child?capture=1')),
+      findsOneWidget,
+    );
+    expect(requests, hasLength(1));
+  });
+
+  testWidgets('notebook photo shortcut is not shown for a forbidden read', (
+    tester,
+  ) async {
+    final (_, _, requests) = await open(
+      tester,
+      shelf: true,
+      respond: (request) async =>
+          http.Response('{"detail":"Testzugriff abgewiesen."}', 403),
+    );
+    expect(find.text('Erneut laden'), findsOneWidget);
+    expect(find.text('Zu den heutigen Heftfotos'), findsNothing);
+    expect(requests, hasLength(1));
+  });
+
   for (final entry in {
     'Hauswirtschaft': 'hauswirtschaft',
     'Astronomie': 'astronomie',

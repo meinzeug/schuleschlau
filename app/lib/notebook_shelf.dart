@@ -58,7 +58,7 @@ class _NotebookShelfState extends State<_NotebookShelfBody> {
   late final Json? owner;
   late final String? family, session;
   Json? data;
-  String? error;
+  Object? error;
   bool list = false,
       ownOnly = false,
       allPages = false,
@@ -162,7 +162,7 @@ class _NotebookShelfState extends State<_NotebookShelfBody> {
       );
       if (current && request == generation) setState(() => data = value);
     } catch (e) {
-      if (current && request == generation) setState(() => error = '$e');
+      if (current && request == generation) setState(() => error = e);
     }
   }
 
@@ -435,11 +435,26 @@ class _NotebookShelfState extends State<_NotebookShelfBody> {
             'Nur gemeldete offene Prüfungen · Öffnen setzt den Seitenfilter.',
           ),
         SizedBox(height: 12),
-        if (error != null) ...[
-          Notice(error!, warning: true),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: OutlinedButton(onPressed: load, child: Text('Erneut laden')),
+        if (error case final loadError?) ...[
+          Notice(loadError.toString(), warning: true),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              OutlinedButton(onPressed: load, child: Text('Erneut laden')),
+              if (widget.state.isChild &&
+                  widget.onAddPhoto != null &&
+                  loadError is ApiError &&
+                  loadError.status == 0 &&
+                  loadError.code == null)
+                TextButton.icon(
+                  onPressed: () {
+                    if (current) widget.onAddPhoto?.call();
+                  },
+                  icon: const Icon(Icons.add_a_photo_outlined),
+                  label: const Text('Zu den heutigen Heftfotos'),
+                ),
+            ],
           ),
         ] else if (data == null)
           Padding(
