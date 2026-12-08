@@ -6,14 +6,17 @@ import {restrictBrowserNetwork, closeRestrictedBrowserContext} from './browser_n
 
 let input = '';
 for await (const part of process.stdin) input += part;
-const {base, child, photos, screens, prepare = false, processPhoto = false, readyMixed = false, solveMixed = false, notebookSubject = null, browserParent = false, staleSource = false} = JSON.parse(input);
+const {base, child, photos, screens, prepare = false, processPhoto = false, readyMixed = false, solveMixed = false, notebookSubject = null, browserParent = false, staleSource = false, recoveryExistingDay = null} = JSON.parse(input);
 const origin = new URL(base);
 assert.ok(typeof readyMixed === 'boolean' && (!readyMixed || processPhoto));
 assert.ok(typeof browserParent === 'boolean' && (!browserParent || readyMixed));
 assert.ok(typeof solveMixed === 'boolean' && (!solveMixed || readyMixed));
 assert.ok(typeof processPhoto === 'boolean' && (!processPhoto || prepare));
 assert.ok(notebookSubject === null || (processPhoto && /^[a-f0-9]{32}$/.test(notebookSubject)));
-assert.ok(typeof prepare === 'boolean' && Array.isArray(photos) && photos.length === (prepare ? 1 : 2) && photos.every(value => typeof value === 'string'));
+assert.ok(recoveryExistingDay === null || typeof recoveryExistingDay === 'boolean');
+const recovery = recoveryExistingDay !== null;
+assert.ok(!recovery || (!prepare && !processPhoto && notebookSubject === null));
+assert.ok(typeof prepare === 'boolean' && Array.isArray(photos) && photos.length === (recovery ? 0 : prepare ? 1 : 2) && photos.every(value => typeof value === 'string'));
 if (origin.protocol !== 'http:' || origin.hostname !== '127.0.0.1' || !origin.port || !/^[a-f0-9]{32}$/.test(child)) throw new Error('Invalid fixture');
 const browser = await chromium.launch({headless:true, executablePath:'/opt/google/chrome/chrome', args:['--no-sandbox']});
 const ctx = await browser.newContext({viewport:{width:390,height:844}, serviceWorkers:'block'});
@@ -33,11 +36,24 @@ const mixedPackages=[];
 const mixedAnswers = new Map();
 const mixedAnswerPaths = new Set();
 const buttonBoxes={};
+const subjectPath='/api/children/'+child+'/subjects';
+const dayPath='/api/children/'+child+'/school-day/today';
+let recoveryArmed=false, abortedReads=0;
+const recoveryWrites=[];
+
 try {
   const uploads = [];
   const prepared = [];
   const uploadPath = '/api/children/' + child + '/materials';
-  await restrictBrowserNetwork(ctx, base, {observeResponse: async (request, response) => {
+  await restrictBrowserNetwork(ctx, base, {abortRequest: request => {
+    if (!recoveryArmed) return false;
+    const path=new URL(request.url()).pathname, method=request.method();
+    if (method === 'GET' && path === subjectPath) { abortedReads++; return true; }
+    if (!path.startsWith('/api/') || ['GET','HEAD','OPTIONS'].includes(method)) return false;
+    recoveryWrites.push([method,path]);
+    // Do not allow unintended writes to reach even the synthetic API.
+    return !(method === 'POST' && path === dayPath && !recoveryExistingDay && recoveryWrites.length === 1);
+  }, observeResponse: async (request, response) => {
     const url = new URL(request.url());
     if (request.method() !== 'POST') return;
     if (/^\/api\/units\/[a-f0-9]{32}\/start$/.test(url.pathname)) startRequests++;
@@ -173,6 +189,30 @@ try {
   const logged=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/auth/login' && r.request().method()==='POST');
   await tap(page.getByRole('button',{name:'Anmelden',exact:true}));
   assert.equal((await logged).status(),200);
+  if (recovery) {
+    await page.waitForURL(base+'/app');
+    phase='notebook-transport-recovery';
+    recoveryArmed=true;
+    await open('/library/'+child);
+    const retry=page.getByRole('button',{name:'Erneut laden',exact:true});
+    const shortcut=page.getByRole('button',{name:'Zu den heutigen Heftfotos',exact:true});
+    await retry.waitFor({state:'visible',timeout:15000});
+    assert.ok(abortedReads >= 1);
+    assert.deepEqual(recoveryWrites,[]);
+    const captureUrl=page.waitForURL(url=>url.origin===origin.origin
+      && url.pathname==='/after-school/'+child && url.searchParams.get('capture')==='1');
+    captureUrl.catch(()=>{});
+    await tap(shortcut);
+    await captureUrl;
+    for (let i=0;i<60;i++) {
+      if (await page.getByRole('button',{name:'Fotos auswählen',exact:true}).isVisible()) break;
+      await page.locator('flt-semantics-placeholder').evaluateAll(nodes=>nodes.forEach(n=>n.click()));
+      await page.waitForTimeout(100);
+    }
+    await page.getByRole('button',{name:'Fotos auswählen',exact:true}).waitFor({state:'visible',timeout:15000});
+    assert.deepEqual(recoveryWrites,recoveryExistingDay?[]:[['POST',dayPath]]);
+    console.log(JSON.stringify({passed:true,abortedReads,dayCreates:recoveryWrites.length}));
+  } else {
   phase='blob-xhr';
   const blobRead=await page.evaluate(()=>new Promise((resolve,reject)=>{
     const url=URL.createObjectURL(new Blob(['synthetic-photo-read']));
@@ -385,6 +425,7 @@ try {
     }
   }
   if (!staleSource) console.log(JSON.stringify({passed:true,buttonBoxes,uploads,preparation:prepared[0],readyUnit}));
+  }
 } catch (error) {
   if (page) {
     await page.screenshot({path:screens+'/failure-'+phase+'.png'}).catch(()=>{});

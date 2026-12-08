@@ -107,6 +107,8 @@ def check_results(path):
         ("test_photo_local_browser", "test_browser_photo_submission_queues_its_exact_school_day"),
         ("test_photo_local_browser", "test_browser_photo_retains_parent_review_after_simulated_extraction"),
         ("test_photo_local_browser", "test_child_notebook_add_photo_reaches_review_on_its_school_day"),
+        ("test_photo_local_browser", "test_child_notebook_transport_error_offers_photo_entry[existing-day]"),
+        ("test_photo_local_browser", "test_child_notebook_transport_error_offers_photo_entry[new-day]"),
         ("test_photo_local_browser", "test_parent_browser_review_keeps_examples_out_of_homework"),
         ("test_photo_local_browser", "test_browser_stale_source_waits_for_explicit_retry"),
         ("test_photo_local_browser", "test_browser_confirmed_mixed_photo_becomes_ready_without_start"),

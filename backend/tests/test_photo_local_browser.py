@@ -88,9 +88,31 @@ def test_browser_stale_source_waits_for_explicit_retry(api, household, monkeypat
                              prepare=True, process_photo=True, parent_api=api, stale_source=True)
 
 
+@pytest.mark.skipif(os.getenv('NOTEBOOK_LOCAL_BROWSER') != '1', reason='Requires isolated browser opt-in')
+@pytest.mark.parametrize('existing_day', [True, False], ids=['existing-day', 'new-day'])
+def test_child_notebook_transport_error_offers_photo_entry(household, monkeypatch, tmp_path, existing_day):
+    from schulpilot.db import Child
+    from schulpilot.school_day import local_day
+
+    with DB.begin() as db:
+        child = db.get(Child, household[1]['id'])
+        if existing_day:
+            db.add(SchoolDay(child_id=child.id, school_date=local_day(child).isoformat()))
+            db.flush()
+        original_days = list(db.scalars(select(SchoolDay.id)))
+    _exercise_browser_upload(household, monkeypatch, tmp_path, [], recovery_existing_day=existing_day)
+    with DB() as db:
+        days = list(db.scalars(select(SchoolDay.id).where(SchoolDay.child_id == household[1]['id'])))
+        assert len(days) == 1
+        if existing_day:
+            assert days == original_days
+        for model in (Material, Job, Usage, LearningUnit, Attempt):
+            assert db.scalar(select(model.id).limit(1)) is None
+
+
 def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepare=False, process_photo=False,
                              parent_api=None, solve_mixed=False, notebook_subject=None, browser_parent=False,
-                             stale_source=False):
+                             stale_source=False, recovery_existing_day=None):
 
     if os.getenv('TEST_DATABASE_URL') or settings.environment != 'test' or make_url(settings.database_url).get_backend_name() != 'sqlite':
         pytest.fail('An isolated SQLite database is required')
@@ -146,7 +168,7 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
         data = {'base': f'http://127.0.0.1:{port}', 'child': child['id'], 'screens': str(tmp_path),
                 'prepare': prepare, 'processPhoto': process_photo, 'readyMixed': parent_api is not None,
                 'solveMixed': solve_mixed, 'notebookSubject': notebook_subject, 'browserParent': browser_parent,
-                'staleSource': stale_source,
+                'staleSource': stale_source, 'recoveryExistingDay': recovery_existing_day,
                 'photos': [str(ROOT / 'testdata/notebook_synthetic' / name) for name in photos]}
         def run_browser():
             return subprocess.run([node, 'qa/photo_local_browser.mjs'], input=json.dumps(data), text=True,
@@ -196,6 +218,10 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
         assert result.returncode == 0, result.stderr[-4000:]
         evidence = json.loads(result.stdout)
         assert evidence['passed'] is True
+        if recovery_existing_day is not None:
+            assert evidence['abortedReads'] >= 1
+            assert evidence['dayCreates'] == (0 if recovery_existing_day else 1)
+            return
         if stale_source:
             [original, retry] = evidence['packages']
             assert original['day'] == retry['day'] and original['job'] != retry['job']

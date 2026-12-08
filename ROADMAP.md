@@ -370,6 +370,17 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     ließen sich über die vorhandenen Lesewege überwinden; die Ursache
     und ein störungsfreier Durchlauf bleiben offen.
 
+  - [x] **Bei einem Verbindungsfehler der Heftübersicht den Foto-Einstieg erhalten.**
+    Im künstlichen Kindzugang zeigte der 390-Pixel-Browser nach einem
+    gezielt abgebrochenen Fächerabruf die bestehende Wiederholung und den
+    direkten Einstieg zu den heutigen Heftfotos. Ein vorhandener Schultag
+    blieb unverändert. Ohne Schultag legte der schon vorhandene Fotoassistent
+    genau einen an. Beide Fälle erreichten die Fotoauswahl, ohne ein Foto
+    abzugeben, einen Auftrag anzulegen oder eine Lernrunde zu starten.
+    Für fehlende Berechtigungen wird der Einstieg nicht zusätzlich
+    angezeigt. Die Ursache der Android-Verbindungswarnung bleibt offen.
+    Siehe `docs/PACKAGE_FRACTION_ANDROID_ACCEPTANCE.md`.
+
   - [x] **Status automatischer Einzelheft-Runden im Lernbereich zeigen.**
     Wartende und laufende Vorbereitungen werden als solche angezeigt;
     bestehende passende Jobs öffnen ihre Statusseite. Nach einem Fehler führt

@@ -210,3 +210,16 @@ Schultag-Abruf funktionierte auf beiden Wegen; in Android war „Fotos
 auswählen“ verfügbar. Es wurde nichts abgegeben. Das beweist keinen
 Serverfehler und klärt nicht, welche Komponente die Verbindung geschlossen
 hat. Der Nachtest hat keinen öffentlichen Server angesprochen.
+
+### Foto-Einstieg bei fehlerhafter Heftübersicht
+
+Der Kindzugang bietet bei einem Transportfehler neben „Erneut laden“
+auch „Zu den heutigen Heftfotos“. Fehlende Berechtigungen zeigen den
+zusätzlichen Einstieg nicht. Im isolierten Chromium-Test mit dem
+Web-Releasebuild und 390 Pixel Breite brach der Test nur den
+Fächer-GET ab. Der Link öffnete die Fotoauswahl für dieselbe
+Kindidentität. Mit einem vorhandenen Schultag wurde nichts geschrieben.
+Ohne Schultag legte der bestehende Fotoassistent wie vorgesehen genau
+einen Schultag an. In beiden Fällen blieben Fotoabgabe, Erkennung,
+Lernstart und Anbieteraufrufe aus. Diese Webprobe repariert oder
+erklärt den Android-Transportfehler nicht.
