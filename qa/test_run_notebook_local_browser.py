@@ -31,6 +31,8 @@ class LocalRunnerSafety(unittest.TestCase):
         self.assertEqual(env["TMPDIR"], "/local/scratch")
         self.assertEqual(env["NOTEBOOK_LOCAL_BROWSER"], "1")
         self.assertEqual(env["PHOTO_BROWSER_SIMULATED_REVIEW"], "1")
+        self.assertEqual(env["PHOTO_BROWSER_MIXED_READY"], "1")
+        self.assertEqual(env["PHOTO_BROWSER_MIXED_SOLVE"], "1")
         self.assertEqual(env["RECALL_MOBILE_BROWSER"], "1")
         self.assertEqual(env["BIOLOGY_STUDY_BROWSER"], "1")
         self.assertEqual(env["PHYSICS_CIRCUIT_ENTRY_BROWSER"], "1")
@@ -81,6 +83,8 @@ class LocalRunnerSafety(unittest.TestCase):
             ("test_photo_local_browser", "test_distinct_drawn_notebook_pages_remain_distinct"),
             ("test_photo_local_browser", "test_browser_photo_submission_queues_its_exact_school_day"),
             ("test_photo_local_browser", "test_browser_photo_retains_parent_review_after_simulated_extraction"),
+            ("test_photo_local_browser", "test_browser_confirmed_mixed_photo_becomes_ready_without_start"),
+            ("test_photo_mixed_answer_browser", "test_browser_mixed_notation_value_feedback_and_saved_graphic"),
             ("test_parent_multichild_acceptance", "test_parent_reads_multiple_children_facts_without_creating_learning_or_provider_calls"),
             ("test_parent_multichild_acceptance", "test_parent_multichild_local_flutter_browser"),
             ("test_parent_multichild_acceptance", "test_parent_multichild_pdf_local_flutter_browser"),
@@ -97,9 +101,11 @@ class LocalRunnerSafety(unittest.TestCase):
         distinct_photo = ("test_photo_local_browser", "test_distinct_drawn_notebook_pages_remain_distinct")
         photo_prepare = ("test_photo_local_browser", "test_browser_photo_submission_queues_its_exact_school_day")
         photo_review = ("test_photo_local_browser", "test_browser_photo_retains_parent_review_after_simulated_extraction")
+        photo_mixed_solve = ("test_photo_mixed_answer_browser", "test_browser_mixed_notation_value_feedback_and_saved_graphic")
+        photo_mixed = ("test_photo_local_browser", "test_browser_confirmed_mixed_photo_becomes_ready_without_start")
         with tempfile.TemporaryDirectory() as scratch:
             path = Path(scratch) / "results.xml"
-            for defect in (None, "missing", "missing_automatic", "missing_biology", "missing_biology_auto", "missing_transfer", "skipped_transfer", "missing_circuit", "missing_circuit_auto", "missing_distinct_photo", "skipped_distinct_photo", "missing_photo_prepare", "skipped_photo_prepare", "missing_photo_review", "skipped_photo_review", "duplicate", "skipped", "failure", "error", "unexpected"):
+            for defect in (None, "missing", "missing_automatic", "missing_biology", "missing_biology_auto", "missing_transfer", "skipped_transfer", "missing_circuit", "missing_circuit_auto", "missing_distinct_photo", "skipped_distinct_photo", "missing_photo_prepare", "skipped_photo_prepare", "missing_photo_review", "skipped_photo_review", "missing_photo_mixed", "skipped_photo_mixed", "missing_photo_mixed_solve", "skipped_photo_mixed_solve", "duplicate", "skipped", "failure", "error", "unexpected"):
                 with self.subTest(defect=defect):
                     root = ElementTree.Element("testsuites")
                     suite = ElementTree.SubElement(root, "testsuite")
@@ -113,13 +119,17 @@ class LocalRunnerSafety(unittest.TestCase):
                                 or defect == "missing_circuit_auto" and (group, name) == circuit_auto
                                 or defect == "missing_distinct_photo" and (group, name) == distinct_photo
                                 or defect == "missing_photo_prepare" and (group, name) == photo_prepare
-                                or defect == "missing_photo_review" and (group, name) == photo_review):
+                                or defect == "missing_photo_review" and (group, name) == photo_review
+                                or defect == "missing_photo_mixed" and (group, name) == photo_mixed
+                                or defect == "missing_photo_mixed_solve" and (group, name) == photo_mixed_solve):
                             continue
                         case = ElementTree.SubElement(suite, "testcase", classname=group, name=name)
                         if (defect == "skipped_transfer" and (group, name) == transfer
                                 or defect == "skipped_distinct_photo" and (group, name) == distinct_photo
                                 or defect == "skipped_photo_prepare" and (group, name) == photo_prepare
-                                or defect == "skipped_photo_review" and (group, name) == photo_review):
+                                or defect == "skipped_photo_review" and (group, name) == photo_review
+                                or defect == "skipped_photo_mixed" and (group, name) == photo_mixed
+                                or defect == "skipped_photo_mixed_solve" and (group, name) == photo_mixed_solve):
                             ElementTree.SubElement(case, "skipped")
                     if defect in ("skipped", "failure", "error"):
                         ElementTree.SubElement(case, defect)

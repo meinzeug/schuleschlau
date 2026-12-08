@@ -15,6 +15,7 @@ assert.equal(input.child_password, 'secure-child-pass-123');
 const browser = await chromium.launch({headless:true, executablePath:'/opt/google/chrome/chrome', args:['--no-sandbox']});
 let context, page, phase = 'setup', failure;
 const pageErrors = [], mutations = [], serverErrors = [];
+const deletionReplies = [];
 async function open(path) {
   await page.goto(input.base + path, {waitUntil:'domcontentloaded', timeout:90000});
   await page.waitForSelector('flutter-view', {timeout:90000});
@@ -40,7 +41,17 @@ async function type(locator, value) {
 }
 async function login(username, width, networkOptions={}) {
   context=await browser.newContext({viewport:{width,height:900}, isMobile:width===390, hasTouch:width===390, serviceWorkers:'block'});
-  await restrictBrowserNetwork(context, input.base, networkOptions);
+  await restrictBrowserNetwork(context, input.base, {...networkOptions,
+    observeResponse: async (request, response) => {
+      if (networkOptions.observeResponse) await networkOptions.observeResponse(request, response);
+      const path=new URL(request.url()).pathname;
+      if (request.method()==='POST' && /\/(?:delete-preview|bulk-delete)$/.test(path)) {
+        // Read the guarded route response before Chromium receives it. A route
+        // change can otherwise discard Network.getResponseBody immediately.
+        deletionReplies.push({path,status:response.status(),data:await response.json()});
+      }
+    },
+  });
   page=await context.newPage(); page.on('pageerror',()=>pageErrors.push(phase));
   page.on('response',r=>{const u=new URL(r.url());if(u.origin===input.base&&u.pathname.startsWith('/api/')&&r.status()>=500)serverErrors.push(u.pathname.replace(/[a-f0-9]{32}/g,':id'));});
   await open('/login');
@@ -120,17 +131,27 @@ async function checkAutomatic() {
   await closeContext();
 }
 
+async function observeDeletion(action, suffix) {
+  const count=deletionReplies.length;
+  const [response]=await Promise.all([
+    page.waitForResponse(r=>new URL(r.url()).pathname.endsWith(suffix)&&r.request().method()==='POST'),
+    tap(action),
+  ]);
+  assert.equal(response.status(),200);
+  assert.equal(deletionReplies.length,count+1);
+  const stored=deletionReplies[count];
+  assert.equal(stored.path,new URL(response.url()).pathname);
+  assert.equal(stored.status,200);
+  return stored.data;
+}
+
 async function checkNotebook() {
   phase='parent-preview';await login(input.parent,390);
   const child=input.children[0], subject=input.subject_id;
   const list=await album(child,subject);assert.equal(list.total,5);
   const deleteAction=await pageAction('Heftseite löschen');
-  const [response]=await Promise.all([
-    page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/delete-preview')&&r.request().method()==='POST'),
-    tap(deleteAction),
-  ]);
-  assert.equal(response.status(),200);
-  const data=await response.json();assert.equal(data.count,1);assert.equal(data.unit_count,1);assert.equal(data.answer_count,1);
+  const data=await observeDeletion(deleteAction,'/delete-preview');
+  assert.equal(data.count,1);assert.equal(data.unit_count,1);assert.equal(data.answer_count,1);
   await page.getByText('Heftseite löschen?',{exact:true}).waitFor();
   const previewText=await page.locator('flt-semantics-host').innerText();
   assert(previewText.includes('1 verknüpfte Lernrunde'));
@@ -189,17 +210,10 @@ async function checkNotebook() {
   const third=input.children[2];
   assert.equal((await album(third,subject)).total,1);
   const thirdDelete=await pageAction('Heftseite löschen');
-  const [pr]=await Promise.all([
-    page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/delete-preview')&&r.request().method()==='POST'),
-    tap(thirdDelete),
-  ]);
-  assert.equal(pr.status(),200);assert.equal((await pr.json()).count,1);
+  assert.equal((await observeDeletion(thirdDelete,'/delete-preview')).count,1);
   await page.getByText('Heftseite löschen?',{exact:true}).waitFor();
-  const [dr]=await Promise.all([
-    page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/bulk-delete')&&r.request().method()==='POST'),
-    tap(page.getByRole('button',{name:'Heftseite löschen',exact:true})),
-  ]);
-  assert.equal(dr.status(),200);assert.equal((await dr.json()).deleted_count,1);
+  const deletion=await observeDeletion(page.getByRole('button',{name:'Heftseite löschen',exact:true}),'/bulk-delete');
+  assert.equal(deletion.deleted_count,1);
   const missing=await context.request.get(input.base+'/api/materials/'+input.unconfirmed_id+'/image',{headers:{'X-Schulpilot-Request':'1'}});
   assert([403,404].includes(missing.status()));
 

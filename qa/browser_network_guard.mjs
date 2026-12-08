@@ -52,11 +52,12 @@ export async function restrictBrowserNetwork(context, base, {fetchTimeoutMs = 30
       // route.continue() only intercepts the first URL in a redirect chain.
       // Fetch without following redirects, and reject every redirect before it
       // reaches Chromium. No browser fixture needs redirects to succeed.
-      // Static fonts and the built-in header image can hit a transient
-      // loopback ECONNRESET while Chromium changes views. Retry only these
-      // reads once. APIs, private images, and writes stay single-attempt.
+      // Fonts and these two bundled header images can hit a loopback
+      // reset when Chromium changes views. Retry only those reads once.
+      // APIs, private images, and writes stay single-attempt.
       const isStaticFont = url.pathname.startsWith('/assets/') && /\.(?:ttf|otf|woff2?)$/i.test(url.pathname);
-      const isHeaderImage = url.pathname === '/assets/assets/brand/schulpilot-avatar-header.png';
+      const isHeaderImage = url.pathname === '/assets/assets/brand/schulpilot-avatar-header.png'
+        || url.pathname === '/assets/assets/brand/schulpilot-bell-header.png';
       const retryStaticRead = route.request().method() === 'GET' && (isStaticFont || isHeaderImage);
       const response = await route.fetch({maxRedirects: 0, timeout: fetchTimeoutMs, maxRetries: retryStaticRead ? 1 : 0});
       if (response.status() >= 300 && response.status() < 400) return await route.abort();

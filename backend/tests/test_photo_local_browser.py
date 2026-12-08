@@ -17,8 +17,20 @@ import pytest
 import uvicorn
 from PIL import Image
 from schulpilot import main
+from schulpilot.competence_models import QuestionCompetence
 from schulpilot.config import settings
-from schulpilot.db import DB, Attempt, Job, LearningUnit, Material, MaterialUploadAlias, SchoolDay, Usage
+from schulpilot.db import (
+    DB,
+    Attempt,
+    Job,
+    LearningMemory,
+    LearningUnit,
+    Material,
+    MaterialUploadAlias,
+    SchoolDay,
+    UnitSource,
+    Usage,
+)
 from schulpilot.main import app
 from schulpilot.source_lineage_models import SourceImageReceipt, SourceRevision
 from sqlalchemy import select
@@ -47,7 +59,14 @@ def test_browser_photo_retains_parent_review_after_simulated_extraction(househol
     _exercise_browser_upload(household, monkeypatch, tmp_path, ['brueche-gemischt.jpg'], prepare=True, process_photo=True)
 
 
-def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepare=False, process_photo=False):
+@pytest.mark.skipif(os.getenv('PHOTO_BROWSER_MIXED_READY') != '1', reason='Requires isolated mixed-number opt-in')
+def test_browser_confirmed_mixed_photo_becomes_ready_without_start(api, household, monkeypatch, tmp_path):
+    _exercise_browser_upload(household, monkeypatch, tmp_path, ['brueche-gemischt.jpg'],
+                             prepare=True, process_photo=True, parent_api=api)
+
+
+def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepare=False, process_photo=False,
+                             parent_api=None, solve_mixed=False):
 
     if os.getenv('TEST_DATABASE_URL') or settings.environment != 'test' or make_url(settings.database_url).get_backend_name() != 'sqlite':
         pytest.fail('An isolated SQLite database is required')
@@ -58,6 +77,9 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
     object.__setattr__(settings, 'real_data_approved', True)
     object.__setattr__(settings, 'privacy_evidence', 'Isolated synthetic browser photo fixture')
     child = household[1]
+    if parent_api is not None:
+        from schulpilot import worker
+        monkeypatch.setattr(worker, 'settings', replace(settings, mixed_fraction_entry_enabled=True))
     if prepare:
         from test_school_day import allow_synthetic_test_transport
 
@@ -98,7 +120,8 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
         node = shutil.which('node')
         assert node
         data = {'base': f'http://127.0.0.1:{port}', 'child': child['id'], 'screens': str(tmp_path),
-                'prepare': prepare, 'processPhoto': process_photo,
+                'prepare': prepare, 'processPhoto': process_photo, 'readyMixed': parent_api is not None,
+                'solveMixed': solve_mixed,
                 'photos': [str(ROOT / 'testdata/notebook_synthetic' / name) for name in photos]}
         def run_browser():
             return subprocess.run([node, 'qa/photo_local_browser.mjs'], input=json.dumps(data), text=True,
@@ -114,8 +137,26 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
                         break
                     time.sleep(.1)
                 if signal.is_file():
-                    _process_browser_photo(json.loads(signal.read_text()), child['id'], monkeypatch)
+                    observed = json.loads(signal.read_text())
+                    _process_browser_photo(observed, child['id'], monkeypatch)
                     (tmp_path / 'photo-reviewed').touch()
+                    if parent_api is not None:
+                        review_seen = _browser_signal(tmp_path / 'review-seen', browser)
+                        if review_seen:
+                            _confirm_browser_photo(parent_api, observed['upload'])
+                            (tmp_path / 'photo-confirmed').touch()
+                            package = tmp_path / 'queued-mixed-package.json'
+                            if _browser_signal(package, browser):
+                                receipt = json.loads(package.read_text())
+                                ready = _process_browser_mixed_package(receipt, observed['upload'])
+                                if solve_mixed:
+                                    with DB() as db:
+                                        unit = db.get(LearningUnit, ready)
+                                        (tmp_path / 'mixed-test-tasks.json').write_text(json.dumps([
+                                            {key: question[key] for key in ('id', 'prompt', 'answer')}
+                                            for question in unit.questions
+                                        ]))
+                                (tmp_path / 'mixed-ready-id').write_text(ready)
                 result = browser.result()
         else:
             result = run_browser()
@@ -139,8 +180,8 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
         with DB() as db:
             pages = list(db.scalars(select(Material).where(Material.child_id == child['id'])))
             assert len(pages) == len(set(photos))
-            expected_status = 'review' if process_photo else 'uploaded'
-            assert all(page.status == expected_status and not page.confirmed for page in pages)
+            expected_status = 'confirmed' if parent_api is not None else 'review' if process_photo else 'uploaded'
+            assert all(page.status == expected_status and page.confirmed == (parent_api is not None) for page in pages)
             assert all(page.path and re.fullmatch(r'[0-9a-f]{64}', page.image_digest or '') for page in pages)
             assert len({page.image_digest for page in pages}) == len(pages)
             assert len({page.path for page in pages}) == len(pages)
@@ -150,7 +191,7 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
             for receipt in uploads:
                 page = db.get(Material, receipt['id'])
                 assert (page.child_id, page.school_day_id, page.revision) == (
-                    child['id'], receipt['day'], receipt['revision'])
+                    child['id'], receipt['day'], receipt['revision'] + int(parent_api is not None))
                 stored = settings.data_dir / 'uploads' / page.path
                 image_receipt = db.get(SourceImageReceipt, page.id)
                 assert hashlib.sha256(stored.read_bytes()).hexdigest() == page.image_digest
@@ -166,21 +207,75 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
                 preparation = evidence['preparation']
                 day = db.get(SchoolDay, preparation['day'])
                 assert day.id == pages[0].school_day_id and day.child_id == child['id']
-                assert day.preparation['status'] == ('needs_review' if process_photo else 'processing')
-                assert len(jobs) == len(usage) == 1
-                job = jobs[0]
+                assert day.preparation['status'] == ('ready' if parent_api is not None else
+                                                      'needs_review' if process_photo else 'processing')
+                expected_kinds = Counter({'extract': 1})
+                if parent_api is not None:
+                    expected_kinds['package'] = 1
+                if solve_mixed:
+                    expected_kinds['coach'] = 1
+                assert Counter(row.kind for row in jobs) == expected_kinds
+                assert Counter(row.function for row in usage) == expected_kinds
+                assert Counter(row.id for row in jobs) == Counter(row.job_id for row in usage)
+                job = next(row for row in jobs if row.kind == 'extract')
                 assert (job.id, job.child_id, job.kind, job.status) == (
                     preparation['job'], child['id'], 'extract', 'completed' if process_photo else 'queued')
-                assert usage[0].job_id == job.id
-                assert usage[0].cost_micros == (0 if process_photo else None)
+                extraction_usage = next(row for row in usage if row.job_id == job.id)
+                assert extraction_usage.cost_micros == (0 if process_photo else None)
                 if process_photo:
                     revision = db.get(SourceRevision, job.result['source_snapshot_id'])
                     assert (revision.material_id, revision.child_id, revision.revision) == (
-                        pages[0].id, child['id'], pages[0].revision)
+                        pages[0].id, child['id'], pages[0].revision - int(parent_api is not None))
                     assert revision.cause == 'extraction'
                     assert revision.receipt['image_digest'] == pages[0].image_digest
-                assert not list(db.scalars(select(LearningUnit)))
-                assert not list(db.scalars(select(Attempt)))
+                units = list(db.scalars(select(LearningUnit)))
+                if parent_api is None:
+                    assert not units
+                else:
+                    [unit] = units
+                    assert (unit.id, unit.school_day_id, unit.child_id) == (evidence['readyUnit'], day.id, child['id'])
+                    if solve_mixed:
+                        assert unit.status == 'completed'
+                        attempts = list(db.scalars(select(Attempt).where(Attempt.unit_id == unit.id)))
+                        assert len(attempts) == 3
+                        attempts_by_answer = {row.answer: row for row in attempts}
+                        assert len(attempts_by_answer) == 3
+                        wrong = attempts_by_answer['9/4']
+                        assert wrong.outcome == 'incorrect'
+                        assert wrong.evaluation['dimensions'] == {'content': 'correct', 'form': 'incorrect'}
+                        retried = attempts_by_answer['2 1/4']
+                        assert (retried.outcome, retried.assisted) == ('correct', True)
+                        assert 'another_attempt' in retried.evaluation['support_reasons']
+                        [prior_attempt] = [row for row in attempts if row.answer not in {'9/4', '2 1/4'}]
+                        assert (prior_attempt.outcome, prior_attempt.assisted) == ('correct', False)
+                        [coach] = [row for row in jobs if row.kind == 'coach']
+                        [coach_usage] = [row for row in usage if row.job_id == coach.id]
+                        assert coach.child_id == child['id'] and coach.payload['unit_id'] == unit.id
+                        assert (coach.status, coach.attempts, coach.started, coach.result) == ('queued', 0, None, None)
+                        assert (coach_usage.status, coach_usage.cost_micros, coach_usage.input_tokens,
+                                coach_usage.output_tokens) == ('reserved', None, None, None)
+                    else:
+                        assert unit.status == 'not_started' and unit.active_seconds == 0
+                    prior, practice = unit.questions
+                    assert practice["prompt"] == "Schreibe 9/4 als gemischte Zahl."
+                    assert practice["answer"] == "2 1/4"
+                    entry = db.get(LearningMemory, unit.id).working["entry_plan"]
+                    assert entry["entry_mode"] == "prerequisite_probe"
+                    assert [(row["id"], row["role"]) for row in entry["questions"]] == [
+                        (prior["id"], "prior_check"), (practice["id"], "practice")]
+                    probe = db.get(QuestionCompetence, (unit.id, prior["id"]))
+                    assert probe.competence_id == "math.fractions.meaning" and probe.role == "prior_check"
+                    if solve_mixed:
+                        applied = db.get(QuestionCompetence, (unit.id, practice["id"]))
+                        assert applied.competence_id == "math.fractions.improper_to_mixed" and applied.role == "practice"
+                    [binding] = list(db.scalars(select(UnitSource)))
+                    assert (binding.unit_id, binding.material_id, binding.revision) == (
+                        unit.id, pages[0].id, pages[0].revision)
+                    [local] = [row for row in usage if row.function == 'package']
+                    assert local.cost_source == 'local' and local.cost_micros == 0
+                    assert local.input_tokens == local.output_tokens == 0
+                if not solve_mixed:
+                    assert not list(db.scalars(select(Attempt)))
             else:
                 assert not jobs and not usage
     finally:
@@ -211,3 +306,42 @@ def _process_browser_photo(evidence, child_id, monkeypatch):
     worker.process(preparation['job'])
     assert provider.calls == 1
     advance(upload['day'])
+
+def _browser_signal(path, browser):
+    for _ in range(600):
+        if path.is_file():
+            return True
+        if browser.done():
+            return False
+        time.sleep(.1)
+    return False
+
+
+def _confirm_browser_photo(api, upload):
+    state = api.get(f"/api/school-days/{upload['day']}")
+    assert state.status_code == 200 and state.json()['preparation']['status'] == 'needs_review'
+    [page] = state.json()['pages']
+    assert (page['id'], page['revision']) == (upload['id'], upload['revision'])
+    request = {key: page[key] for key in ('subject', 'topic', 'content', 'homework', 'revision')}
+    saved = api.put(f"/api/materials/{page['id']}/confirm", json={**request, 'uncertainties_resolved': True})
+    assert saved.status_code == 200 and saved.json()['revision'] == page['revision'] + 1
+
+
+def _process_browser_mixed_package(receipt, upload):
+    from schulpilot import worker
+    from schulpilot.school_preparation import advance
+
+    assert receipt['day'] == upload['day']
+    with DB() as db:
+        page = db.get(Material, upload['id'])
+        job = db.get(Job, receipt['job'])
+        assert page.confirmed and page.revision == upload['revision'] + 1
+        assert (job.kind, job.status, job.payload['school_day_id'], job.payload['sources']) == (
+            'package', 'queued', page.school_day_id, [{'id': page.id, 'revision': page.revision}])
+        assert worker.claim(db) == job.id
+    worker.process(receipt['job'])
+    advance(upload['day'])
+    with DB() as db:
+        [unit] = list(db.scalars(select(LearningUnit)))
+        assert unit.status == 'not_started'
+        return unit.id

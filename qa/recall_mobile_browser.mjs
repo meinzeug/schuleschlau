@@ -11,7 +11,7 @@ assert.equal(base.hostname, '127.0.0.1');
 assert(Number(base.port) >= 1024);
 const headers = {'X-QA-Token': input.token, 'X-Schulpilot-Request': '1'};
 const browser = await chromium.launch({headless:true, executablePath:'/opt/google/chrome/chrome', args:['--no-sandbox']});
-let context, page, phase = 'setup';
+let context, page, phase = 'setup', failure;
 const pageErrors = [], serverErrors = [];
 async function tap(locator) {
   const target=locator.first();
@@ -41,8 +41,19 @@ async function open(path) {
   await page.waitForTimeout(350);
 }
 async function control(path,method='POST') {
-  const response=await context.request.fetch(input.base+'/__recall_test__/'+path,{method,headers});
-  assert.equal(response.status(),200,`${path}: ${response.status()} ${await response.text()}`);
+  // The test-control request can follow a long user interaction. Do not
+  // reuse an idle socket that the local server may have closed, and never
+  // retry a simulated work mutation with an unknown outcome.
+  let response;
+  try {
+    response=await context.request.fetch(input.base+'/__recall_test__/'+path,{
+      method,headers:{...headers,Connection:'close'},maxRetries:0,
+    });
+  } catch(error) {
+    // Playwright's raw transport diagnostic includes the synthetic QA token.
+    throw Error(`Synthetic control ${path} transport failed: ${error.code ?? error.name}`);
+  }
+  assert.equal(response.status(),200,`${path}: ${response.status()}`);
   return response.json();
 }
 async function login(width, keepCurrent=false) {
@@ -207,10 +218,18 @@ try {
   process.stdout.write(`Synthetic browser: ${rounds} rounds completed at 320, 390 and 1280 pixels\n`);
 } catch(error) {
   process.stderr.write('phase='+phase+'\n');
-  if(page) {
+  failure=error;
+  if(page && !page.isClosed()) {
     process.stderr.write('url='+page.url()+'\n');
-    process.stderr.write('semantics='+(await page.locator('flt-semantics-host').innerText().catch(()=>''))+'\n');
-    await page.screenshot({path:`${input.screens}/recall-error.png`}).catch(()=>{});
+    process.stderr.write('semantics='+(await page.locator('flt-semantics-host').innerText({timeout:2000}).catch(()=>''))+'\n');
+    await page.screenshot({path:`${input.screens}/recall-error.png`,timeout:2500}).catch(()=>{});
   }
-  throw error;
-} finally {try {await closeRestrictedBrowserContext(context);} finally {await browser.close();}}
+} finally {
+  try { await closeRestrictedBrowserContext(context); } catch (error) {
+    failure = failure ? new AggregateError([failure,error], 'Recall check and cleanup failed') : error;
+  }
+  try { await browser.close(); } catch (error) {
+    failure = failure ? new AggregateError([failure,error], 'Recall check and browser close failed') : error;
+  }
+}
+if(failure) throw failure;

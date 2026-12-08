@@ -133,6 +133,9 @@ test('only loopback static font and built-in header GETs get one bounded reset r
     ['/assets/script.js', 'GET', 0],
     ['/assets/assets/brand/schulpilot-avatar-header.png', 'GET', 1],
     ['/assets/assets/brand/schulpilot-avatar-header.png', 'POST', 0],
+    ['/assets/assets/brand/schulpilot-bell-header.png', 'GET', 1],
+    ['/assets/assets/brand/schulpilot-bell-header.png', 'POST', 0],
+    ['/api/assets/brand/schulpilot-bell-header.png', 'GET', 0],
     ['/assets/assets/brand/other.png', 'GET', 0],
     ['/api/materials/test/image', 'GET', 0],
   ]) {

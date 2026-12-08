@@ -20,6 +20,8 @@ def test_environment(web_dir, scratch, path):
         "WEB_DIR": str(web_dir),
         "NOTEBOOK_LOCAL_BROWSER": "1",
         "PHOTO_BROWSER_SIMULATED_REVIEW": "1",
+        "PHOTO_BROWSER_MIXED_READY": "1",
+        "PHOTO_BROWSER_MIXED_SOLVE": "1",
         "RECALL_MOBILE_BROWSER": "1",
         "BIOLOGY_STUDY_BROWSER": "1",
         "PHYSICS_CIRCUIT_ENTRY_BROWSER": "1",
@@ -57,7 +59,7 @@ def main():
             parser.error(str(exc))
         subprocess.run(
             [
-                sys.executable, "-m", "pytest", "-q",
+                sys.executable, "-m", "pytest", "-v",
                 "backend/tests/test_notebook_local_browser.py",
                 "backend/tests/test_recall_mobile_browser.py",
                 "backend/tests/test_biology_study_browser.py",
@@ -66,6 +68,7 @@ def main():
                 "backend/tests/test_notification_cross_device_browser.py",
                 "backend/tests/test_schulbuddy_local_browser.py",
                 "backend/tests/test_photo_local_browser.py",
+                "backend/tests/test_photo_mixed_answer_browser.py",
                 "backend/tests/test_parent_multichild_acceptance.py",
                 "backend/tests/test_auth_local_browser.py",
                 "--tb=short", "-ra", "--junitxml", str(Path(scratch) / "browser-results.xml"),
@@ -102,6 +105,8 @@ def check_results(path):
         ("test_photo_local_browser", "test_distinct_drawn_notebook_pages_remain_distinct"),
         ("test_photo_local_browser", "test_browser_photo_submission_queues_its_exact_school_day"),
         ("test_photo_local_browser", "test_browser_photo_retains_parent_review_after_simulated_extraction"),
+        ("test_photo_local_browser", "test_browser_confirmed_mixed_photo_becomes_ready_without_start"),
+        ("test_photo_mixed_answer_browser", "test_browser_mixed_notation_value_feedback_and_saved_graphic"),
         ("test_parent_multichild_acceptance", "test_parent_reads_multiple_children_facts_without_creating_learning_or_provider_calls"),
         ("test_parent_multichild_acceptance", "test_parent_multichild_local_flutter_browser"),
         ("test_parent_multichild_acceptance", "test_parent_multichild_pdf_local_flutter_browser"),

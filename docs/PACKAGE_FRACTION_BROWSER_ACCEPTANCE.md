@@ -97,3 +97,78 @@ die bestätigte Quellrevision und die ausgewählte Fachgruppe binden. Erst
 dann sind die startbereite Einheit und der bewusste Start im ursprünglichen
 Kinderbrowser abzunehmen. Dieser Befund ist kein Nachweis fehlender
 Anbieterfähigkeit und rechtfertigt keinen zusätzlichen bezahlten Aufruf.
+
+### Lokaler Paketpfad mit bestätigtem Beleg
+
+Ein weiterer isolierter Test verarbeitet das künstliche Foto mit simulierter
+Erkennung, bestätigt die genaue Revision im Elternzugang und lässt den
+regulären Worker den ersten Paketteil vorbereiten. Dabei ist
+`MIXED_FRACTION_ENTRY_ENABLED` ausdrücklich nur im Test eingeschaltet.
+Der lokale Pfad greift bei einer passenden bestätigten Mathematikseite und
+zwei unterschiedlichen, wörtlich belegten Ganzes-Rest-Beispielen. Vor dem
+Veröffentlichen wird die Quellbindung erneut geprüft. Andere Fälle laufen
+weiter über die bisherigen Prüfungen.
+
+Das Ergebnis ist eine startbereite Einheit mit zwei Aufgaben, genau der
+bestätigten Quelle, null Versuchen und null aktiven Sekunden. Nach der
+simulierten Erkennung wurde kein Modell zur Aufgabenerstellung aufgerufen
+und für die lokale Vorbereitung wurden null Kosten und null Tokens
+abgerechnet. Getrennt davon prüft ein Snapshot-Test, dass die Lösungsgrafik
+beim Üben verborgen bleibt, nach Abschluss erscheint und nach einer
+Quelländerung wieder verborgen bleibt. Der lokale API-Test ersetzt weder
+den sichtbaren Ablauf im Kinderbrowser noch eine Abnahme auf einem Gerät.
+
+Der reguläre Browser fordert zusätzlich den bestehenden Lernstart mit
+Vorwissenscheck an. Der lokale Pfad darf diese geprüfte Aufgabe nicht
+ersetzen. In dieser Variante bleiben die reservierte Bruch-Grundlagenfrage
+und ihr Antwortformat erhalten; nur die zweite Aufgabe wird aus dem
+bestätigten Beispiel abgeleitet. Andere Vorwissenspläne werden nicht durch
+diesen lokalen Pfad ersetzt. Gezielte Tests prüfen die Zuordnung und weisen
+einen veränderten Beleg zurück. Die mobile Gesamtabnahme ist separat.
+
+### Gezielter Durchlauf im 390-Pixel-Kinderbrowser
+
+Der gezielte Browserfall ist mit 390 × 844 Pixeln bestanden. Die Datei
+wurde im Kinderbrowser ausgewählt, zugeschnitten und abgegeben. Nach genau
+einer simulierten Erkennung zeigte dieselbe Sitzung den Hinweis auf die
+ausstehende Elternprüfung. Eine getrennte, authentifizierte Elternanfrage
+bestätigte die genaue gespeicherte Revision. Anschließend startete das Kind
+die Vorbereitung, öffnete den Lernweg und wählte „Weiterlernen“.
+
+Die Zielseite zeigte „Einheit starten“. Es gab keinen Startaufruf, keine
+Antworten und keine Lernzeit. In der gespeicherten Einheit stehen der
+vorhandene Vorwissenscheck zur Bedeutung von Brüchen und die quellgebundene
+Anwendung `9/4 → 2 1/4`. Der Lernstart und die Quellenrevision bleiben
+nachvollziehbar gespeichert. Die eigentliche Paketvorbereitung brauchte
+keinen weiteren Anbieteraufruf und rechnete null Kosten und null Tokens ab.
+
+Das ist kein Test der Elternoberfläche, physischer Geräte, tatsächlicher
+Anbieterqualität oder der grafischen Lösung nach einer im Browser
+eingegebenen Antwort. Die vollständige Browserregression wird separat
+bewertet.
+
+### Antwort, Rückmeldung und Lösung am selben Handy-Browser
+
+Ein zweiter, gezielter Durchlauf hat den ausdrücklichen Start, die
+unveränderte Vorwissensfrage und die Bruchaufgabe in derselben Kinderansicht
+geprüft. Die Antwort `9/4` war beim Wert richtig, aber nicht in der
+verlangten Form. Die genaue Rückmeldung blieb nach dem Neuladen erhalten.
+Die Lösung blieb bis dahin verborgen. Nach dem ausdrücklichen erneuten
+Versuch wurde `2 1/4` als richtig bewertet; der Versuch ist als Wiederholung
+hinterlegt und zählt nicht als neuer selbstständiger Erstversuch.
+
+In der geöffneten Lösung zeigte die Mobilansicht zwei ganze Kreise und
+einen zu einem Viertel markierten Kreis. Die Prüfung kontrollierte zudem
+die zugänglichen Beschriftungen, die gespeicherten Versuche und die
+Zuordnung zur Kompetenz für gemischte Zahlen. Für die Vorbereitung wurden
+weiterhin null Kosten und null Tokens abgerechnet. Der reguläre
+Folgeauftrag nach dem Abschluss war nur reserviert und noch nicht
+ausgeführt. Das ist keine Abnahme echter Anbieter oder eines
+physischen Geräts.
+
+Die gezielte Backend-Prüfung bestand mit 57 Fällen. Die drei
+Foto-zu-Lernweg-Varianten bestanden zusätzlich in einem getrennten,
+nur per Unix-Socket erreichbaren PostgreSQL-16-Testcluster: Bestätigung
+ohne Vorbereitung, Ablehnung ohne passenden Beleg und startbereite
+lokale Einheit mit passendem Beleg. Das Schaltsignal bleibt standardmäßig
+deaktiviert; diese Abnahme hat es nicht in der Produktion gesetzt.
