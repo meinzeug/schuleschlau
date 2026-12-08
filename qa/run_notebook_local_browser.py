@@ -105,6 +105,7 @@ def check_results(path):
         ("test_photo_local_browser", "test_distinct_drawn_notebook_pages_remain_distinct"),
         ("test_photo_local_browser", "test_browser_photo_submission_queues_its_exact_school_day"),
         ("test_photo_local_browser", "test_browser_photo_retains_parent_review_after_simulated_extraction"),
+        ("test_photo_local_browser", "test_child_notebook_add_photo_reaches_review_on_its_school_day"),
         ("test_photo_local_browser", "test_browser_confirmed_mixed_photo_becomes_ready_without_start"),
         ("test_photo_mixed_answer_browser", "test_browser_mixed_notation_value_feedback_and_saved_graphic"),
         ("test_parent_multichild_acceptance", "test_parent_reads_multiple_children_facts_without_creating_learning_or_provider_calls"),

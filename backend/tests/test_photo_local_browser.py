@@ -59,6 +59,14 @@ def test_browser_photo_retains_parent_review_after_simulated_extraction(househol
     _exercise_browser_upload(household, monkeypatch, tmp_path, ['brueche-gemischt.jpg'], prepare=True, process_photo=True)
 
 
+@pytest.mark.skipif(os.getenv('PHOTO_BROWSER_SIMULATED_REVIEW') != '1', reason='Requires isolated simulated review opt-in')
+def test_child_notebook_add_photo_reaches_review_on_its_school_day(household, monkeypatch, tmp_path):
+    from schulpilot.subject_registry import identity
+
+    _exercise_browser_upload(household, monkeypatch, tmp_path, ['brueche-gemischt.jpg'],
+                             prepare=True, process_photo=True, notebook_subject=identity('mathematik'))
+
+
 @pytest.mark.skipif(os.getenv('PHOTO_BROWSER_MIXED_READY') != '1', reason='Requires isolated mixed-number opt-in')
 def test_browser_confirmed_mixed_photo_becomes_ready_without_start(api, household, monkeypatch, tmp_path):
     _exercise_browser_upload(household, monkeypatch, tmp_path, ['brueche-gemischt.jpg'],
@@ -66,7 +74,7 @@ def test_browser_confirmed_mixed_photo_becomes_ready_without_start(api, househol
 
 
 def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepare=False, process_photo=False,
-                             parent_api=None, solve_mixed=False):
+                             parent_api=None, solve_mixed=False, notebook_subject=None):
 
     if os.getenv('TEST_DATABASE_URL') or settings.environment != 'test' or make_url(settings.database_url).get_backend_name() != 'sqlite':
         pytest.fail('An isolated SQLite database is required')
@@ -121,7 +129,7 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
         assert node
         data = {'base': f'http://127.0.0.1:{port}', 'child': child['id'], 'screens': str(tmp_path),
                 'prepare': prepare, 'processPhoto': process_photo, 'readyMixed': parent_api is not None,
-                'solveMixed': solve_mixed,
+                'solveMixed': solve_mixed, 'notebookSubject': notebook_subject,
                 'photos': [str(ROOT / 'testdata/notebook_synthetic' / name) for name in photos]}
         def run_browser():
             return subprocess.run([node, 'qa/photo_local_browser.mjs'], input=json.dumps(data), text=True,

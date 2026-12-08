@@ -172,3 +172,13 @@ nur per Unix-Socket erreichbaren PostgreSQL-16-Testcluster: Bestätigung
 ohne Vorbereitung, Ablehnung ohne passenden Beleg und startbereite
 lokale Einheit mit passendem Beleg. Das Schaltsignal bleibt standardmäßig
 deaktiviert; diese Abnahme hat es nicht in der Produktion gesetzt.
+
+### Foto-Einstieg direkt im Matheheft
+
+Im 390-Pixel-Browser öffnete das Kind sein Matheheft und tippte dort
+auf die Foto-Schaltfläche. Der Browser wechselte zur Fotoansicht
+desselben Kindes. Das ausgewählte und zugeschnittene künstliche Bild
+wurde genau einmal für den richtigen Schultag abgegeben. Nach der
+simulierten Erkennung blieb die Seite bis zur Elternprüfung gesperrt.
+Der Klick allein bestätigt weder das Fach noch die Quelle. Der Test
+nutzt keine echten Schülerdaten und keinen externen KI-Anbieter.

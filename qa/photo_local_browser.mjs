@@ -6,11 +6,12 @@ import {restrictBrowserNetwork, closeRestrictedBrowserContext} from './browser_n
 
 let input = '';
 for await (const part of process.stdin) input += part;
-const {base, child, photos, screens, prepare = false, processPhoto = false, readyMixed = false, solveMixed = false} = JSON.parse(input);
+const {base, child, photos, screens, prepare = false, processPhoto = false, readyMixed = false, solveMixed = false, notebookSubject = null} = JSON.parse(input);
 const origin = new URL(base);
 assert.ok(typeof readyMixed === 'boolean' && (!readyMixed || processPhoto));
 assert.ok(typeof solveMixed === 'boolean' && (!solveMixed || readyMixed));
 assert.ok(typeof processPhoto === 'boolean' && (!processPhoto || prepare));
+assert.ok(notebookSubject === null || (processPhoto && /^[a-f0-9]{32}$/.test(notebookSubject)));
 assert.ok(typeof prepare === 'boolean' && Array.isArray(photos) && photos.length === (prepare ? 1 : 2) && photos.every(value => typeof value === 'string'));
 if (origin.protocol !== 'http:' || origin.hostname !== '127.0.0.1' || !origin.port || !/^[a-f0-9]{32}$/.test(child)) throw new Error('Invalid fixture');
 const browser = await chromium.launch({headless:true, executablePath:'/opt/google/chrome/chrome', args:['--no-sandbox']});
@@ -119,7 +120,27 @@ try {
   for (const width of (prepare ? [390] : [390,1280])) {
     await page.setViewportSize({width,height:844});
     phase='photo-picker-'+width;
-    await open('/after-school/'+child+'?capture=1');
+    if (notebookSubject) {
+      phase='notebook-photo-entry';
+      await open('/library/'+child+'/subject/'+notebookSubject);
+      const notebookAdd=page.getByRole('button',{name:'Heftfoto hinzufügen',exact:true})
+        .or(page.getByRole('button',{name:'Erstes Heftfoto hinzufügen',exact:true}));
+      for (let i=0;i<60 && !(await notebookAdd.count());i++) {
+        await page.locator('flt-semantics-placeholder').evaluateAll(nodes=>nodes.forEach(n=>n.click()));
+        await page.waitForTimeout(100);
+      }
+      assert.equal(new URL(page.url()).pathname,'/library/'+child+'/subject/'+notebookSubject);
+      const captureUrl=page.waitForURL(url=>url.origin===origin.origin
+        && url.pathname==='/after-school/'+child
+        && url.searchParams.get('capture')==='1'
+        && url.searchParams.get('subject')===notebookSubject);
+      captureUrl.catch(()=>{});
+      await tap(notebookAdd);
+      await captureUrl;
+      phase='notebook-file-picker';
+    } else {
+      await open('/after-school/'+child+'?capture=1');
+    }
     const picker=page.waitForEvent('filechooser',{timeout:30000});
     picker.catch(()=>{});
     await tap(page.getByRole('button',{name:'Fotos auswählen',exact:true}));
