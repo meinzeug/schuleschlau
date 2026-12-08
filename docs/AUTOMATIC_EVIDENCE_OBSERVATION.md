@@ -148,6 +148,20 @@ bestehende spätere Vergleich nur das Speichern der neuen Runde; tatsächlich
 angefallene Kosten bleiben verbucht. Eine alte Antwort bleibt in beiden
 Fällen erhalten. Der Vergleich ersetzt keine atomare Versionsbindung.
 
+Ergänzung für reguläre Notenänderungen: Die vier Routen für Anlegen,
+Bearbeiten, Noteneinstellungen und Lernziel verwenden vor ihrer Änderung
+die vorhandene Kindersperre, die auch der Stage-Worker vor dem Speichern
+nimmt. Der Elternzugang wird nach dem Warten erneut geprüft. Bei
+zuerst gespeicherter Notenänderung verwirft der Worker das bereits
+generierte Ergebnis anhand des vorhandenen Planungsabgleichs. In der
+umgekehrten Reihenfolge darf die passende Etappe zuerst gespeichert
+werden; die anschließende Notenänderung startet oder überschreibt sie
+nicht. Vier isolierte PostgreSQL-Fälle prüfen einen Sitzungswiderruf
+während des Wartens; zwei weitere benutzen die echte Noten-API und
+einen simulierten Anbieter, um beide Reihenfolgen zu prüfen. Alte
+Antworten bleiben unverändert. Dies gilt für die genannten Routen
+und ersetzt keinen gemeinsamen Evidenzzähler.
+
 Die Implementierung eines atomaren Zählers benötigt einen zusammenhängenden
 Umbau statt einzelner nachträglicher Updates:
 

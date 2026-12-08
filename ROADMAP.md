@@ -381,6 +381,18 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     angezeigt. Die Ursache der Android-Verbindungswarnung bleibt offen.
     Siehe `docs/PACKAGE_FRACTION_ANDROID_ACCEPTANCE.md`.
 
+  - [x] **Reguläre Notenänderungen und Veröffentlichung einer Etappe abstimmen.**
+    Anlegen ohne Anfrageschlüssel, Bearbeiten, Lernziel und Noteneinstellungen
+    warten vor dem Speichern auf dieselbe Kindersperre wie die automatische
+    Etappe. Nach der Wartezeit wird der Elternzugang erneut geprüft.
+    Vier künstliche PostgreSQL-Fälle ließen nach Sitzungswiderruf Noten,
+    Ziele und Planung unverändert. Zwei weitere Fälle prüften die
+    Reihenfolgen mit einem simulierten Anbieter: Wird zuerst die Note
+    geändert, speichert der Worker keine veraltete Etappe. Wird zuerst
+    veröffentlicht, bleibt genau eine noch nicht begonnene Etappe erhalten.
+    Vorhandene Antworten wurden in beiden Fällen nicht geändert.
+    Keine allgemeine Atomaritätszusage für alle Planungs- und Evidenzpfade.
+
   - [x] **Status automatischer Einzelheft-Runden im Lernbereich zeigen.**
     Wartende und laufende Vorbereitungen werden als solche angezeigt;
     bestehende passende Jobs öffnen ihre Statusseite. Nach einem Fehler führt

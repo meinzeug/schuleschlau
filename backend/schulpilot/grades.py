@@ -355,18 +355,24 @@ def export_grades(child_id: str, subject: str | None = Query(None, max_length=80
         headers={"Content-Disposition": 'attachment; filename="schuleschlau-noten.csv"', "Cache-Control": "private, no-store"})
 
 
+def lock_grade_planning_parent(db, principal, child):
+    """Use Child → grade order, like imports, erasure and study publication."""
+    from .grade_imports import live_parent
+    from .vocabulary import lock_child
+
+    lock_child(db, child)
+    return live_parent(db, principal, child)
+
+
 @router.post("/children/{child_id}/grades", status_code=201)
 def create_grade(child_id: str, data: GradeInput, idempotency_key: str | None = Header(None), p=Depends(parent), db=Depends(get_db)):
     child = child_access(db, p, child_id, write=True)
+    if idempotency_key is not None and not re.fullmatch(r"[A-Za-z0-9_-]{16,80}", idempotency_key):
+        raise HTTPException(422, "Bitte einen gültigen Anfrageschlüssel verwenden.")
+    child = lock_grade_planning_parent(db, p, child)
     valid_date(child, data.assessed_on)
     digest = hashlib.sha256(json.dumps(data.model_dump(mode="json", exclude_none=True) | {"value": format(data.value, ".2f")}, sort_keys=True).encode()).hexdigest()
     if idempotency_key is not None:
-        if not re.fullmatch(r"[A-Za-z0-9_-]{16,80}", idempotency_key):
-            raise HTTPException(422, "Bitte einen gültigen Anfrageschlüssel verwenden.")
-        db.execute(update(Child).where(Child.id == child.id).values(grade=Child.grade))
-        from .grade_imports import live_parent
-
-        child = live_parent(db, p, child)
         if db.scalar(select(DeletedGradeRequest.id).where(
             DeletedGradeRequest.child_id == child.id,
             DeletedGradeRequest.request_key_digest == deleted_request_digest(child.id, idempotency_key)
@@ -391,6 +397,7 @@ def create_grade(child_id: str, data: GradeInput, idempotency_key: str | None = 
 def update_grade(child_id: str, grade_id: str, data: GradeUpdate,
                  capabilities: str | None = Header(None, alias="X-Schulpilot-Capabilities"), p=Depends(parent), db=Depends(get_db)):
     child = child_access(db, p, child_id, write=True)
+    child = lock_grade_planning_parent(db, p, child)
     valid_date(child, data.assessed_on)
     row = owned_grade(db, child, grade_id, lock=True)
     if row.assessed_on is None and "grade-pdf-v1" not in (capabilities or "").split(","):
@@ -508,6 +515,7 @@ def delete_grade(child_id: str, grade_id: str, revision: int | None = Query(None
 @router.put("/children/{child_id}/grade-settings")
 def grade_settings(child_id: str, data: GradeSettings, p=Depends(parent), db=Depends(get_db)):
     child = child_access(db, p, child_id, write=True)
+    child = lock_grade_planning_parent(db, p, child)
     db.execute(update(Child).where(Child.id == child.id).values(grade_planning_enabled=data.enabled))
     audit(db, p.user.id, "grade.planning", child.id)
     db.commit()
@@ -519,6 +527,7 @@ def create_goal(child_id: str, grade_id: str, data: GradeGoal, p=Depends(parent)
     from .learning import assignment_data
 
     child = child_access(db, p, child_id, write=True)
+    child = lock_grade_planning_parent(db, p, child)
     row = owned_grade(db, child, grade_id, lock=True)
     if data.revision is not None and data.revision != row.revision:
         raise HTTPException(409, "Diese Note wurde inzwischen geändert. Bitte zuerst neu laden.")
