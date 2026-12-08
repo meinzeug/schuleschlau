@@ -74,15 +74,43 @@ class RestoreMonitorTest(unittest.TestCase):
 
     def test_restore_runtime_retention_failure_is_visible_without_changing_legacy_hosts(self):
         calls = []
-        def failed(args):
-            calls.append(args)
-            return SimpleNamespace(returncode=1 if 'is-active' in args else 0)
-        self.assertEqual(monitor.restore_runtime_retention_failures(False, False, failed), [])
-        self.assertEqual(monitor.restore_runtime_retention_failures(True, True, failed), [])
+
+        def run(args, **kwargs):
+            calls.append((args, kwargs))
+            state = "failed" if args[-1].endswith(".service") else "inactive"
+            return SimpleNamespace(returncode=0, stdout=f"ActiveState={state}\nLoadState=loaded\n")
+
+        self.assertEqual(monitor.restore_runtime_retention_failures(False, False, run), [])
+        self.assertEqual(monitor.restore_runtime_retention_failures(True, True, run), [])
         self.assertEqual(calls, [])
-        self.assertEqual(monitor.restore_runtime_retention_failures(True, False, failed), [
+        self.assertEqual(monitor.restore_runtime_retention_failures(True, False, run), [
             'restore_runtime_retention_timer_inactive', 'restore_runtime_retention_failed'])
         self.assertEqual(len(calls), 2)
+        self.assertTrue(all(kwargs["timeout"] == 10 and kwargs["capture_output"]
+                            for _, kwargs in calls))
+
+    def test_restore_runtime_retention_distinguishes_idle_oneshot_from_unknown(self):
+        for result, expected in (
+            (SimpleNamespace(returncode=0, stdout="LoadState=loaded\nActiveState=inactive\n"), []),
+            (SimpleNamespace(returncode=0, stdout="LoadState=loaded\nActiveState=activating\n"), []),
+            (SimpleNamespace(returncode=0, stdout="LoadState=not-found\nActiveState=inactive\n"),
+             ["restore_runtime_retention_status_unavailable"]),
+            (SimpleNamespace(returncode=0, stdout="LoadState=loaded\nActiveState=inactive\nActiveState=active\n"),
+             ["restore_runtime_retention_status_unavailable"]),
+            (SimpleNamespace(returncode=1, stdout=""),
+             ["restore_runtime_retention_status_unavailable"]),
+            (TimeoutError("do not expose raw details"), ["restore_runtime_retention_status_unavailable"]),
+            (monitor.subprocess.TimeoutExpired("systemctl", 10), ["restore_runtime_retention_status_unavailable"]),
+        ):
+            with self.subTest(result=type(result), expected=expected):
+                def run(args, **kwargs):
+                    if args[-1].endswith(".timer"):
+                        return SimpleNamespace(returncode=0, stdout="LoadState=loaded\nActiveState=active\n")
+                    if isinstance(result, Exception):
+                        raise result
+                    return result
+
+                self.assertEqual(monitor.restore_runtime_retention_failures(True, False, run), expected)
 
     def test_configured_backup_volume_requires_exact_uuid(self):
         config = self.root / 'backup-volume.uuid'
@@ -244,6 +272,9 @@ class RestoreMonitorTest(unittest.TestCase):
         backup = backup_dir / "test.tar.enc"
         backup.touch()
         backup.with_name(backup.name + ".journal.json").write_text(json.dumps({"backup": backup.name, "journal": "present"}))
+        timer = self.root / "etc/systemd/system/schulpilot-restore-retention.timer"
+        timer.parent.mkdir(parents=True)
+        timer.touch()
         smtp = unittest.mock.MagicMock()
         smtp.__enter__.return_value = smtp
         config = {"OPERATIONS_ALERT_EMAIL": "operator@example.test", "SMTP_FROM": "system@example.test",
@@ -253,6 +284,10 @@ class RestoreMonitorTest(unittest.TestCase):
             if args[0] == "runuser":
                 return SimpleNamespace(stdout=json.dumps({"worker_age_seconds": 0, "stalled_queued": 0,
                     "stalled_running": 0, "pending_erasure_journal": 0}), returncode=0)
+            if args[1] == "show":
+                if args[-1].endswith(".service"):
+                    raise monitor.subprocess.TimeoutExpired("synthetic private detail", 10)
+                return SimpleNamespace(returncode=0, stdout="LoadState=loaded\nActiveState=active\n")
             return SimpleNamespace(returncode=0)
 
         def local_path(path):
@@ -270,10 +305,16 @@ class RestoreMonitorTest(unittest.TestCase):
              patch("sys.argv", ["monitor.py"]), contextlib.redirect_stdout(output):
             self.assertTrue(monitor.main())
         result = json.loads(output.getvalue())
-        self.assertEqual(result["failures"], ["offsite_copy_stale", "backup_retention_failed", "restore_rehearsal_failed", "restore_rehearsal_invalid"])
+        self.assertEqual(result["failures"], [
+            "offsite_copy_stale", "backup_retention_failed", "restore_rehearsal_failed",
+            "restore_runtime_retention_status_unavailable", "restore_rehearsal_invalid",
+        ])
         self.assertFalse(result["restore_rehearsal_initializing"])
         message = smtp.send_message.call_args.args[0]
-        self.assertIn("restore_rehearsal_failed,restore_rehearsal_invalid", message.get_content())
+        self.assertIn("restore_runtime_retention_status_unavailable", message.get_content())
+        self.assertIn("restore_rehearsal_failed", message.get_content())
+        self.assertIn("restore_rehearsal_invalid", message.get_content())
+        self.assertNotIn("synthetic private detail", message.as_string())
         self.assertNotIn("private sentinel", message.as_string())
         self.assertEqual(json.loads((monitor_dir / "state.json").read_text())["failures"], result["failures"])
 

@@ -213,6 +213,10 @@ die Begrenzung ist daher keine Zusage, bei unsicherem Zustand etwas zu löschen.
 Der Deploymentabschluss und `schulpilot-restore-retention.timer` führen die
 Bereinigung regelmäßig aus. Der Betriebsmonitor meldet einen inaktiven Timer
 oder fehlgeschlagenen Bereinigungsdienst, sobald kein Releasewechsel läuft.
+Fehlt bei installiertem Timer eine Unit, antwortet systemd nicht rechtzeitig
+oder liefert es keinen eindeutigen Status, meldet der Monitor
+`restore_runtime_retention_status_unavailable` statt Entwarnung. Ein
+ordnungsgemäß geladener, zwischen den Läufen inaktiver Dienst ist normal.
 Vor dem Anlegen einer neuen Runtime muss der
 Operator ausdrücklich `sudo python3 /opt/schulpilot/current/deploy/prune_restore_runtimes.py --apply --reserve-slot`
 ausführen. Der Befehl hält dann höchstens zwei nicht anderweitig geschützte

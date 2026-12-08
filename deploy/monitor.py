@@ -70,11 +70,37 @@ def backup_retention_overdue(backups, now):
 def restore_runtime_retention_failures(installed, deployment_in_progress, runner):
     if not installed or deployment_in_progress:
         return []
+    def active_state(unit):
+        try:
+            result = runner(
+                ["systemctl", "show", "--property=LoadState", "--property=ActiveState", unit],
+                capture_output=True, text=True, timeout=10,
+            )
+        except (OSError, UnicodeError, subprocess.SubprocessError):
+            return None
+        if result.returncode:
+            return None
+        properties = {}
+        for line in result.stdout.splitlines():
+            key, separator, value = line.partition("=")
+            if not separator or key not in {"LoadState", "ActiveState"} or key in properties:
+                return None
+            properties[key] = value
+        if properties.get("LoadState") != "loaded":
+            return None
+        state = properties.get("ActiveState")
+        return state if state in {"active", "inactive", "failed", "activating", "deactivating",
+                                  "reloading", "maintenance", "refreshing"} else None
+
+    timer = active_state("schulpilot-restore-retention.timer")
+    service = active_state("schulpilot-restore-retention.service")
     failures = []
-    if runner(['systemctl', 'is-active', '--quiet', 'schulpilot-restore-retention.timer']).returncode:
-        failures.append('restore_runtime_retention_timer_inactive')
-    if runner(['systemctl', 'is-failed', '--quiet', 'schulpilot-restore-retention.service']).returncode == 0:
-        failures.append('restore_runtime_retention_failed')
+    if timer is None or service is None:
+        failures.append("restore_runtime_retention_status_unavailable")
+    if timer is not None and timer != "active":
+        failures.append("restore_runtime_retention_timer_inactive")
+    if service == "failed":
+        failures.append("restore_runtime_retention_failed")
     return failures
 
 
