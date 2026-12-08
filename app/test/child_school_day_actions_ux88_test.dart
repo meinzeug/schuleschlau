@@ -177,6 +177,51 @@ void main() {
     expect(await state.pendingUploads.read('kid'), hasLength(1));
   });
   testWidgets(
+    'A child can leave the in-app draft preview without changing either photo',
+    (tester) async {
+      final server = fixture.PreparationServer(pages: []);
+      final state = server.state();
+      final bytes = Uint8List.fromList(
+        image.encodePng(image.Image(width: 3, height: 3)),
+      );
+      final first = await state.pendingUploads.add(
+        'kid',
+        'child',
+        'day',
+        bytes,
+      );
+      final second = await state.pendingUploads.add(
+        'kid',
+        'child',
+        'day',
+        bytes,
+      );
+      final savedBefore = await state.pendingUploads.read('kid');
+      final router = await open(tester, state);
+      final initialRoute = router.routeInformationProvider.value.uri;
+      final preview = find.byTooltip('Foto 1 ansehen');
+      await tester.ensureVisible(preview);
+      await tester.tap(preview);
+      await tester.pumpAndSettle();
+      final back = find.byTooltip('Zurück zu deinen Fotos');
+      expect(back, findsOneWidget);
+      await tester.tap(back);
+      await tester.pumpAndSettle();
+      expect(back, findsNothing);
+      expect(find.byTooltip('Foto 1 ansehen'), findsOneWidget);
+      expect(find.byTooltip('Foto 2 ansehen'), findsOneWidget);
+      expect(router.routeInformationProvider.value.uri, initialRoute);
+      final drafts = await state.pendingUploads.read('kid');
+      expect(drafts, savedBefore);
+      expect(
+        drafts.map((item) => item['key']),
+        unorderedEquals([first, second]),
+      );
+      expect(server.requests.every((r) => r.startsWith('GET ')), isTrue);
+      expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets(
     'KK012 pending preview closes with same-ID new session and old close cannot pop a newer route',
     (tester) async {
       final server = fixture.PreparationServer(pages: []);
