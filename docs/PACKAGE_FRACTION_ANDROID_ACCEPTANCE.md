@@ -199,3 +199,14 @@ war im lokalen HTTP-Dienst nicht sichtbar. Das grenzt den Fehler in dieser
 Testumgebung auf den Weg vor der HTTP-Verarbeitung ein, belegt aber weder
 die genaue Ursache noch dasselbe Verhalten außerhalb des Emulators.
 Kein Foto oder Erkennungsauftrag wurde gespeichert. Keine Live-Änderung.
+
+### Nachtest mit genauerer Fehlergruppe
+
+Zwei Fächerabrufe aus der neuen Android-Testinstallation brachen vor
+vollständigen HTTP-Headern ab, der erste beim Öffnen, der zweite nach
+„Erneut laden“. Der lokale HTTP-Dienst sah nur den erfolgreichen,
+authentifizierten Referenzabruf der Fächerliste vom Testrechner. Der
+Schultag-Abruf funktionierte auf beiden Wegen; in Android war „Fotos
+auswählen“ verfügbar. Es wurde nichts abgegeben. Das beweist keinen
+Serverfehler und klärt nicht, welche Komponente die Verbindung geschlossen
+hat. Der Nachtest hat keinen öffentlichen Server angesprochen.
