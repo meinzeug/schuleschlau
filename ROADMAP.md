@@ -402,6 +402,14 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     unverändert. Alle elf Kalender- und Zugriffsprüfungen bestanden
     isoliert. Das ersetzt keine Abnahme aller Elternaktionen.
 
+  - [x] **Rückmeldung zur Lernrunde nur mit aktueller Kindersitzung speichern.**
+    Der Server prüft den Zugang erneut, wenn die Anfrage auf die Runden-
+    oder Kindersperre warten musste. Auf isoliertem PostgreSQL wurden
+    widerrufene und abgelaufene Sitzungen abgewiesen. Aktivitätsverlauf,
+    Lernspeicher und Antwortversuche blieben unverändert. Eine gültige
+    Rückmeldung erzeugt genau eine Aktivität und keinen Antwortversuch.
+    Die beiden Wartefälle sind verpflichtend in der PostgreSQL-Prüfung.
+
   - [x] **Status automatischer Einzelheft-Runden im Lernbereich zeigen.**
     Wartende und laufende Vorbereitungen werden als solche angezeigt;
     bestehende passende Jobs öffnen ihre Statusseite. Nach einem Fehler führt

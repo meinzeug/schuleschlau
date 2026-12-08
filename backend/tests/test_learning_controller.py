@@ -305,3 +305,71 @@ def test_waiting_draft_write_rechecks_revoked_session(normal_unit, replay):
         draft = db.get(LearningMemory, unit_id).working.get("draft")
         assert (draft["answer"] if draft else None) == ("2/4" if replay else None)
         assert not db.scalar(select(Attempt.id).where(Attempt.unit_id == unit_id))
+
+
+def test_round_feedback_records_one_event_without_making_an_answer(normal_unit):
+    client, unit_id, *_ = normal_unit
+    start(client, unit_id)
+    response = client.post(f"/api/units/{unit_id}/feedback", json={"kind": "unclear", "question_id": "sum"})
+    assert response.status_code == 200
+    with DB() as db:
+        events = list(db.scalars(select(LearningEvent).where(
+            LearningEvent.unit_id == unit_id, LearningEvent.kind == "feedback")))
+        activities = list(db.scalars(select(Activity).where(
+            Activity.unit_id == unit_id, Activity.kind == "feedback")))
+        assert len(events) == len(activities) == 1
+        assert activities[0].detail == {"kind": "unclear", "question_id": "sum"}
+        assert not db.scalar(select(Attempt.id).where(Attempt.unit_id == unit_id))
+
+
+@pytest.mark.parametrize("session_change", ["revoked", "expired"])
+def test_waiting_round_feedback_requires_current_child_session(normal_unit, session_change):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    from schulpilot.db import Child, Session, engine
+    from sqlalchemy import event, update
+    from test_stage_evidence_writer_lock import wait_for_db_lock
+
+    if engine.dialect.name != "postgresql":
+        pytest.skip("Requires actual PostgreSQL Unit and Session rows")
+    client, unit_id, _, _, child = normal_unit
+    start(client, unit_id)
+    with DB() as db:
+        before = db.get(LearningMemory, unit_id).revision
+    waiting = threading.Event()
+    pids = []
+
+    def sql_gate(_conn, cursor, statement, _parameters, _context, _executemany):
+        if statement.lstrip().lower().startswith("update learning_units"):
+            pids.append(cursor.connection.info.backend_pid)
+            waiting.set()
+
+    with DB() as holder:
+        holder.execute(update(LearningUnit).where(LearningUnit.id == unit_id).values(status=LearningUnit.status))
+        event.listen(engine, "before_cursor_execute", sql_gate)
+        try:
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                request = pool.submit(client.post, f"/api/units/{unit_id}/feedback",
+                                      json={"kind": "unclear", "question_id": "sum"})
+                try:
+                    assert waiting.wait(15)
+                    wait_for_db_lock(pids[0])
+                    with DB.begin() as revoker:
+                        user_id = revoker.get(Child, child["id"]).user_id
+                        changes = {"revoked": True} if session_change == "revoked" else {"expires": 1}
+                        revoker.execute(update(Session).where(Session.user_id == user_id).values(**changes))
+                finally:
+                    holder.rollback()
+                response = request.result(timeout=15)
+        finally:
+            holder.rollback()
+            event.remove(engine, "before_cursor_execute", sql_gate)
+
+    assert response.status_code == 401, response.status_code
+    with DB() as db:
+        assert db.get(LearningMemory, unit_id).revision == before
+        assert not db.scalar(select(Activity.id).where(Activity.unit_id == unit_id, Activity.kind == "feedback"))
+        assert not db.scalar(select(LearningEvent.unit_id).where(
+            LearningEvent.unit_id == unit_id, LearningEvent.kind == "feedback"))
+        assert not db.scalar(select(Attempt.id).where(Attempt.unit_id == unit_id))

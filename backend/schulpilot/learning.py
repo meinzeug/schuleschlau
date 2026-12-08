@@ -2527,6 +2527,7 @@ def acknowledge_recovered_feedback(unit_id: str, data: s.FeedbackAcknowledgement
 @router.post("/units/{unit_id}/feedback")
 def feedback(unit_id: str, data: s.FeedbackRequest, p=Depends(child_user), db=Depends(get_db)):
     unit = get_unit(db, p, unit_id, True, True)
+    lock_evidence_writer(db, p, unit)
     rate_limit(db, "feedback:" + p.user.id, 10, commit=False)
     if data.question_id:
         question(unit, data.question_id)
