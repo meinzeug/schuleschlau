@@ -31,6 +31,10 @@ _DENOMINATOR_WORDS = {
     "fünftel": 5, "sechstel": 6, "siebtel": 7, "achtel": 8,
     "neuntel": 9, "zehntel": 10, "elftel": 11, "zwölftel": 12,
 }
+# An exact source heading plus two verified worked examples demonstrates
+# this one topic even if the notebook never says "unechte Brüche". A
+# classifier-generated topic by itself remains insufficient.
+_MIXED_HEADING = re.compile(r"^[^\S\n]*gemischte[ \t]+zahlen[ \t]*[:.]?[ \t]*$", re.I | re.M)
 _OCR_MIXED_LINE = re.compile(
     r"^[^\S\n]*"
     r"(?P<quote>\\\([ \t]*\\(?:d?frac)\{(?P<n>[1-9][0-9]?)\}\{(?P<d>[1-9][0-9]?)\}"
@@ -112,7 +116,10 @@ def compile_evidence(payload, *, day_id, day_revision, source_revisions):
     if (not isinstance(mid, str) or not HEX32.fullmatch(mid)
             or type(rev) is not int or rev < 1 or source_revisions != {mid: rev}
             or ref != "p1" or source.get("group_id") != group
-            or not isinstance(text, str) or not isinstance(topic, str) or not eligible(source)):
+            or not isinstance(text, str) or not isinstance(topic, str)
+            or source.get("subject") != "Mathematik" or source.get("source_type")):
+        return ()
+    if not eligible(source) and not _MIXED_HEADING.search(text):
         return ()
     rows, seen = [], set()
     for n, d, q, r, rest_d, start, end, excerpt in _literal_candidates(text):

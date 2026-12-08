@@ -147,3 +147,30 @@ def test_old_proofs_stay_identical_when_a_new_format_precedes_them():
                  match.start(), match.end()]
         assert proof.proof_id == "pmf_" + _digest(shape)[:24]
         assert not proof.excerpt.startswith("\\")
+
+
+def test_literal_live_heading_and_two_equations_prove_the_topic_without_model_label():
+    value = payload()
+    source = value["visual_context"]["sources"][0]
+    source["topic"] = ""
+    source["content"] = OCR_EXAMPLES.replace("Unechte Brüche als gemischte Zahlen", "GEMISCHTE ZAHLEN")
+    rows = compile(value)
+    assert [(r.numerator, r.denominator, r.whole, r.remainder) for r in rows] == [(9, 4, 2, 1), (7, 4, 1, 3)]
+
+
+@pytest.mark.parametrize("heading", ["Rechenbeispiele", "Wir beginnen später mit gemischten Zahlen.", ""])
+def test_predicted_topic_name_does_not_replace_literal_heading_or_method(heading):
+    value = payload()
+    source = value["visual_context"]["sources"][0]
+    source["topic"] = "Gemischte Zahlen"
+    source["content"] = OCR_EXAMPLES.replace("Unechte Brüche als gemischte Zahlen", heading)
+    assert compile(value) == ()
+
+
+def test_literal_live_heading_does_not_authorize_an_incomplete_or_wrong_example():
+    value = payload()
+    source = value["visual_context"]["sources"][0]
+    source["topic"] = "Gemischte Zahlen"
+    source["content"] = (OCR_EXAMPLES.replace("Unechte Brüche als gemischte Zahlen", "Gemischte Zahlen")
+                         .replace("3 VIERTEL", "2 VIERTEL"))
+    assert compile(value) == ()
