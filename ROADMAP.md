@@ -3157,8 +3157,21 @@ Bestandteil des bestehenden Buildvertrags.
     nach der Migration. Bei bereits erkanntem Abbruch gibt es keinen neuen
     Start der Schreibdienste; Marker und Sperre bleiben zur Wiederherstellung
     bestehen. Bereits laufende Betriebssystembefehle lassen sich dadurch
-    nicht rückwirkend stoppen. Probe mit tatsächlichem Verbindungsabbruch und
-    echten Diensten bleibt separat offen; kein Produktionswechsel.
+    nicht rückwirkend stoppen. Der tatsächliche Verbindungsabbruch wurde
+    anschließend separat geprüft; kein Produktionswechsel.
+
+  - [x] **SSH während pausierter Aktivierung mit echten Diensten trennen.**
+    Am 08.12.2026 auf einer isolierten Ubuntu-VM ohne externe Netzverbindung:
+    Der alte Stand beantwortete authentifiziertes HTTPS auf Schema `0072`.
+    Nach dem echten Stopp von API und Worker wurde die Loopback-SSH-Verbindung
+    getrennt und der Abbruch regulär vermerkt, bevor die pausierte Aktivierung
+    weiterlaufen durfte. Neues Staging, Prune und manueller Rückweg waren
+    gesperrt. Aktueller und vorheriger Release-Zeiger sowie die Caddy-Dateien
+    waren bei der Konkurrenzprüfung unverändert; nach Ende des Aktivierers
+    zeigte `current` weiter auf den alten Stand. Schutzmarker und unterbrochene
+    Lease blieben erhalten, beide Schreibdienste blieben gestoppt. Das belegt
+    diesen Abbruchpunkt, nicht einen automatischen Wiederanlauf, andere
+    Abbruchzeitpunkte oder das Verhalten alter, nicht koordinierter Skripte.
 
   - [x] **Ausgangsrelease beim Versionswechsel eindeutig binden.**
     Verschachtelte, umgeleitete oder nicht vertrauenswürdige Verzeichnisse

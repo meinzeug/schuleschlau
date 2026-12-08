@@ -258,6 +258,17 @@ gestarteter Systembefehl lässt sich dadurch nicht rückwirkend abbrechen.
 Bei unklarem Ausgang Dienste, Schema und Zeiger getrennt prüfen; die
 Sperre bleibt zur geordneten Wiederherstellung erhalten.
 
+Am 08.12.2026 wurde dieser Fall mit echten Diensten in einer isolierten
+Ubuntu-VM auf Schema `0072` geprüft. Nach dem Stopp von API und Worker
+wurde die Loopback-SSH-Verbindung getrennt, der Abbruch regulär vermerkt
+und die pausierte Aktivierung fortgesetzt. Die konkurrierenden Versuche
+für Staging, Prune und manuellen Rückweg wurden abgewiesen. Der aktive
+Zeiger blieb auf dem alten Stand; die Lease, ihr Schutzmarker und die
+gestoppten Schreibdienste blieben erhalten. Ein parallel ausgelöster
+Backup-Aufbewahrungsdienst endete in der Probe mit Fehler; dessen
+Wiederanlauf ist nicht mitabgenommen. Dies war kein Test gegen Produktion
+und kein Beleg für weitere Abbruchzeitpunkte.
+
 ```bash
 ssh dorfspy 'python3 /opt/schulpilot/current/deploy/activate.py <vorherige-release-id> --rollback-compatible'
 ```
