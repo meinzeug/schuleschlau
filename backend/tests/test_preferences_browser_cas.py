@@ -19,6 +19,7 @@ from schulpilot.config import settings
 from schulpilot.db import DB, Assignment, Child, Job, Membership, PushDevice, Session, User
 from schulpilot.main import app
 from schulpilot.security import password_hash
+from schulpilot.subject_registry import identity
 from sqlalchemy import select
 
 
@@ -29,9 +30,11 @@ def test_real_browser_preferences_cas(api, household, monkeypatch, tmp_path):
     assert settings.web_dir and (Path(settings.web_dir) / 'main.dart.js').is_file()
     parent, child = household
     family = parent['families'][0]['id']
+    math, biology = identity('mathematik'), identity('biologie')
     with DB.begin() as db:
         row = db.get(Child, child['id'])
-        row.preferences = {**row.preferences, 'push_consent': True}
+        row.preferences = {**row.preferences, 'push_consent': True,
+                           'subject_question_counts': {math: 2, biology: 4}}
         second = User(username='synthetic-cas-parent', display_name='Synthetic parent', role='parent',
                       verified=True, password_hash=password_hash('secure-parent-pass-123'))
         db.add(second)
@@ -65,12 +68,14 @@ def test_real_browser_preferences_cas(api, household, monkeypatch, tmp_path):
         assert node is not None
         result = subprocess.run([node, 'qa/preferences_cas_browser.mjs'], input=json.dumps({
             'base': f'http://127.0.0.1:{port}', 'child': child['id'], 'family': family, 'screens': str(tmp_path),
+            'subjectIds': {'Mathematik': math, 'Biologie': biology},
             'first': 'parent@example.org', 'second': 'synthetic-cas-parent', 'password': 'secure-parent-pass-123',
         }), text=True, capture_output=True, timeout=240,
             env={'PATH': str(Path(node).parent) + ':/usr/bin:/bin', 'LANG': 'C.UTF-8'})
         assert result.returncode == 0, result.stderr[-4000:]
         with DB() as db:
             saved = db.get(Child, child['id'])
+            assert saved.preferences['subject_question_counts'] == {math: 5, biology: 3}
             assert saved.preferences['daily_minutes'] == 37
             assert saved.preferences['push_consent'] is False
             assert saved.preferences['repeat_topics'] == ['Mathematik: Künstliches Ziel']

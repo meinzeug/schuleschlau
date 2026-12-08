@@ -157,3 +157,14 @@ Folgeetappe formal mit einem Fehler. Andere Fächer, Grafiken und Geräte
 sind damit nicht abgenommen. Die optionalen Tests unter
 `test_subject_counts_real_ai_optin.py` laufen nicht ohne ausdrücklichen Opt-in,
 nur mit fest definiertem künstlichem Material und isolierter Testdatenbank.
+
+### Mobiler Elternbrowser
+
+Ein gezielter Chromium-Test bei 390 Pixeln setzte in der Elternansicht
+Mathematik auf fünf und Biologie auf drei Aufgaben. Beide Werte wurden
+der jeweils richtigen Fach-ID zugeordnet und nach Schließen und
+Wiederöffnen angezeigt. Ein zweiter, älterer Eltern-Tab konnte die
+neueren Vorgaben nicht überschreiben. Das Speichern und Wiederöffnen
+erzeugte keine KI-Aufträge. Dies belegt die Einstellung der Aufgabenzahl,
+nicht die Ausgabe aller Lernplaner oder die Bedienung auf einem
+physischen Android-Gerät.
