@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 import 'package:http/testing.dart';
 
 import '../qa/fraction_transport_trace.dart';
@@ -40,6 +41,20 @@ void main() {
     (const HandshakeException('private TLS message'), 'tls'),
     (TimeoutException('private timeout'), 'timeout'),
     (http.ClientException('private HTTP message', subjects), 'http-client'),
+    (
+      http.ClientException(
+        'Connection closed before response was received',
+        subjects,
+      ),
+      'closed-before-headers',
+    ),
+    (
+      http.ClientException(
+        'Connection closed before response was received: private-detail',
+        subjects,
+      ),
+      'http-client',
+    ),
     (StateError('private state'), 'other'),
   ]) {
     test('reports only fixed failure label: $label', () async {
@@ -56,6 +71,48 @@ void main() {
       ]);
     });
   }
+
+  test('classifies a real loopback response closed mid-header', () async {
+    final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(server.close);
+    var requests = 0;
+    final socketLoads = <Socket>[];
+    addTearDown(() {
+      for (final socket in socketLoads) {
+        socket.destroy();
+      }
+    });
+    final incoming = server.listen((socket) {
+      socketLoads.add(socket);
+      socket.listen((bytes) async {
+        if (requests != 0) return;
+        requests += 1;
+        socket.write('HTTP/1.1 200 OK\r\nIncomplete');
+        await socket.flush();
+        await socket.close();
+      });
+    });
+    addTearDown(incoming.cancel);
+    final endpoint = Uri.parse('http://127.0.0.1:${server.port}/api');
+    final lines = <String>[];
+    final client = FractionTransportTraceClient(
+      IOClient(HttpClient()..findProxy = (_) => 'DIRECT'),
+      endpoint,
+      lines.add,
+    );
+    addTearDown(client.close);
+    await expectLater(
+      client
+          .get(endpoint.replace(path: '/api/children/test/subjects'))
+          .timeout(const Duration(seconds: 5)),
+      throwsA(isA<http.ClientException>()),
+    );
+    expect(requests, 1);
+    expect(lines, [
+      'SchoolQaHttp subjects started',
+      'SchoolQaHttp subjects failed-closed-before-headers',
+    ]);
+  });
 
   test(
     'ignores writes and different targets; measures day header status',

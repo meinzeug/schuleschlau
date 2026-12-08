@@ -4,6 +4,13 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
+// Exact messages emitted before headers by the pinned Dart HTTP stack.
+// Never emit an exception message, even if it matches this allowlist.
+const _closedBeforeHeaders = {
+  'Connection closed before response was received',
+  'Connection closed before full header was received',
+};
+
 final _subjects = RegExp(r'^/api/children/[^/]+/subjects$');
 final _schoolDay = RegExp(
   r'^/api/(children/[^/]+/school-day/today|school-days/[^/]+)$',
@@ -48,6 +55,9 @@ class FractionTransportTraceClient extends http.BaseClient {
         HandshakeException() || TlsException() => 'tls',
         SocketException() => 'socket',
         TimeoutException() => 'timeout',
+        HttpException(:final message) || http.ClientException(:final message)
+            when _closedBeforeHeaders.contains(message) =>
+          'closed-before-headers',
         HttpException() || http.ClientException() => 'http-client',
         _ => 'other',
       };

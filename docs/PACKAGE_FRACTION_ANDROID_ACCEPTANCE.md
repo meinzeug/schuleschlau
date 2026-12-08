@@ -176,6 +176,12 @@ speichern. Ein Header belegt nicht den Empfang des Antwortinhalts.
 Die getrennten Serverzähler belegen HTTP-Eingang und Übergabe an den
 lokalen Server, nicht ob Android die Antwort verarbeitet hat. Der
 Testclient wiederholt keine Anfragen und verändert die Antworten nicht.
+Für einen weiteren Vergleich unterscheidet der QA-Client eine kleine Liste
+exakter Dart-Fehlermeldungen für geschlossene Verbindungen vor vollständigen
+Headern. Er speichert auch dann nur den festen Kategorienamen. Ein eigener
+Loopback-Test hat diese Zuordnung mit tatsächlich unvollständigen
+Antwort-Headern geprüft; das ist kein Nachweis derselben Ursache im
+Emulator.
 
 ### Beobachtung im instrumentierten Lesetest
 
