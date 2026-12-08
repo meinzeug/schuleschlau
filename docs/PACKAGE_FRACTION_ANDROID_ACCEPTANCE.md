@@ -176,3 +176,20 @@ speichern. Ein Header belegt nicht den Empfang des Antwortinhalts.
 Die getrennten Serverzähler belegen HTTP-Eingang und Übergabe an den
 lokalen Server, nicht ob Android die Antwort verarbeitet hat. Der
 Testclient wiederholt keine Anfragen und verändert die Antworten nicht.
+
+### Beobachtung im instrumentierten Lesetest
+
+Der authentifizierte Referenzabruf vom Testrechner erhielt für Fächerliste
+und Schultag jeweils HTTP 200 von derselben isolierten Test-API. Im
+Android-Emulator zeigte der erste Fächerabruf die Verbindungswarnung:
+Der HTTP-Client meldete vor den Antwort-Headern einen Fehler der Gruppe
+„HTTP-Client“. „Erneut laden“ zeigte die Heftübersicht; der Schultag
+öffnete die Fotoauswahl. Beide Leseaktionen erhielten 2xx-Header.
+
+Der Testserver zählte je zwei vollständige erfolgreiche Antworten für
+Fächerliste und Schultag: eine vom Referenzabruf und eine vom erfolgreichen
+Geräteabruf. Ein zusätzlicher Eingang des fehlgeschlagenen Fächerabrufs
+war im lokalen HTTP-Dienst nicht sichtbar. Das grenzt den Fehler in dieser
+Testumgebung auf den Weg vor der HTTP-Verarbeitung ein, belegt aber weder
+die genaue Ursache noch dasselbe Verhalten außerhalb des Emulators.
+Kein Foto oder Erkennungsauftrag wurde gespeichert. Keine Live-Änderung.
