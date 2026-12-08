@@ -7,20 +7,21 @@ eine Pause machen oder aufhören.
 
 ## Erst ohne Anleitung
 
-1. **Kind:** Speichere die Beispielseite in deinem Matheheft in der App.
-   Zeig oder sag, woran du erkennst, was als Nächstes passieren soll.
-2. **Erwachsene:** Melde dich mit deinem eigenen Testzugang an. Schau nach,
-   ob die App die Beispielseite so gelesen hat, wie sie dasteht. Wenn alles
-   passt, bestätige die Seite.
-3. **Kind:** Finde eine Übung zu deinem Heft und fang an, wenn du bereit
-   bist. Wenn die App eine Antwort nicht annimmt, finde heraus, was du
-   anders machen kannst. Öffne dein Ergebnis danach noch einmal.
+1. **Kind:** Gib die vorbereitete Beispielseite für Mathe ab. Zeig oder sag,
+   woran du erkennst, was nach dem Abgeben passiert.
+2. **Kind:** Finde eine passende Übung und fang erst an, wenn du bereit bist.
+   Wenn du nicht weiterkommst, sag, was dir fehlt. Öffne deine Rückmeldung
+   danach noch einmal.
+3. **Erwachsene:** Öffne danach deinen eigenen Testzugang. Sag, was du siehst
+   und wann du helfen würdest. Ändere oder bestätige für diesen Versuch nichts.
 
 Sag gern, was du gerade suchst. Wenn du nicht weiterkommst, sag es einfach.
 Für einen zweiten Versuch bekommst du bei Bedarf die Familienanleitung.
 
 ## Danach mit der Familienanleitung
 
+- **Kind und Erwachsene:** Öffnet den separat vorbereiteten Fotofall:
+  „Die App konnte dieses Foto nicht fertig prüfen. Zeigt, was ihr jetzt tun könnt.“
 - **Kind und Erwachsene:** Seht euch den separat vorbereiteten Fall an,
   in dem die App nicht sicher bewerten konnte. Findet heraus, was ihr
   jetzt prüfen oder tun könnt.

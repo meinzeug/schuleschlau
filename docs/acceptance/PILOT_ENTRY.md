@@ -71,8 +71,13 @@ Zwei isolierte Fototests mit nachgebildetem Anbieter bestätigen: Ein
 Sitzungswiderruf vor dem Gegenlesen vermeidet dessen Anbieteraufruf;
 bei einem Widerruf während des Anbieteraufrufs wird die verspätete
 Lesung nicht veröffentlicht. Der bereits ausgelöste Aufruf kann trotzdem
-berechnet werden. Der allgemeine Stopp einer Familie ist damit nicht
-nachgewiesen.
+berechnet werden. Zwei weitere Fälle, jeweils in SQLite und PostgreSQL geprüft, decken den
+Ablauf eines künstlich befristeten Zugangs ab: Vor dem zweiten Aufruf gehen
+keine Daten an den nachgebildeten Anbieter. Läuft der zweite Aufruf bereits,
+bleibt die verspätete Lesung ohne Wirkung auf den Lernstoff; ein bereits
+erfasster Verbrauch wird nicht verschwiegen. In beiden Fällen bleibt das
+eigene Foto erreichbar und es startet keine Übung. Das belegt nur diesen
+Fotoweg. Der allgemeine Stopp einer Familie ist damit nicht nachgewiesen.
 
 ## Fachliche Kurzprüfung am künstlichen Mathe-Beispiel
 

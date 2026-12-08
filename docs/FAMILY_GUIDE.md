@@ -13,12 +13,15 @@ Supportangaben dürfen erst nach ihrer tatsächlichen Einrichtung genannt werden
    ausdrücklich abgeben. Gespeicherte Fotos und die anschließende Verarbeitung
    sind zwei unterschiedliche Schritte; während der Verarbeitung muss die
    App nicht geöffnet bleiben.
-2. Den Text mit dem Foto vergleichen. Unklare Stellen und Korrekturen beachten;
-   eine übernommene Abschrift bestätigt nicht automatisch die fachliche
-   Richtigkeit aller Schülerlösungen. Wenn die Seite schlecht lesbar ist,
-   ein besseres Foto verwenden oder zusammen mit einem Elternteil prüfen.
-3. SchuleSchlau kann nach der Quellenbestätigung passende Runden im
-   Hintergrund vorbereiten. Eine fertige Runde bewusst starten. Die
+2. Bei **automatischer Fotoprüfung** liest die KI dieselbe Seite zweimal.
+   Für sicher gelesene Inhalte ist keine einzelne Elternfreigabe nötig.
+   Bleiben Stellen unklar oder klappt die zweite Prüfung nicht, ein besseres
+   Foto versuchen oder bei Bedarf um Hilfe bitten. Ist ausdrücklich
+   **manuelle Prüfung** eingestellt, vergleicht ein berechtigter Elternzugang
+   die Abschrift mit dem Foto und bestätigt sie, wenn sie stimmt.
+   Eine bestätigte Abschrift macht Schülerlösungen nicht automatisch richtig.
+3. SchuleSchlau kann aus geprüften Inhalten passende Runden im Hintergrund
+   vorbereiten. Eine fertige Runde bewusst starten. Die
    Vorbereitung allein zählt nicht als Lernfortschritt. Zunächst selbst versuchen oder die
    Erklärung und einen Tipp öffnen. **Weiter** hält die Rückmeldung sichtbar,
    bis das Kind fortfahren möchte. Der Schulbuddy kann zum aktuellen Inhalt

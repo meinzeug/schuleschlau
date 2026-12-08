@@ -11,7 +11,9 @@ für einen Pilotbetrieb oder Prüfung auf einem physischen Android-Gerät.
   arbeiten. In der Testumgebung einen Kinder- und Elternzugang einrichten.
   Nur die künstliche Seite
   [brueche-gemischt.jpg](../../testdata/notebook_synthetic/brueche-gemischt.jpg)
-  verwenden. Die simulierte Texterkennung transparent kennzeichnen.
+  verwenden. Automatischen Modus und nachgebildete Texterkennung vor dem
+  Versuch prüfen und kennzeichnen. Separat einen fehlgeschlagenen zweiten
+  Leseauftrag bereitstellen, nicht erst während des Versuchs provozieren.
 - Den Bereinigungsfall in einem zweiten, entbehrlichen Testkonto vorbereiten.
   Den Bewertungsfall „unklar“ separat und überprüfbar vorbereiten: niemals
   durch Umdeuten der Bruchaufgabe oder durch einen echten Netzausfall
@@ -26,7 +28,9 @@ für einen Pilotbetrieb oder Prüfung auf einem physischen Android-Gerät.
 | Aufgabe | Erwarteter Befund für die Testleitung |
 | --- | --- |
 | Heftseite | Genau eine Seite dem richtigen Test-Schultag und Fach zugeordnet. |
-| Elternprüfung | Der getrennte Elternzugang bestätigt einmal; das Rechenbeispiel erzeugt keinen Pflichtauftrag. |
+| Automatische Fotoprüfung | Zwei getrennte simulierte Lesungen derselben gespeicherten Fotoversion. Das Kind erreicht die vorbereitete Übung ohne Elternkonto, Freigabe und Autostart. Die Testleitung beobachtet, was das Kind aus der Anzeige versteht; die technischen Belege liefern Anzahl und Zuordnung. |
+| Nicht abgeschlossene Fotoprüfung | Für das vorbereitete Fehlerbeispiel findet das Kind einen nächsten Schritt: neues Foto oder Hilfe bei Bedarf statt einer Pflichtfreigabe. Kein Lernstoff aus der ungeprüften Seite, keine dritte Anfrage allein durch Öffnen oder Neuladen. |
+| Elternansicht | Der getrennte Elternzugang kann danach nachsehen oder gezielt helfen. Im automatischen Versuch verändert er die Fotoprüfung und das Ergebnis nicht. |
 | Lernbeginn | Eine vorbereitete Runde wird erst beim bewussten Start begonnen. |
 | Schreibweise | In einer getrennten Kontrollprobe: Bei der Aufgabe zu `9/4` ist `9/4` zwar der richtige Wert, aber nicht die verlangte gemischte Schreibweise; `2 1/4` erfüllt beide Kriterien. Das Kind erhält vor dem freien Versuch keine dieser Lösungen. |
 | Rückmeldung | Nach dem Wiederöffnen bleibt die gespeicherte Rückmeldung sichtbar. Der getrennte Fall „unklar“ wird nicht als falsche Fachantwort beschrieben. |
@@ -38,9 +42,17 @@ Erst ohne Hinweise beobachten. Wenn der Versuch stockt, den Punkt
 festhalten und danach ggf. die [Familienanleitung](../FAMILY_GUIDE.md)
 geben. Pro Aufgabe getrennt notieren: **ohne Anleitung**, **mit
 Anleitung** (oder „nicht eingesetzt“), **blockiert** oder **nicht geprüft**.
-Zusätzlich: UTC-Datum, Quellrevision, Gerät oder Emulator, Rollenbezeichnung
-und erwartetes/tatsächliches Verhalten. Nicht die Leistung des Kindes
+Zusätzlich: UTC-Datum, Quellrevision, physisches Gerät mit Betriebssystem
+und Browser oder ausdrücklich Emulator/Viewport, Rollenbezeichnung und
+erwartetes/tatsächliches Verhalten. Bei der Geräteprobe getrennt notieren:
+Galerie oder Kamera, Zuschneiden und Abbruch der Auswahl, Bildschirmtastatur
+und sichtbare Rückmeldung, erneutes Öffnen ohne doppelte Verarbeitung.
+Die Galerieprobe belegt keine Kameraaufnahme. Nicht die Leistung des Kindes
 bewerten, keine persönlichen Kennungen beifügen.
+
+Wenn der ausdrücklich manuelle Modus als Kontrolle gebraucht wird, ihn
+als getrennten Versuch mit eigenem Datensatz kennzeichnen. Elternfreigabe
+kann dort berechtigt sein; sie zählt nicht zur automatischen Pilotabnahme.
 
 Die vorhandenen [Browser-](../PACKAGE_FRACTION_BROWSER_ACCEPTANCE.md) und
 [Android-Nachweise](../PACKAGE_FRACTION_ANDROID_ACCEPTANCE.md) prüfen
