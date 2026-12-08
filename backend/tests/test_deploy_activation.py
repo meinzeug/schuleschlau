@@ -719,3 +719,42 @@ def test_writer_uncertainty_stops_release_before_next_irreversible_step(
     assert not activation.restarts
     assert not any("schulpilot.migrate" in command for command in activation.commands)
     assert activation.prior.resolve() == activation.base / "releases" / OLDER
+
+
+@pytest.mark.parametrize('point,current_moved,migrated', [
+    ('before_pointer', False, False),
+    ('before_migration', True, False),
+    ('after_migration', True, True),
+])
+def test_recorded_interruption_fences_subsequent_activation_steps(tmp_path, monkeypatch, capsys, point,
+                                                                current_moved, migrated):
+    from deploy.stage_release import abort, acquire_lock, check_lock, guard_legacy_prune
+
+    activation = Activation(tmp_path)
+    token = acquire_lock(activation.base, 'deploy', NEW, stage='staging')['token']
+    guard_legacy_prune(activation.base, NEW, token)
+    prior = activation.prior.readlink()
+    run = activation.run
+
+    def lose_connection_after_step(command, **kwargs):
+        result = run(command, **kwargs)
+        if ((point == 'before_pointer' and command[:2] == ['/usr/bin/systemctl', 'show']
+                and activation.writer_checks == 2)
+                or (point == 'before_migration' and command[:2] == ['/usr/bin/systemctl', 'show']
+                    and activation.writer_checks == 3)
+                or (point == 'after_migration' and 'schulpilot.migrate' in command)):
+            abort(activation.base, NEW, token=token)
+        return result
+
+    monkeypatch.setattr(activation, 'run', lose_connection_after_step)
+    with pytest.raises(SystemExit) as stopped:
+        activation.execute(monkeypatch, token=token)
+    assert stopped.value.code == 1
+    assert 'Activation lease no longer permits changes' in capsys.readouterr().err
+    assert activation.current.resolve() == (activation.new if current_moved else activation.old)
+    assert activation.prior.readlink() == prior
+    assert any('schulpilot.migrate' in command for command in activation.commands) is migrated
+    assert not activation.restarts
+    assert activation.commands.count(['systemctl', 'stop', *WRITERS]) == 2
+    assert check_lock(activation.base)['stage'] == 'interrupted'
+    assert (activation.base / 'releases/.deploy-in-progress').is_file()
