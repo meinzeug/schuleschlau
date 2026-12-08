@@ -93,13 +93,18 @@ try {
     await page.locator('flt-semantics-placeholder').evaluateAll(nodes=>nodes.forEach(n=>n.click()));
     await page.waitForTimeout(700);
   }
-  async function reveal(locator) {
+  async function reveal(locator, {explanation = false} = {}) {
+    const top=explanation ? 72 : 0;
+    const bottom=explanation ? 755 : 844;
     for (let i=0;i<35;i++) {
       const item=locator.first();
       const box=await item.count()?await item.boundingBox().catch(()=>null):null;
-      if (box && box.y>=0 && box.y+box.height<=844) return item;
-      await page.mouse.move(360,730);
-      await page.mouse.wheel(0,box && box.y<0?-350:350);
+      if (box && box.y>=top && box.y+box.height<=bottom) return item;
+      // The explanation has its own scroller. Keep the pointer inside its
+      // content rather than over the scrollbar or the fixed footer.
+      await page.mouse.move(explanation ? 205 : 360,explanation ? 620 : 730);
+      const step=explanation ? 220 : 350;
+      await page.mouse.wheel(0,box && box.y<top?-step:step);
       await page.waitForTimeout(100);
     }
     throw new Error('Missing visible control: '+locator.toString());
@@ -247,9 +252,14 @@ try {
     } else {
       await open('/after-school/'+child+'?capture=1');
     }
+    const selectPhotos=page.getByRole('button',{name:'Fotos auswählen',exact:true});
+    // The test route can be visible while the school day is still loading.
+    // Wait for the actual control before starting the file chooser deadline;
+    // do not refresh, replay the click or repeat any API request.
+    await selectPhotos.waitFor({timeout:20000});
     const picker=page.waitForEvent('filechooser',{timeout:30000});
     picker.catch(()=>{});
-    await tap(page.getByRole('button',{name:'Fotos auswählen',exact:true}));
+    await tap(selectPhotos);
     await (await picker).setFiles(photos[width === 390 ? 0 : 1]);
     phase='crop-'+width;
     await tap(page.getByRole('button',{name:`Foto ${width === 390 ? 1 : 2} bearbeiten`,exact:true}));
@@ -423,7 +433,8 @@ try {
         phase='mixed-answer-graphic';
         await tap(button('Warum das stimmt'));
         await tap(button('Lösung Schritt für Schritt ansehen'));
-        await reveal(quarter);
+        await page.getByText('Kurz erklärt',{exact:true}).waitFor({timeout:10000});
+        await reveal(quarter,{explanation:true});
         assert.equal(await page.getByRole('img',{name:/^Ein Ganzes: 4 von 4 Teilen markiert\.$/i}).count(),2);
         await page.screenshot({path:screens+'/mixed-solution-390.png'});
       }
@@ -435,7 +446,7 @@ try {
 } catch (error) {
   if (page) {
     await page.screenshot({path:screens+'/failure-'+phase+'.png'}).catch(()=>{});
-    if (processPhoto && (phase === 'simulated-photo-review' || phase.startsWith('mixed-package-') || phase.startsWith('mixed-answer-') || phase==='mixed-source-changed')) {
+    if (processPhoto && (phase === 'simulated-photo-review' || phase.startsWith('photo-picker-') || phase.startsWith('mixed-package-') || phase.startsWith('mixed-answer-') || phase==='mixed-source-changed')) {
       const tree = await page.locator('body').ariaSnapshot({timeout:2000}).catch(()=> '');
       const lines = tree.split('\n').filter(line=>/Viertel|Ganzes|markiert|Lösung|Antwort|Kurz erklärt|Bitte warten|Weiter|Erklärung|Foto|Eltern|Startseite|prüf|Lernweg|starten|Etappe|vorbereiten/i.test(line)).slice(0,45);
       await writeFile(screens+'/review-accessibility.txt',lines.join('\n'),{mode:0o600}).catch(()=>{});
