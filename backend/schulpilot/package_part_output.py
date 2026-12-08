@@ -22,6 +22,13 @@ _MODEL_INSTRUCTIONS = re.compile(
     r"|\bkeep\s*:\s*"
     r"|(?<![A-Za-z])oops\s+bad\s+character\s+need\s+fix\b", re.IGNORECASE,
 )
+# Transport instructions sometimes echo into a math prompt. Scope this to
+# mathematics so e.g. a real computing question about ASCII stays valid.
+_MATH_GRAPHIC_PROMPT_LEAK = re.compile(
+    r"\bASCII[\s\-‐‑–]?(?:ziffern?|schreibweise|zeichen)\b"
+    r"|\bist\s+der\s+Bezug\s+(?:der|dieser)\s+(?:Frage|Aufgabe)\b",
+    re.IGNORECASE,
+)
 _HIDDEN_DIRECTION = re.compile(r"[\u061c\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069]")
 
 
@@ -328,6 +335,8 @@ def validate(data, *, fraction_plan=None, question_count=2):
         if any(_MODEL_INSTRUCTIONS.search(text) or _HIDDEN_DIRECTION.search(text) for text in generated_texts):
             raise ValueError("Eine Aufgabe enthält interne Anweisungen statt eines verständlichen Fragetexts.")
         for question in unit["questions"]:
+            if unit.get("subject") == "Mathematik" and _MATH_GRAPHIC_PROMPT_LEAK.search(question["prompt"]):
+                raise ValueError("Eine Aufgabe enthält interne Anweisungen statt eines verständlichen Fragetexts.")
             if any(_MODEL_INSTRUCTIONS.search(text) or _HIDDEN_DIRECTION.search(text)
                    for text in (question["prompt"], question["explanation"], *question["hints"])):
                 raise ValueError("Eine Aufgabe enthält interne Anweisungen statt eines verständlichen Fragetexts.")

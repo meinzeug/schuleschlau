@@ -31,7 +31,14 @@ Aufdeckstufen-IDs gebunden. Wähle genau eine dieser IDs. Der Frageprompt
 muss genau deren Zähler/Nenner ausdrücklich in ASCII als n/d enthalten, ohne Leerzeichen
 am Bruchstrich. Dieser Bruchanker darf auch innerhalb einer LaTeX-Umgebung stehen,
 aber nicht als \\frac{n}{d}/\\dfrac{n}{d}; keine andere wertgleiche Darstellung. Alle
-übrigen Formeln dürfen wie bisher LaTeX verwenden. Die Originalquelle bleibt unverändert. Frage-Step-ID,
+übrigen Formeln dürfen wie bisher LaTeX verwenden. Dieser Formatvertrag ist nur intern:
+Schreibe im kindgerechten Fragetext nie über ASCII, n/d oder den Bezug der Frage. Der Anker
+steht als tatsächlich gegebener Bruch natürlich im Satz, nicht als angehängte Regieanweisung.
+Frage nie nach der Schreibweise eines Bruchs, den du im selben Satz schon vorgegeben hast.
+Wenn der Bruch vorgegeben ist, kannst du z. B. nach der Anzahl aller gleich großen Teile,
+der Anzahl der markierten Teile oder der ausgeschriebenen Bezeichnung fragen. Stelle nicht
+dieselbe Frage zweimal mit denselben Zahlen und demselben gesuchten Merkmal.
+Die Originalquelle bleibt unverändert. Frage-Step-ID,
 Text, Quelle und Aufdeckstufe gehören zum selben gewählten Zweig. Szenen sind in diesem
 vorbereiteten Mathevertrag nur für die Einführung verfügbar, nicht als Fragegrafik.
 Ausnahme: Eine feste learning_entry-Vorwissensfrage ist über ihren vollständigen

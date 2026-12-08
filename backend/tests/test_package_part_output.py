@@ -190,3 +190,37 @@ def test_invisible_direction_controls_in_generated_question_are_rejected():
     data['units'][0]['questions'][0]['prompt'] = 'Welche Form passt؟\u200f؟ Today I play.'
     with pytest.raises(ValueError, match='interne Anweisungen'):
         package_part_output.validate(data)
+
+
+@pytest.mark.parametrize("prompt", [
+    "Ein Ganzes hat vier Viertel. Welche Bruchschreibweise bezeichnet drei dieser vier Teile? "
+    "Nenne den Bruch als n/d mit ASCII-Ziffern und ohne Leerzeichen am Bruchstrich; "
+    "mögliche Schreibweisen stehen zur Auswahl. Der Bruch 3/4 ist der Bezug der Frage.",
+    "Welche Bruchschreibweise bezeichnet drei von vier Teilen? Schreibe den Bruch in ASCII-Schreibweise.",
+    "Wie viele Teile sind markiert? Der Bruch 3/4 ist der Bezug der Frage.",
+])
+def test_internal_math_graphic_anchor_language_does_not_reach_a_child(prompt):
+    data, _ = part()
+    unit = data["units"][0]
+    unit["subject"] = "Mathematik"
+    unit["questions"][0]["prompt"] = prompt
+    before = copy.deepcopy(data)
+    with pytest.raises(ValueError, match="interne Anweisungen"):
+        package_part_output.validate(data)
+    assert data == before
+
+
+def test_normal_fraction_given_in_prompt_is_not_private_graphic_binding_language():
+    data, _ = part()
+    unit = data["units"][0]
+    unit["subject"] = "Mathematik"
+    unit["questions"][0]["prompt"] = "Beim Bruch 3/4: Welche Zahl ist der Nenner?"
+    package_part_output.validate(data)
+
+
+def test_ascii_remains_a_legitimate_term_in_an_informatics_question():
+    data, _ = part()
+    unit = data["units"][0]
+    unit["subject"] = "Informatik"
+    unit["questions"][0]["prompt"] = "Welche der Zeichenfolgen besteht aus ASCII-Ziffern?"
+    package_part_output.validate(data)
