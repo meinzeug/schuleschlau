@@ -60,9 +60,10 @@ gespeichertem Bildbeleg überein. Dieser Teilstand prüft nicht die
 Gleichheit von Browser-, Original- und Serverbytes.
 
 Der Auftrag ist eingereiht, aber nicht verarbeitet: Es gibt eine Reservierung,
-keinen abgerechneten Aufruf, keine Lernrunde und keine Antworten. Noch offen
-sind die Verarbeitung mit simuliertem Anbieter, der sichtbare Lernweg in
-derselben Sitzung und der später getrennt abzusichernde echte Anbieterpfad.
+keinen abgerechneten Aufruf, keine Lernrunde und keine Antworten. Die
+Erkennung wurde danach im unten beschriebenen simulierten Lauf geprüft.
+Der sichtbare Lernweg in derselben Sitzung und der echte Anbieterpfad
+sind noch offen.
 
 ### Simulierter Erkennungsschritt
 
@@ -76,3 +77,23 @@ Das Kind kann die Seite nicht bestätigen und noch keine Lernrunde
 starten. Es gibt keine Antworten und keine abgerechneten Kosten.
 Getestet wurde der Ablauf mit einer simulierten Antwort, nicht die
 Erkennungsqualität eines echten Anbieters.
+
+
+### Elternfreigabe und Grenzen des ersten Lernpakets
+
+Ein getrennt ausgeführter API-Test mit demselben künstlichen Foto bestätigt:
+Der Kinderzugang kann die Abschrift nicht freigeben. Eine veraltete
+oder falsche Revision wird abgewiesen. Die Elternfreigabe bindet die
+bestätigte Abschrift an die gespeicherte Erkennung; Wiederholen erzeugt
+keine weitere Revision. Dabei beginnt keine Lernrunde.
+
+Für dieses Foto liefert der allgemeine Grafikplan des ersten Paketteils
+keinen Kandidaten: Die belegten Beispiele sind unechte Brüche mit einem
+Ganzzahlanteil und einem Rest. Das vorhandene Ganzes-Rest-Rezept ist auf
+den separaten Einzelrundenpfad beschränkt. Es darf nicht durch eine Grafik
+für einen echten Bruch oder durch unbelegten Modelltext ersetzt werden.
+Der nächste positive Test muss einen eigenen versionierten Paketbeleg an
+die bestätigte Quellrevision und die ausgewählte Fachgruppe binden. Erst
+dann sind die startbereite Einheit und der bewusste Start im ursprünglichen
+Kinderbrowser abzunehmen. Dieser Befund ist kein Nachweis fehlender
+Anbieterfähigkeit und rechtfertigt keinen zusätzlichen bezahlten Aufruf.
