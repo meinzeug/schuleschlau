@@ -73,7 +73,12 @@ try {
   assert.equal(sent.question,'Die erste Zeile');
   assert.equal(sent.homework.action,'clarify');
   assert.equal(sent.homework.analysis_id,analysis);
-  await page.getByText('Schulbuddy schaut sich deine Antwort an …',{exact:true}).waitFor({timeout:15000});
+  phase='pending-notice';
+  // Flutter can duplicate a live region's text in an announcement node.
+  // Check the rendered notice rather than the browser's announcement copy.
+  await page.getByText('Schulbuddy schaut sich deine Antwort an …',{exact:true})
+    .and(page.locator(':not(flt-announcement-polite, flt-announcement-assertive)'))
+    .waitFor({state:'visible',timeout:15000});
   assert.equal(submits,1);
   phase='result';
   await writeFile(screens+'/answer-submitted','',{mode:0o600});
