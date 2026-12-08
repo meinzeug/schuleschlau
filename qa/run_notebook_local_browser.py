@@ -99,6 +99,7 @@ def check_results(path):
         ("test_schulbuddy_local_browser", "test_schulbuddy_browser_rejects_external_database_before_import"),
         ("test_photo_local_browser", "test_photo_picker_and_crop_in_mobile_browser"),
         ("test_photo_local_browser", "test_distinct_drawn_notebook_pages_remain_distinct"),
+        ("test_photo_local_browser", "test_browser_photo_submission_queues_its_exact_school_day"),
         ("test_parent_multichild_acceptance", "test_parent_reads_multiple_children_facts_without_creating_learning_or_provider_calls"),
         ("test_parent_multichild_acceptance", "test_parent_multichild_local_flutter_browser"),
         ("test_parent_multichild_acceptance", "test_parent_multichild_pdf_local_flutter_browser"),

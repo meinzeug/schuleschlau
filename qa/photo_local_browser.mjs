@@ -5,16 +5,39 @@ import {restrictBrowserNetwork, closeRestrictedBrowserContext} from './browser_n
 
 let input = '';
 for await (const part of process.stdin) input += part;
-const {base, child, photos, screens} = JSON.parse(input);
+const {base, child, photos, screens, prepare = false} = JSON.parse(input);
 const origin = new URL(base);
-assert.ok(Array.isArray(photos) && photos.length === 2 && photos.every(value => typeof value === 'string'));
+assert.ok(typeof prepare === 'boolean' && Array.isArray(photos) && photos.length === (prepare ? 1 : 2) && photos.every(value => typeof value === 'string'));
 if (origin.protocol !== 'http:' || origin.hostname !== '127.0.0.1' || !origin.port || !/^[a-f0-9]{32}$/.test(child)) throw new Error('Invalid fixture');
 const browser = await chromium.launch({headless:true, executablePath:'/opt/google/chrome/chrome', args:['--no-sandbox']});
 const ctx = await browser.newContext({viewport:{width:390,height:844}, serviceWorkers:'block'});
 let phase = 'setup', page;
 const buttonBoxes={};
 try {
-  await restrictBrowserNetwork(ctx, base);
+  const uploads = [];
+  const prepared = [];
+  const uploadPath = '/api/children/' + child + '/materials';
+  await restrictBrowserNetwork(ctx, base, {observeResponse: async (request, response) => {
+    const url = new URL(request.url());
+    if (request.method() !== 'POST') return;
+    if (prepare && /^\/api\/school-days\/[a-f0-9]{32}\/prepare$/.test(url.pathname)) {
+      assert.equal(response.status(), 202);
+      const {preparation} = await response.json();
+      assert.equal(preparation.status, 'processing');
+      assert.equal(preparation.phase, 'extract');
+      assert.match(preparation.job.id, /^[a-f0-9]{32}$/);
+      prepared.push({day: url.pathname.split('/')[3], job: preparation.job.id});
+      return;
+    }
+    if (url.pathname !== uploadPath) return;
+    assert.equal(response.status(), 201);
+    const {id, revision} = await response.json();
+    const day = url.searchParams.get('school_day_id');
+    assert.match(id, /^[a-f0-9]{32}$/);
+    assert.match(day, /^[a-f0-9]{32}$/);
+    assert.ok(Number.isInteger(revision) && revision > 0);
+    uploads.push({id, revision, day});
+  }});
   page = await ctx.newPage();
   async function open(path) {
     await page.goto(base+path, {waitUntil:'domcontentloaded'});
@@ -63,7 +86,7 @@ try {
     request.send();
   }));
   assert.equal(blobRead,'synthetic-photo-read');
-  for (const width of [390,1280]) {
+  for (const width of (prepare ? [390] : [390,1280])) {
     await page.setViewportSize({width,height:844});
     phase='photo-picker-'+width;
     await open('/after-school/'+child+'?capture=1');
@@ -84,16 +107,29 @@ try {
   }
   // Save both selected photos through the actual upload path, while keeping
   // the synthetic browser fixture free of provider jobs and costs.
-  await ctx.route('**/api/school-days/*/prepare', route => route.fulfill({
+  if (!prepare) await ctx.route('**/api/school-days/*/prepare', route => route.fulfill({
     status:503, contentType:'application/json', body:JSON.stringify({detail:'Synthetic preparation unavailable'})
   }));
-  const uploads=[];
-  page.on('response', r=>{ if (r.request().method()==='POST' && new URL(r.url()).pathname.endsWith('/materials')) uploads.push(r.status()); });
+  const browserStatuses=[];
+  page.on('response', r=>{
+    if (r.request().method()==='POST' && new URL(r.url()).pathname===uploadPath)
+      browserStatuses.push(r.status());
+  });
+  const prepareResponse = prepare ? page.waitForResponse(r =>
+    r.request().method()==='POST' &&
+    /^\/api\/school-days\/[a-f0-9]{32}\/prepare$/.test(new URL(r.url()).pathname)) : null;
+  prepareResponse?.catch(()=>{});
   await tap(page.getByRole('button',{name:'Fotos abgeben',exact:true}));
-  for (let i=0; i<120 && uploads.length<2; i++) await page.waitForTimeout(500);
-  assert.equal(uploads.length,2);
-  assert.ok(uploads.every(status=>status >= 200 && status < 300));
-  console.log(JSON.stringify({passed:true,buttonBoxes}));
+  for (let i=0; i<120 && browserStatuses.length<photos.length; i++) await page.waitForTimeout(500);
+  assert.deepEqual(browserStatuses,photos.map(()=>201));
+  assert.equal(uploads.length,photos.length);
+  assert.ok(uploads.every(receipt=>receipt.day===uploads[0].day));
+  if (prepareResponse) {
+    assert.equal((await prepareResponse).status(),202);
+    assert.equal(prepared.length,1);
+    assert.equal(prepared[0].day,uploads[0].day);
+  }
+  console.log(JSON.stringify({passed:true,buttonBoxes,uploads,preparation:prepared[0]}));
 } catch (error) {
   if (page) await page.screenshot({path:screens+'/failure-'+phase+'.png'}).catch(()=>{});
   console.error('Failed at '+phase+': '+error.message);
