@@ -200,11 +200,12 @@ def test_restore_paths_on_separate_isolated_postgresql(tmp_path, household, rout
 
 
 def test_postgresql_backup_0046_real_migration_and_restore(tmp_path, household, monkeypatch):
-    """Restore a synthetic 0046 dump, run real Alembic and reconcile push state."""
+    """Restore a copied, encrypted synthetic 0046 dump and reconcile push state."""
     import importlib
     import json
-    import tarfile
+    import shutil
     from hashlib import sha256
+    from types import SimpleNamespace
     from uuid import uuid4
 
     from alembic.config import Config
@@ -282,23 +283,55 @@ def test_postgresql_backup_0046_real_migration_and_restore(tmp_path, household, 
                     {key: value for key, value in row.items() if key in legacy.c} for row in rows
                 ])
         old.dispose()
-        backup = tmp_path / 'synthetic-0046.dump'
         binaries = Path('/usr/lib/postgresql/16/bin')
         db_args = ['-h', socket, '-p', '55440', '-U', url.username]
-        subprocess.run([str(binaries / 'pg_dump'), *db_args, '--format=custom', '--file', str(backup), names[0]],
-                       check=True, capture_output=True, timeout=30)
-        captured_uploads = tmp_path / "captured-uploads"
-        captured_uploads.mkdir()
+        captured = tmp_path / "synthetic-store"
+        captured_uploads = captured / "uploads"
+        captured_uploads.mkdir(parents=True, mode=0o700)
+        (captured / "erasure-ledger.jsonl").touch(mode=0o600)
+        (captured / ".erasure-ledger.lock").touch(mode=0o600)
         stray = "c" * 32 + ".jpg"
         for name, value in originals.items():
             (captured_uploads / name).write_bytes(value)
         (captured_uploads / stray).write_bytes((fixtures / "buchseite.jpg").read_bytes())
-        bundle = tmp_path / "bundle.tar"
-        with tarfile.open(bundle, "w") as archive:
-            archive.add(backup, arcname="database.dump")
-            archive.add(captured_uploads, arcname="uploads")
+
+        writer = importlib.import_module("backup")
+        backup_key = tmp_path / "synthetic-archive-key"
+        backup_key.write_bytes(os.urandom(32))
+        backup_key.chmod(0o600)
+        dump_calls = []
+
+        def dump_only_from_isolated_cluster(args, *, stdout, check):
+            assert args == ["runuser", "-u", "schulpilot", "--", "pg_dump", "--format=custom", "schulpilot"]
+            assert check
+            dump_calls.append(True)
+            return subprocess.run([str(binaries / 'pg_dump'), *db_args, '--format=custom', names[0]],
+                                  stdout=stdout, check=True, timeout=30)
+
+        # Reuse real publication and cryptography, not the production command,
+        # credentials, journal, directory or default PostgreSQL connection.
+        with monkeypatch.context() as patch:
+            patch.setattr(writer, "subprocess", SimpleNamespace(run=dump_only_from_isolated_cluster))
+            encrypted = writer.create_backup(tmp_path / "synthetic-origin", captured, backup_key,
+                                             require_journal=True)
+        assert dump_calls == [True]
+        before_digest = sha256(encrypted.read_bytes()).hexdigest()
+        copy_dir = tmp_path / "synthetic-copy"
+        copy_dir.mkdir(mode=0o700)
+        copied = copy_dir / encrypted.name
+        with encrypted.open("rb") as source, copied.open("xb") as target:
+            shutil.copyfileobj(source, target)
+        copied.chmod(0o600)
+        assert (copied.stat().st_dev, copied.stat().st_ino) != (encrypted.stat().st_dev, encrypted.stat().st_ino)
+        assert sha256(copied.read_bytes()).hexdigest() == before_digest
+
+        bundle = tmp_path / "authenticated-test-copy.tar"
+        _, authenticated_digest = rehearsal._decrypt_archive(copied, bundle, sha256(backup_key.read_bytes()).digest())
+        assert authenticated_digest == before_digest
         unpacked = tmp_path / "isolated"
         rehearsal.unpack_rehearsal_bundle(bundle, unpacked)
+        assert json.loads((unpacked / "erasure-journal-status.json").read_text()) == {"journal": "present"}
+        assert (unpacked / "erasure-ledger.jsonl").read_bytes() == b""
         subprocess.run([str(binaries / 'pg_restore'), *db_args, '--exit-on-error', '--no-owner', '--no-acl',
                         '-d', names[1], str(unpacked / "database.dump")], check=True, capture_output=True, timeout=30)
         restored = create_engine(url.set(database=names[1]))

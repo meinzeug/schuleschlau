@@ -461,3 +461,23 @@ python -m pytest -q \
 Beide P0-Hauptpunkte bleiben offen. Ein unvollständig belegter historischer
 Stand wird durch diese Prüfung nicht zur produktiven Wiederherstellung
 freigegeben. Die bestehende Live-Version blieb unverändert.
+
+### Künstliche verschlüsselte Kopie auf dem zweiten Rechner
+
+Am 08.12.2026 lief auf dem unabhängigen Entwicklungsrechner die bestehende
+PostgreSQL-Restoreprobe mit einem echten künstlichen Dump aus Schema 0046
+und diesmal mit dem normalen verschlüsselten Archivformat. Der Test ersetzte
+ausschließlich den Aufruf des produktiven Dump-Kommandos durch einen echten
+Dump der lokalen, nur per Unix-Socket erreichbaren Testdatenbank. Die
+Verschlüsselung und Publikation liefen durch den Projektcode. Eine
+eigenständige Kopie im privaten Testverzeichnis hatte dieselbe SHA-256-Summe;
+der Restore-Reader bestätigte die authentifizierte Summe vor dem Entpacken.
+
+Aus der Kopie wurden Datenbank und Bilder geprüft. Der getrennte Zielstand
+wurde migriert; gespeicherte Bildprüfsummen stimmten, alte Sitzungen und
+Geräteregistrierungen wurden entwertet. Der ursprüngliche Testdatenstand
+blieb unverändert. Kein bestehendes Offsite-Archiv, kein produktiver
+Wiederherstellungsschlüssel und keine produktive Datenbank wurden verwendet.
+Das belegt die technische Probe auf diesem Rechner, nicht das Wiederherstellen
+einer dort vorhandenen Produktionskopie und auch nicht die historische
+Vollständigkeit des Löschjournals.
