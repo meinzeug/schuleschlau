@@ -54,8 +54,8 @@ und vertraut ausschließlich dem eingebetteten, kurzlebigen Testzertifikat.
    abgenommen wurde. Mit `fixture-stop` sauber beenden.
    Beim Beenden enthält `fixture-transport.json` ausschließlich aggregierte
    Zähler für das Laden der Einheit, das Laden der Sitzung, das Prüfen einer
-   Antwort, das Laden eines Schultags sowie sonstige Anfragen. Ein
-   2xx-Zähler belegt eine vollständig
+   Antwort, das Laden eines Schultags bzw. der Fächerliste sowie sonstige
+   Anfragen. Ein 2xx-Zähler belegt eine vollständig
    an den lokalen HTTP-Server übergebene Antwort, nicht den Empfang durch
    Android. Eine Anfrage, die vor HTTP scheitert, wird nicht erfasst.
    Keine IDs, URLs, Zugangsdaten, Fehlertexte oder Anfrageinhalte schreiben.
@@ -152,3 +152,15 @@ und vertraut ausschließlich dem eingebetteten, kurzlebigen Testzertifikat.
 - Testpaket, Weiterleitung, Emulator und Testdaten wurden entfernt.
   Echte Kamerabilder auf einem physischen Gerät, externe Bilderkennung
   und die Stabilität des Emulator-Testtransports bleiben offen.
+
+## Lesevergleich im empfohlenen Emulator-Portbereich
+
+Ein frisches Android-35-Profil im empfohlenen Emulator-Portbereich zeigte
+ebenfalls die Verbindungswarnung, diesmal beim Laden der Heftübersicht.
+Ein dortiger Lese-Wiederholungsversuch reichte nicht aus; über „Heute“ →
+„Heutige Seiten scannen“ erschien die Fotoauswahl. Der Testserver zählte
+genau einen eingegangenen Schultag-Abruf mit abgeschlossener 2xx-Antwort.
+Die Fächerabrufe wurden in diesem Lauf noch nicht separat gezählt. Die
+Testdatenbank enthielt keine abgegebene Seite und keinen Erkennungsauftrag.
+Der andere Port verhinderte das Symptom nicht; weder die Ursache noch
+die Stabilität auf einem physischen Gerät ist damit geklärt.
