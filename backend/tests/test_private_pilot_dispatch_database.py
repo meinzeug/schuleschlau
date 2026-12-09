@@ -5,7 +5,7 @@ from dataclasses import replace
 import pytest
 from schulpilot import private_pilot_calls as calls
 from schulpilot import private_pilot_dispatch as dispatch
-from schulpilot.db import DB, FamilyTrial, PrivatePilotCall, PrivatePilotGrant, ProviderConfig, now
+from schulpilot.db import DB, FamilyTrial, Job, PrivatePilotCall, PrivatePilotGrant, ProviderConfig, now
 from schulpilot.model_routing import policy_hash, select_route
 from schulpilot.private_pilot_decision import PhotoDecision
 from schulpilot.private_pilot_photo_scope import PhotoBinding
@@ -18,7 +18,7 @@ JOB = "b" * 32
 FIRST, SECOND = "notebook_first_read", "notebook_countercheck"
 
 
-@pytest.mark.parametrize("reason", ["operator_stop", "route_revision"])
+@pytest.mark.parametrize("reason", ["operator_stop", "route_revision", "job_cancelled", "valid"])
 def test_dispatch_with_real_accounting_refuses_late_change(candidate, monkeypatch, reason):  # noqa: F811
     request, _, _ = candidate
     family, child = request["family_id"], request["child_id"]
@@ -42,6 +42,8 @@ def test_dispatch_with_real_accounting_refuses_late_change(candidate, monkeypatc
         db.add(PrivatePilotGrant(family_id=family, child_id=child, owner_user_id=request["owner_id"],
             starts=decision.starts, ends=decision.ends, call_limit=decision.call_limit,
             budget_micros=decision.budget_micros, decision_digest=decision.digest()))
+        db.add(Job(id=JOB, child_id=child, kind="extract", payload={},
+                   status="running", idempotency="synthetic-pilot-writer"))
     binding = PhotoBinding(family, child, FIRST, "2"*32, 1, hashlib.sha256(IMAGE).hexdigest())
     # Earlier source-lineage integration tests exercise the real binding
     # query; this fixture isolates its composition with real grant/accounting.
@@ -65,15 +67,33 @@ def test_dispatch_with_real_accounting_refuses_late_change(candidate, monkeypatc
     ticket = dispatch.claim_dispatch(family, JOB, prepared, decision, image_bytes=IMAGE, quote=quote, expected_purpose=FIRST)
     assert ticket and dispatch.ready_to_send(ticket, prepared, image_bytes=IMAGE)
     assert dispatch.claim_dispatch(family, JOB, prepared, decision, image_bytes=IMAGE, quote=quote, expected_purpose=FIRST) is None
+    transport = dispatch.PhotoTransport(family, JOB, decision)
     with DB.begin() as db:
-        assert dispatch.lock_dispatch_result(db, ticket, prepared)
+        assert transport.publication_job(db, prepared, countercheck=False) is None
+    transport.result_ticket = ticket
+    with DB() as db:
+        assert transport.publication_job(db, prepared, countercheck=False) is None
+    with DB.begin() as db:
+        assert transport.publication_job(db, prepared, countercheck=True) is None
+        assert transport.publication_job(db, prepared, countercheck=False).id == JOB
     with DB.begin() as db:
         if reason == "operator_stop":
             db.get(PrivatePilotGrant, family).stopped_at = stamp
-        else:
+        elif reason == "route_revision":
             db.get(ProviderConfig, 1).revision += 1
-    assert not dispatch.ready_to_send(ticket, prepared, image_bytes=IMAGE)
+        elif reason == "job_cancelled":
+            db.get(Job, JOB).status = "failed"
+    if reason in {"operator_stop", "route_revision"}:
+        assert not dispatch.ready_to_send(ticket, prepared, image_bytes=IMAGE)
     with DB.begin() as db:
-        assert not dispatch.lock_dispatch_result(db, ticket, prepared)
+        job = transport.publication_job(db, prepared, countercheck=False)
+        if reason == "valid":
+            assert job is not None
+            job.result = {"artificial": True}
+            job.status = "completed"
+        else:
+            assert job is None
+    with DB() as db:
+        assert db.get(Job, JOB).result == ({"artificial": True} if reason == "valid" else None)
         assert db.get(PrivatePilotCall, JOB).charged_micros == first.reserve_micros
         assert db.get(FamilyTrial, family) is None

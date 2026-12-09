@@ -5,7 +5,7 @@ may a matched decision be used, with full provider/runtime consent still in forc
 """
 from dataclasses import dataclass, field
 
-from .db import DB, PrivatePilotGrant, ProviderConfig
+from .db import DB, Job, PrivatePilotGrant, ProviderConfig
 from .private_pilot_calls import _Attempt, claim_photo_attempt, lock_photo_result, photo_attempt_ready
 from .private_pilot_decision import PhotoDecision, matches_photo_decision
 from .private_pilot_photo_scope import _identifier, photo_binding
@@ -98,3 +98,24 @@ class PhotoTransport:
             return False
         self.result_ticket = scoped
         return True
+
+    def publication_job(self, db, prepared, *, countercheck):
+        """Return the exact running job under the publication grant lock.
+
+        Call before taking source, child or provider locks in the existing
+        write transaction. None means discard the content, not the charge.
+        The caller still applies its own source and CAS guards before commit.
+        """
+        ticket = self.result_ticket
+        expected = "notebook_countercheck" if countercheck else "notebook_first_read"
+        if (not db.in_transaction() or ticket is None
+                or (ticket.attempt.family_id, ticket.attempt.job_id, ticket.route.purpose)
+                != (self.family_id, self.job_id, expected)):
+            return None
+        if not lock_dispatch_result(db, ticket, prepared):
+            return None
+        job = db.get(Job, self.job_id, populate_existing=True)
+        if (job is None or job.kind != "extract" or job.status != "running"
+                or job.child_id != ticket.attempt.child_id):
+            return None
+        return job

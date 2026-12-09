@@ -1,7 +1,8 @@
 """Private photo pilot decision records, matched read-only against an existing grant."""
 import hmac
+import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 
 from .model_routing import policy_hash
 from .private_pilot_route import RouteBinding
@@ -51,22 +52,53 @@ class PhotoDecision:
         })
 
 
-def matches_photo_decision(grant, approval, route):
-    """Match a trusted operator record, without extending current-scope checks.
-
-    An arbitrary request does not become an approval. A record is valid only
-    against the stored digest and exact grant terms, for the matching purpose.
-    A positive result is not a reservation or permission to start a request.
-    """
-    if (not isinstance(approval, PhotoDecision) or not isinstance(route, RouteBinding)
-            or not isinstance(route.purpose, str)):
+def _matching_grant(grant, approval):
+    if not isinstance(approval, PhotoDecision):
         return False
     expected = approval.digest()
-    if (expected is None or grant is None or not _matches(_DIGEST, grant.decision_digest)
-            or not hmac.compare_digest(expected, grant.decision_digest)
-            or any(getattr(approval, key) != getattr(grant, key) for key in (
-                "family_id", "child_id", "owner_user_id", "starts", "ends", "call_limit", "budget_micros"))
-            or grant.stopped_at is not None):
+    return (
+        expected is not None and grant is not None and _matches(_DIGEST, grant.decision_digest)
+        and hmac.compare_digest(expected, grant.decision_digest)
+        and all(getattr(approval, key) == getattr(grant, key) for key in (
+            "family_id", "child_id", "owner_user_id", "starts", "ends", "call_limit", "budget_micros"))
+        and grant.stopped_at is None
+    )
+
+
+def _unique_pairs(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate approval field")
+        result[key] = value
+    return result
+
+
+def decode_operator_record(raw, grant):
+    """Match one bounded record from protected operator storage, never request JSON.
+
+    This reads no file, grants no access and never overrides session, source,
+    route or accounting checks. The caller must enforce storage provenance.
+    """
+    if type(raw) is not bytes or not 0 < len(raw) <= 1024:
+        return None
+    try:
+        values = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_pairs)
+        if not isinstance(values, dict):
+            return None
+        version = values.pop("version", None)
+        if type(version) is not int or version != 1 or values.keys() != {f.name for f in fields(PhotoDecision)}:
+            return None
+        approval = PhotoDecision(**values)
+    except (ValueError, RecursionError):
+        return None
+    return approval if _matching_grant(grant, approval) else None
+
+
+def matches_photo_decision(grant, approval, route):
+    """Match current grant and phase route; this does not reserve or allow a send."""
+    if (not isinstance(route, RouteBinding) or not isinstance(route.purpose, str)
+            or not _matching_grant(grant, approval)):
         return False
     route_digest = {_FIRST: approval.first_read_route, _SECOND: approval.countercheck_route}.get(route.purpose)
     return (route_digest is not None and _matches(_DIGEST, route.digest)
