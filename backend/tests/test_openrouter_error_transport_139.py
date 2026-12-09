@@ -9,7 +9,9 @@ from schulpilot.db import DB, Child, Family, Usage, UsageBucket, User, uid
 from test_presentation_capability_paths import _config
 
 
-@pytest.mark.parametrize("envelope_location", ["top", "choice"])
+@pytest.mark.parametrize("http_status,envelope_location", [
+    (200, "top"), (200, "choice"), (502, "top"),
+])
 @pytest.mark.parametrize("category,expected_code,known_usage", [
     ("provider_overloaded", "provider_busy", True),
     ("timeout", "provider_timeout", True),
@@ -17,7 +19,7 @@ from test_presentation_capability_paths import _config
     (None, "provider_unavailable", False),
 ], ids=["busy_reported", "timeout_reported", "unclassified_reported", "unclassified_unknown_cost"])
 def test_http200_error_keeps_single_call_and_billing(monkeypatch, envelope_location,
-        category, expected_code, known_usage):
+        http_status, category, expected_code, known_usage):
     config = _config("openrouter")
     with DB.begin() as db:
         family = Family(name="Synthetic transport family", commerce_required=False,
@@ -34,7 +36,7 @@ def test_http200_error_keeps_single_call_and_billing(monkeypatch, envelope_locat
     assert reserved == 1000
 
     private = "PRIVATE-SYNTHETIC-UPSTREAM-NOT-FOR-DISPLAY"
-    error = {"message": private, "metadata": {"raw": private}}
+    error = {"code": 502, "message": private, "metadata": {"raw": private}}
     if category is not None:
         error["metadata"]["error_type"] = category
     envelope = ({"error": error} if envelope_location == "top" else {"choices": [{"error": error}]})
@@ -47,7 +49,7 @@ def test_http200_error_keeps_single_call_and_billing(monkeypatch, envelope_locat
     def handler(request):
         assert request.method == "POST" and request.url.host == "openrouter.ai"
         calls.append(request)
-        return httpx.Response(200, json=envelope)
+        return httpx.Response(http_status, json=envelope)
 
     def client(**kwargs):
         return original_client(transport=httpx.MockTransport(handler), **kwargs)
@@ -58,7 +60,7 @@ def test_http200_error_keeps_single_call_and_billing(monkeypatch, envelope_locat
             "subject": "Informatik", "topic": "Logik", "content": "UND und ODER sind logische Begriffe."}})
     failure = raised.value
     assert len(calls) == 1
-    assert failure.code == expected_code
+    assert failure.code == (expected_code if http_status == 200 else "provider_unavailable")
     assert private not in str(failure)
     result = failure.billing_result
     assert result is not None and result.data == {}
@@ -79,6 +81,9 @@ def test_http200_error_keeps_single_call_and_billing(monkeypatch, envelope_locat
         assert saved.cost_source == ("reported" if known_usage else "unknown")
         assert saved.input_tokens == result.input_tokens and saved.output_tokens == result.output_tokens
         assert saved.telemetry["requested_max_output_tokens"] == result.request_receipt["max_output_tokens"]
+        assert saved.telemetry["error_http_status"] == http_status
+        assert saved.telemetry["error_position"] == envelope_location
+        assert saved.telemetry["provider_error_code"] == 502
         assert private not in json.dumps(saved.telemetry, sort_keys=True)
         for bucket_id in saved.bucket_ids:
             bucket = db.get(UsageBucket, bucket_id)

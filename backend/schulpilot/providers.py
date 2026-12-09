@@ -2527,6 +2527,9 @@ def request_provider(config, function, payload, image_bytes=None, *, synthetic_f
                     diagnostic = Result({}, **response_metrics(raw_error,
                         (time.monotonic() - started) * 1000, response.headers.get("x-request-id")))
                     error = raw_error.get("error")
+                    diagnostic.telemetry["error_http_status"] = response.status_code
+                    if isinstance(error, dict):
+                        diagnostic.telemetry["error_position"] = "top"
                     annotate_openrouter_error(diagnostic, error)
                     metadata = error.get("metadata") if isinstance(error, dict) else None
                     invalid_schema = (response.status_code == 400 and isinstance(metadata, dict)
@@ -2584,6 +2587,7 @@ def request_provider(config, function, payload, image_bytes=None, *, synthetic_f
         # OpenRouter can return HTTP 200 with only an error after generation
         # has started. An HTTP success is not a completed learning response.
         if config.provider == "openrouter" and raw.get("error") is not None:
+            billing_result.telemetry.update(error_http_status=200, error_position="top")
             annotate_openrouter_error(billing_result, raw["error"])
             raise ProviderError(openrouter_failure(raw["error"]), code=openrouter_failure_code(raw["error"]))
         usage = raw.get("usage", {})
@@ -2606,6 +2610,7 @@ def request_provider(config, function, payload, image_bytes=None, *, synthetic_f
                 raise ProviderError("Die KI hat keine Lernantwort geliefert. Bitte später erneut versuchen.", code="invalid_output")
             choice = choices[0]
             if choice.get("error") is not None:
+                billing_result.telemetry.update(error_http_status=200, error_position="choice")
                 annotate_openrouter_error(billing_result, choice["error"])
                 raise ProviderError(openrouter_failure(choice["error"]), code=openrouter_failure_code(choice["error"]))
             if choice.get("finish_reason") != "stop":
