@@ -651,6 +651,17 @@ def _process(job_id):
                 except ValueError as error:
                     if error.args != (MIXED_ERROR,):
                         raise
+            if function == "package" and payload.get("package_partition") == 0:
+                from .package_mixed_fraction_retry import KEY as MIXED_REPAIR
+                from .school_preparation import _state
+
+                active_plan = _state(db.get(SchoolDay, job.payload["school_day_id"])).get("package_plan") or {}
+                if MIXED_REPAIR in active_plan and mixed_source_probe is None:
+                    # Repair reservations never fall back to the same rejected
+                    # general graphics route or to the optional local entry.
+                    from .package_mixed_fraction_wire import INVALID
+
+                    raise ProviderError(INVALID, code="invalid_output")
             if not synthetic or fixture:
                 from .commerce import usage_terms
 

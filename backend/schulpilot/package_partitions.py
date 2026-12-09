@@ -131,7 +131,8 @@ def build_plan(db, day, child, selected_groups=None, *, config_revision=None, ig
     if config_revision is None:
         config_revision = db.get(ProviderConfig, 1).revision
     sources = []
-    for material in pages(db, day):
+    source_pages = pages(db, day)
+    for material in source_pages:
         _require(material.child_id == child.id and type(material.revision) is int and material.revision >= 1,
                  "Die Heftquellen sind nicht mehr gültig.")
         safe = learning_source(db, material, revision=material.revision)
@@ -141,9 +142,12 @@ def build_plan(db, day, child, selected_groups=None, *, config_revision=None, ig
                         "topic": material.topic, "content": safe["content"],
                         "source_refs": safe.get("source_refs", []), "exclusions": safe.get("exclusions", []),
                         "policy_version": safe.get("policy_version"), "reading_status": safe.get("reading_status")})
-    return _partition(school_day_id=day.id, child_id=child.id, day_revision=day.revision,
-                      groups=selected_groups, sources=sources, planning_fingerprint=planning_fingerprint(db, child),
-                      config_revision=config_revision)
+    normal = _partition(school_day_id=day.id, child_id=child.id, day_revision=day.revision,
+                        groups=selected_groups, sources=sources, planning_fingerprint=planning_fingerprint(db, child),
+                        config_revision=config_revision)
+    from .package_mixed_fraction_retry import distinguish
+
+    return distinguish(db, day, child, normal, sources, source_pages)
 
 
 def check_plan(db, day, child, plan):
