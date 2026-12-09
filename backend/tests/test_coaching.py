@@ -336,6 +336,64 @@ def test_changed_sources_reject_review_without_losing_answers(normal_unit, monke
     assert result["coaching"]["next_unit_id"] is None
 
 
+@pytest.mark.parametrize("when", ["before_transport", "during_transport"])
+def test_trial_expiry_preserves_answers_without_publishing_a_late_review(normal_unit, monkeypatch, when):
+    from schulpilot import commerce
+    from schulpilot.db import FamilyTrial
+
+    client, unit_id, material_id, parent, kid = normal_unit
+    family_id = parent["families"][0]["id"]
+    ends = int(now()) + 60
+    clock = [ends - 1]
+    monkeypatch.setattr(commerce, "now", lambda: clock[0])
+    with DB.begin() as db:
+        db.get(Family, family_id).commerce_required = True
+        db.add(FamilyTrial(family_id=family_id, owner_user_id=parent["id"],
+                           starts=ends - 30 * 86400, ends=ends, child_limit=1,
+                           call_limit=8, budget_micros=1_000_000))
+    outcome = finish(client, unit_id)
+    assert outcome["coaching"]["status"] == "pending"
+    with DB() as db:
+        original_answers = {row.id: (row.answer, row.outcome) for row in
+                            db.scalars(select(Attempt).where(Attempt.unit_id == unit_id))}
+        expected_job = db.get(UnitCoaching, unit_id).job_id
+
+    calls = []
+
+    def sent(_config, function, payload):
+        assert function == "coach" and clock[0] == ends - 1
+        calls.append(function)
+        with DB() as db:
+            report = coaching.synthetic_report(db, db.get(LearningUnit, unit_id), payload["next_action"])
+        clock[0] = ends
+        return Result(report, 12, 19, 17, cost_source="reported")
+
+    monkeypatch.setattr(coaching, "request_provider", sent)
+    if when == "before_transport":
+        clock[0] = ends
+    assert process_next() == expected_job
+
+    response = client.get(f"/api/units/{unit_id}")
+    assert response.status_code == 200
+    view = response.json()
+    assert view["status"] == "completed" and view["coaching"]["status"] == "failed"
+    assert view["coaching"]["next_unit_id"] is None
+    with DB() as db:
+        answers = {row.id: (row.answer, row.outcome) for row in
+                   db.scalars(select(Attempt).where(Attempt.unit_id == unit_id))}
+        assert answers == original_answers and len(answers) == 2
+        assert db.get(Material, material_id).child_id == kid["id"]
+        assert db.get(Job, expected_job).status == "failed"
+        assert not db.get(UnitCoaching, unit_id).report
+        assert list(db.scalars(select(LearningUnit.id).where(LearningUnit.child_id == kid["id"]))) == [unit_id]
+        [usage] = db.scalars(select(Usage).where(Usage.child_id == kid["id"]))
+        assert usage.job_id == expected_job and usage.settlement_version == 1
+        if when == "before_transport":
+            assert not calls and usage.cost_micros == 0 and usage.cost_source == "cancelled"
+        else:
+            assert calls == ["coach"] and usage.cost_micros == 17 and usage.status == "failed_billed"
+
+
 def test_two_correct_supported_rounds_offer_app_help_without_a_parent_alarm(api):
     demo, unit_id = prepared(api)
     with child_client(demo) as client:

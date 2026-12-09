@@ -77,7 +77,14 @@ keine Daten an den nachgebildeten Anbieter. Läuft der zweite Aufruf bereits,
 bleibt die verspätete Lesung ohne Wirkung auf den Lernstoff; ein bereits
 erfasster Verbrauch wird nicht verschwiegen. In beiden Fällen bleibt das
 eigene Foto erreichbar und es startet keine Übung. Das belegt nur diesen
-Fotoweg. Der allgemeine Stopp einer Familie ist damit nicht nachgewiesen.
+Fotoweg. Zwei weitere künstliche Prüfungen in SQLite und PostgreSQL
+bestätigen den Ablauf beim Lerncoach: Ist der Zugang bei der Prüfung vor
+dem Versand abgelaufen, geht nichts an den Anbieter und die Reservierung
+wird ohne Kosten beendet. Läuft der Zugang während des Anbieteraufrufs ab,
+werden weder Bericht noch Anschlussrunde gespeichert; angefallene Kosten
+werden erfasst. Alte Antworten und das eigene Heftmaterial bleiben erhalten.
+Ein Betreiber-Stopp für eine einzelne echte Familie und andere Auftragsarten
+sind damit noch nicht nachgewiesen.
 
 ## Fachliche Kurzprüfung am künstlichen Mathe-Beispiel
 
@@ -146,8 +153,8 @@ ist darin nicht enthalten; dafür ist kein vergleichbarer Dollarbetrag belegt.
 Neuladen der Antwort löste keine neue Fotoerkennung aus. In der separaten Probe zu
 gemischten Zahlen bestätigt der gespeicherte Anbieterbeleg den neuen Paketauftrag
 (0,000042 USD). Der separate Lerncoach lief bei OpenRouter in 11,3 s; die
-Antwort meldete 0,016892 USD, der separate Belegabgleich war bei der Kontrolle
-noch offen. Keine Kontodaten,
+Antwort meldete 0,016892 USD. Der anschließende Abgleich bestätigte diesen
+Betrag beim Anbieter, ohne einen neuen Lernauftrag auszulösen. Keine Kontodaten,
 Bildinhalte, Zugangsdaten oder rohen Anbieterantworten gehören in den Bericht.
 
 ## Was vor einem Ja belegt sein muss
