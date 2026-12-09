@@ -138,6 +138,12 @@ Datenbank lehnt ungültige Laufzeiten, Limits und Stoppzeitpunkte ab.
 Ein vorhandener Datensatz blockiert eine erneute Vorprüfung zur
 Freischaltung. Die neue Ablage wird noch von keinem Zugriffs- oder
 KI-Pfad als Berechtigung akzeptiert. Sie löst keine Einladung aus.
+Eine getrennte Leseprüfung erkennt ein aktives Zeitfenster nur für das
+festgelegte Kind in Klasse 6 und das weiterhin bestätigte Elternkonto
+mit Eigentümerrolle. Sie lehnt einen Stopp, Kontowechsel, ein zweites Kind
+und überschneidende Zugangswege ab. Die Prüfung umfasst Lesen,
+Gegenlesen, Aufgabenpaket und dessen Rückblick. Sie startet keine KI,
+reserviert kein Kontingent und ist noch nicht an die Aufträge angebunden.
 
 ## Fachliche Kurzprüfung am künstlichen Mathe-Beispiel
 
