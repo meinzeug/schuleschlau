@@ -1,4 +1,4 @@
-"""Actual additive 0072 -> 0073 on an isolated database."""
+"""Actual additive 0072 -> 0074 on an isolated database."""
 import os
 import subprocess
 import sys
@@ -36,10 +36,21 @@ with engine.begin() as db:
     assert fk["referred_table"] == "family_trials" and fk["options"]["ondelete"] == "CASCADE"
     db.execute(text("delete from family_trials"))
     assert db.scalar(text("select count(*) from pilot_trial_stops")) == 0
+command.upgrade(config, "0074")
+command.upgrade(config, "0074")
+with engine.begin() as db:
+    assert db.scalar(text("select version_num from alembic_version")) == "0074"
+    assert db.scalar(text("select count(*) from private_pilot_grants")) == 0
+    assert {fk["referred_table"]: fk["options"]["ondelete"]
+            for fk in inspect(db).get_foreign_keys("private_pilot_grants")} == {
+                "families": "CASCADE", "users": "CASCADE", "children": "CASCADE",
+            }
+    assert db.scalar(text("select count(*) from families where id=:family"), {"family": "a"*32}) == 1
+
 """
 
 
-def test_private_pilot_migration_preserves_existing_trial_and_cascades(tmp_path):
+def test_private_pilot_migrations_preserve_existing_records_and_cascade(tmp_path):
     original = os.environ.get("TEST_DATABASE_URL")
     schema = "pilot_stop_migration_" + uuid4().hex
     if original:

@@ -10,7 +10,7 @@ from sqlalchemy import select
 from . import commerce
 from .beta_models import BetaApplication
 from .config import runtime_settings
-from .db import BankOrder, Child, Family, FamilyTrial, Job, Membership, User
+from .db import BankOrder, Child, Family, FamilyTrial, Job, Membership, PrivatePilotGrant, User
 
 _MAX_DAYS = 7
 _IDS = ("family_id", "owner_id", "child_id")
@@ -49,7 +49,8 @@ def preview(db, request):
     if (len(children) != 1 or children[0].id != child_id or children[0].grade != 6
             or children[0].role != "child" or children[0].disabled):
         blockers.append("one_selected_grade_six_child_required")
-    if (db.scalar(select(FamilyTrial.family_id).where(FamilyTrial.family_id == family_id))
+    if (db.scalar(select(PrivatePilotGrant.family_id).where(PrivatePilotGrant.family_id == family_id))
+            or db.scalar(select(FamilyTrial.family_id).where(FamilyTrial.family_id == family_id))
             or db.scalar(select(BankOrder.id).where(BankOrder.family_id == family_id).limit(1))
             or db.scalar(select(BetaApplication.id).where(
                 BetaApplication.family_id == family_id, BetaApplication.status.in_(("pending", "approved"))))

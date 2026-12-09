@@ -131,6 +131,14 @@ und keine Freischaltung. Einwilligung, erlaubtes Material, Anbieter,
 Handyprobe und wirksamer Stopp bleiben getrennt zu bestätigen. Solange
 kein Ablaufweg diese Grenzen tatsächlich durchsetzt, startet niemand.
 
+Die separate Ablage für einen privaten Kurzzeitpilot (Schema 0074)
+ist nicht die öffentliche 30-Tage-Testphase. Ein Datensatz wird an den
+Haushalt, das Elternkonto und das teilnehmende Kind gebunden. Die
+Datenbank lehnt ungültige Laufzeiten, Limits und Stoppzeitpunkte ab.
+Ein vorhandener Datensatz blockiert eine erneute Vorprüfung zur
+Freischaltung. Die neue Ablage wird noch von keinem Zugriffs- oder
+KI-Pfad als Berechtigung akzeptiert. Sie löst keine Einladung aus.
+
 ## Fachliche Kurzprüfung am künstlichen Mathe-Beispiel
 
 Unechte Brüche und gemischte Zahlen passen zum gemeinsamen Themenrahmen

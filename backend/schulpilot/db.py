@@ -196,6 +196,29 @@ class Child(Base):
     parent_review_settings = Column(JSON, default=dict, server_default="{}", nullable=False)
 
 
+class PrivatePilotGrant(Base):
+    """Separate from the regular 30-day trial; does not itself grant app access."""
+
+    __tablename__ = "private_pilot_grants"
+    family_id = Column(ForeignKey("families.id", ondelete="CASCADE"), primary_key=True)
+    owner_user_id = Column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    child_id = Column(ForeignKey("children.id", ondelete="CASCADE"), nullable=False, unique=True)
+    starts = Column(Integer, nullable=False)
+    ends = Column(Integer, nullable=False)
+    call_limit = Column(Integer, nullable=False)
+    budget_micros = Column(Integer, nullable=False)
+    decision_digest = Column(String(64), nullable=False)
+    stopped_at = Column(Integer)
+    __table_args__ = (
+        CheckConstraint("starts > 0 AND ends > starts AND ends - starts <= 604800",
+                        name="ck_private_pilot_period"),
+        CheckConstraint("call_limit > 0 AND budget_micros > 0", name="ck_private_pilot_caps"),
+        CheckConstraint("length(decision_digest) = 64", name="ck_private_pilot_decision"),
+        CheckConstraint("stopped_at IS NULL OR (stopped_at >= starts AND stopped_at < ends)",
+                        name="ck_private_pilot_stop_window"),
+    )
+
+
 class Subject(Base):
     __tablename__ = "subjects"
     id = Column(String(32), primary_key=True)

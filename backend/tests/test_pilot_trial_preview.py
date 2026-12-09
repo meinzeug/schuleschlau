@@ -2,10 +2,12 @@
 from types import SimpleNamespace
 
 import pytest
+from fastapi import HTTPException
 from schulpilot import commerce, pilot_trial_preview
 from schulpilot.beta_models import BetaApplication
-from schulpilot.db import DB, Child, Family, FamilyTrial, Job, now
+from schulpilot.db import DB, Child, Family, FamilyTrial, Job, PrivatePilotGrant, now
 from sqlalchemy import event
+from sqlalchemy.exc import IntegrityError
 
 
 @pytest.fixture
@@ -99,3 +101,44 @@ def test_preview_refuses_unbounded_terms(candidate, changes):
     request, _, _ = candidate
     with pytest.raises(ValueError), DB() as db:
         pilot_trial_preview.preview(db, request | changes)
+
+
+def _grant(request, **changes):
+    stamp = int(now())
+    return PrivatePilotGrant(**({"family_id": request["family_id"], "owner_user_id": request["owner_id"],
+                                 "child_id": request["child_id"], "starts": stamp, "ends": stamp + 86400,
+                                 "call_limit": 8, "budget_micros": 400_000,
+                                 "decision_digest": "a" * 64} | changes))
+
+
+def test_pilot_record_blocks_repeat_preview_but_does_not_authorize_ai(candidate):
+    request, _, _ = candidate
+    with DB.begin() as db:
+        db.add(_grant(request))
+    with DB() as db:
+        result = pilot_trial_preview.preview(db, request)
+        assert not result["enrollment_performed"]
+        assert result["blockers"] == ["existing_access_or_pending_work"]
+        family = db.get(Family, request["family_id"])
+        assert commerce.current_trial(db, family) is None
+        with pytest.raises(HTTPException) as exc:
+            commerce.usage_terms(db, family, enforce=True)
+        assert exc.value.status_code == 403
+
+
+@pytest.mark.parametrize("changes", [
+    {"starts": 0, "ends": 1},
+    {"starts": 1000, "ends": 1000},
+    {"starts": 1000, "ends": 605801},
+    {"call_limit": 0},
+    {"budget_micros": 0},
+    {"decision_digest": "short"},
+    {"starts": 1000, "ends": 2000, "stopped_at": 2000},
+    {"starts": 1000, "ends": 2000, "stopped_at": 999},
+])
+def test_private_pilot_schema_rejects_out_of_scope_stored_terms(candidate, changes):
+    request, _, _ = candidate
+    with DB() as db:
+        with pytest.raises(IntegrityError):
+            with db.begin():
+                db.add(_grant(request, **changes))
