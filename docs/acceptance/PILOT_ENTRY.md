@@ -51,6 +51,41 @@ Die allgemeine Einwilligung in die Verarbeitung bleibt davon getrennt.
   mit künstlichen Konten. Keine Vergrößerung globaler Budgets und kein
   Wechsel der Anbieterroute als Ersatz.
 
+## Echte Heftinhalte: Anbieterpfade getrennt prüfen
+
+Der gegenwärtige technische Nachweis gilt nur für künstliche Inhalte.
+Eine beaufsichtigte Handyprobe mit bereitgestelltem Musterblatt ist
+keine Freigabe zur Übermittlung echter Heftfotos oder Lernverläufe.
+
+Vor Aufrufen mit echten Inhalten je Schritt dokumentieren: freigegebene
+Datenarten und notwendige Felder, tatsächlicher API-Endpunkt und Region,
+konkretes Modell und tatsächlicher Unteranbieter, mögliche Ausweichwege,
+Aufbewahrung und Zusatzfunktionen. Erstlesung, Gegenprüfung, Paket und
+Coach getrennt ausweisen; Schulbuddy oder andere Lernhilfe gesondert
+prüfen oder aus dem Piloten heraushalten. Ein Modellname oder ein früherer
+Anbieterbeleg genügt nicht. Kein Wechsel in eine ungeprüfte Route.
+
+Für OpenRouter vor Freigabe die für den konkreten Zeitraum geltende
+[Vereinbarung zur Datenverarbeitung](https://openrouter.ai/data-processing-agreement)
+und die tatsächliche Konto- und Anfragekonfiguration prüfen. Die ab
+10. Januar 2027 geltende Fassung unterscheidet globale, EU- und
+US-Endpunkte; der eigene US-Endpunkt ist für personenbezogene Daten
+von Personen im EU/EWR, im Vereinigten Königreich oder in der Schweiz
+ausgeschlossen. Für nach Vertrag sensible Daten unter anderem reines
+ZDR-Routing (keine Aufbewahrung beim Modellanbieter), deaktivierte
+Prompt-/Chatprotokollierung und temporäre Ausgabespeicherung sowie
+keine Websuche, Plugins oder Tools belegen. Vertraglich verbotene
+Daten ausschließen. Die [Regionsdokumentation](https://openrouter.ai/docs/guides/features/in-region-routing)
+und Modelllisten sind Orientierung, kein Nachweis für das eigene
+Konto oder die Bild- und Ausgabeformate. Eine eindeutige Regionswahl
+allein ersetzt weder die Kontoprüfung noch die Datenschutzbeurteilung.
+
+Solange das nicht für einen konkreten Pfad belegt und fachkundig
+bewertet ist, keine echten Inhalte an diesen Pfad senden. Belege ohne
+Zugangsdaten, personenbezogene Beispiele oder rohe Anfrageinhalte
+ablegen. Vor Veröffentlichung oder Teilnahme bleibt die getrennte
+Betreiberentscheidung erforderlich.
+
 ## Betreiberprobe: Zugang und Stopp getrennt abnehmen
 
 | Weg | Für diese Vorbereitung |
