@@ -262,6 +262,95 @@ def test_openrouter_payload_locks_privacy_model_and_reasoning_and_accounts_inval
     assert not any(k in body for k in ('tools', 'plugins', 'audio'))
 
 
+
+@pytest.mark.parametrize("region,host", [("standard", "openrouter.ai"), ("eu", "eu.openrouter.ai")])
+def test_both_photo_reads_keep_exact_region_privacy_and_wire_quote(household, monkeypatch, region, host):
+    """Test the actual request assembly without any live provider account or call."""
+    import base64
+    import io
+    import json
+
+    from PIL import Image
+    from schulpilot.extraction import request_payload
+    from schulpilot.material_review import VERSION, check_request
+    from schulpilot.model_routing import policy_hash
+    from test_extraction import transcription
+
+    setup_policy(household[0]["families"][0]["id"])
+    mixed = {**policy(), "region": region}
+    if region == "eu":
+        mixed["regional_access_evidence"] = "Mock regional endpoint only"
+    photo = io.BytesIO()
+    Image.new("RGB", (240, 320), "white").save(photo, "JPEG")
+    jpeg = photo.getvalue()
+    calls = []
+
+    class RecordingClient:
+        def __init__(self, *, timeout, follow_redirects):
+            assert not follow_redirects
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def post(self, url, *, headers, json):
+            assert headers["X-OpenRouter-Cache"] == "false"
+            calls.append((url, json))
+            return httpx.Response(200, json={
+                "id": f"gen-mock-read-{len(calls)}", "model": json["model"], "provider": "Azure",
+                "usage": {"prompt_tokens": 100, "completion_tokens": 20, "cost": .00002},
+                "choices": [{"finish_reason": "stop", "message": {"content": payload_json}}],
+            })
+
+    payload_json = json.dumps(transcription())
+    monkeypatch.setattr(providers.httpx, "Client", RecordingClient)
+    with DB.begin() as db:
+        cfg = db.get(ProviderConfig, 1)
+        cfg.routing_policy = mixed
+        read = select_route(cfg, "extract", snapshot={
+            "policy_hash": policy_hash(mixed), "tier": "luna", "reason": "bounded_literal_transcription",
+        })
+        check = select_route(cfg, "extract", snapshot={
+            "policy_hash": policy_hash(mixed), "tier": "sol", "reason": "independent_countercheck",
+        })
+    # Explicitly probe that extra context supplied by a caller is not sent.
+    extra = {"recent_outcomes": ["never forwarded"], "family_id": "not for transport"}
+    first = providers.request_provider(read, "extract", extra, jpeg)
+    check_payload = {"version": VERSION, "first_reading": first.data}
+    second = providers.request_provider(check, "extract", extra | {"transcription_check": check_payload}, jpeg)
+    assert len(calls) == 2
+    for (url, body), config, result, allowed in zip(
+        calls, (read, check), (first, second), (request_payload(), check_request(check_payload)), strict=True,
+    ):
+        assert url == f"https://{host}/api/v1/chat/completions"
+        assert body["model"] == config.model
+        assert body["store"] is False
+        assert not {"tools", "plugins", "audio", "metadata"}.intersection(body)
+        assert body["provider"] == {
+            "only": ["azure"], "allow_fallbacks": False, "require_parameters": True,
+            "data_collection": "deny", "zdr": True,
+            "max_price": {"prompt": .1, "completion": .5, "request": 0},
+        }
+        system, user = body["messages"]
+        prompt, image = user["content"]
+        assert json.loads(prompt["text"]) == allowed
+        src = image["image_url"]
+        assert src["detail"] == "high"
+        assert base64.b64decode(src["url"].split(",", 1)[1], validate=True) == jpeg
+        raw_schema = body["response_format"]["json_schema"]["schema"]
+        wire_text = len((system["content"] + prompt["text"] + json.dumps(raw_schema)).encode())
+        receipt = result.request_receipt
+        estimate = receipt["cost_preflight"]
+        assert body["max_tokens"] == receipt["max_output_tokens"] == config.max_output_tokens
+        assert estimate["text_bytes"] == wire_text
+        assert estimate["image_input_allowance"] == len(src["url"].split(",", 1)[1])
+        assert estimate["guaranteed_invoice_ceiling"] is False
+        assert 0 < estimate["projected_micros"] <= estimate["reserved_micros"] == config.reserve_micros
+        assert "never forwarded" not in repr(receipt) and "data:image" not in repr(receipt)
+
+
 def test_paid_operator_probe_uses_fixed_templates_is_metered_and_does_not_approve_astra(api, household, monkeypatch):
     from schulpilot import operator_probe
     from schulpilot.db import OperatorJob
