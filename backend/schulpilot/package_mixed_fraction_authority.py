@@ -7,7 +7,7 @@ The entry plan is rederived from the current child, source and reserved capabili
 from sqlalchemy import select
 
 from .db import Child, LearningUnit
-from .learning_entry import limit_partition_probes, with_learning_entry
+from .learning_entry import _specs, limit_partition_probes, with_learning_entry
 from .package_mixed_fraction_receipt import ERROR, RECIPE_VERSION, prepare, recheck
 from .package_partitions import check_plan
 from .school_day import validate_package_sources
@@ -59,3 +59,29 @@ def prepare_current(db, job, plan, *, expected_entry=None):
 def recheck_current(db, job, plan, receipt):
     payload, authority = _current(db, job, plan)
     return recheck(receipt, payload, **authority)
+
+
+def source_probe_current(db, job, plan, *, expected_entry=None):
+    """Project the only supported source-probe allocation from current DB state."""
+    from .package_mixed_fraction_plan import prepare as prepare_probe
+    from .package_prepared_graphics import _digest
+
+    payload, authority = _current(db, job, plan)
+    entry = authority.get("learning_entry")
+    if expected_entry is not None and expected_entry != entry:
+        raise ValueError(ERROR)
+    units = (entry or {}).get("units", [])
+    if len(units) != 1 or authority["question_count"] != 5:
+        return None
+    [unit] = units
+    if (unit.get("group_id") != payload["selected_groups"][0]["id"]
+            or unit.get("subject") != "Mathematik" or unit.get("entry_mode") != "source_probe"
+            or unit.get("allocation_version") != 2 or unit.get("probes")):
+        return None
+    wire = prepare_probe(payload, _specs(unit, authority["question_count"]),
+                         **{key: authority[key] for key in ("day_id", "day_revision", "source_revisions")})
+    if wire is None:
+        return None
+    return {"wire": wire, "payload": payload, "authority": authority,
+            "marker": {"wire_digest": wire["digest"], "recipe_digest": authority["reference_digest"],
+                       "entry_digest": _digest(entry)}}
