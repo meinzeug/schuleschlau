@@ -171,14 +171,22 @@ ist nicht die öffentliche 30-Tage-Testphase. Ein Datensatz wird an den
 Haushalt, das Elternkonto und das teilnehmende Kind gebunden. Die
 Datenbank lehnt ungültige Laufzeiten, Limits und Stoppzeitpunkte ab.
 Ein vorhandener Datensatz blockiert eine erneute Vorprüfung zur
-Freischaltung. Die neue Ablage wird noch von keinem Zugriffs- oder
-KI-Pfad als Berechtigung akzeptiert. Sie löst keine Einladung aus.
-Eine getrennte Leseprüfung erkennt ein aktives Zeitfenster nur für das
-festgelegte Kind in Klasse 6 und das weiterhin bestätigte Elternkonto
+Freischaltung. Die Ablage allein ist keine Zugangsberechtigung und löst keine Einladung
+aus. Eine getrennte Leseprüfung erkennt ein aktives Zeitfenster nur für
+das festgelegte Kind in Klasse 6 und das weiterhin bestätigte Elternkonto
 mit Eigentümerrolle. Sie lehnt einen Stopp, Kontowechsel, ein zweites Kind
-und überschneidende Zugangswege ab. Die Prüfung umfasst Lesen,
-Gegenlesen, Aufgabenpaket und dessen Rückblick. Sie startet keine KI,
-reserviert kein Kontingent und ist noch nicht an die Aufträge angebunden.
+und überschneidende Zugangswege ab.
+
+Seit [ce0e166b](https://github.com/meinzeug/schuleschlau/commit/ce0e166b1c0c5b7a7da39c0155c5cbfafd899440)
+prüfen beide Foto-Worker im entsprechend vorbereiteten internen Pfad
+die gesonderte Betreiberentscheidung, die konkrete Fotoversion, die Route
+und den Kostenrahmen vor dem Senden und lassen nach Stopp keine verspätete
+Übernahme zu. Das ist mit künstlichen Daten in beiden Datenbanken getestet.
+Es gibt noch keinen Einlass- oder Freischaltpfad für diesen Pilot;
+Tarif-, Sitzungs- und Reservierungsprüfungen bleiben wirksam. Die
+Leseprüfung kennt auch Paket und Rückblick, aber daraus folgt keine
+Freigabe dieser KI-Aufträge. Der neue Worker-Schutz ist auf GitHub geprüft,
+nicht Bestandteil der Live-Version 1.38.183.
 
 ## Fachliche Kurzprüfung am künstlichen Mathe-Beispiel
 
