@@ -806,16 +806,25 @@ def process(job_id):
                 raise ProviderError("Das gespeicherte Foto wurde seit dem Prüfauftrag geändert.")
             payload = request(snapshot)
             fixture = material.fixture_id if material.synthetic else False
+            from .private_pilot_worker import prepare_transport
+
+            private_photo = prepare_transport(db, job_id, countercheck=True)
         sent = True
         request_config = ProviderConfig(**values)
         if route_snapshot:
             request_config._selected_route = route_snapshot
-        result = request_provider(request_config, "extract", payload, image, synthetic_fixture=fixture)
+        result = request_provider(request_config, "extract", payload, image, synthetic_fixture=fixture,
+                                  **({"_private_photo": private_photo} if private_photo is not None else {}))
         from .extraction import validate_material
 
         data = validate_material(result.data, image)
         with DB.begin() as db:
-            job = db.get(Job, job_id)
+            if private_photo is not None:
+                from .private_pilot_worker import publication_job
+
+                job = publication_job(db, job_id, request_config, private_photo, countercheck=True)
+            else:
+                job = db.get(Job, job_id)
             if not job or job.status != "running":
                 return
             locked_units = _lock_source_units(db, job)

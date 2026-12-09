@@ -36,9 +36,13 @@ def test_private_photo_selection_cannot_fallback(candidate, monkeypatch, reason)
                 stopped_at=stamp if reason == "stopped" else None))
     bound = PhotoBinding(family, child, SECOND if reason == "countercheck" else FIRST, "8"*32, 1, "9"*64)
     monkeypatch.setattr(selection, "photo_binding", lambda _db, _job: bound if reason != "wrong_source" else None)
+    loaded = []
+    def record():
+        loaded.append(True)
+        return None if reason == "missing_record" else raw
     with DB() as db:
         kwargs = dict(countercheck=reason in {"countercheck", "wrong_phase"},
-                      operator_record=None if reason == "missing_record" else raw)
+                      load_record=record)
         if reason == "none":
             assert selection.select_photo_transport(db, JOB, **kwargs) is None
         elif reason in {"first", "countercheck"}:
@@ -48,3 +52,4 @@ def test_private_photo_selection_cannot_fallback(candidate, monkeypatch, reason)
             with pytest.raises(selection.PrivatePhotoNotPermitted):
                 selection.select_photo_transport(db, JOB, **kwargs)
         assert db.get(PrivatePilotCall, JOB) is None
+    assert len(loaded) == int(reason in {"first", "countercheck", "missing_record"})

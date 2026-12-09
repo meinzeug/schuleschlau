@@ -249,6 +249,7 @@ def _process(job_id):
     circuit_entry = None
     mixed_entry = None
     mixed_source_probe = None
+    private_photo = None
     try:
         with DB() as db:
             job = db.get(Job, job_id)
@@ -666,6 +667,10 @@ def _process(job_id):
                 from .commerce import usage_terms
 
                 usage_terms(db, family, enforce=True)
+            if job.kind == "extract":
+                from .private_pilot_worker import prepare_transport
+
+                private_photo = prepare_transport(db, job.id, countercheck=False)
             # Release the DB transaction before the bounded external request.
             db.rollback()
         groups = payload.get("selected_groups") or []
@@ -715,10 +720,16 @@ def _process(job_id):
             result = request_provider(
                 request_config, function, payload, image_bytes, synthetic_fixture=fixture_value,
                 **({"mixed_source_probe": mixed_source_probe["wire"]} if mixed_source_probe else {}),
+                **({"_private_photo": private_photo} if private_photo is not None else {}),
             )
             data = result.data
         with DB.begin() as db:
-            job = db.get(Job, job_id)
+            if private_photo is not None:
+                from .private_pilot_worker import publication_job
+
+                job = publication_job(db, job_id, request_config, private_photo, countercheck=False)
+            else:
+                job = db.get(Job, job_id)
             if not job or job.status != "running":
                 return
             job_config(db, job)

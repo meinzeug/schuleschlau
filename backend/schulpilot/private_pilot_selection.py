@@ -10,14 +10,14 @@ class PrivatePhotoNotPermitted(Exception):
     """No provider call permitted; the worker should retain the original photo."""
 
 
-def select_photo_transport(db, job_id, *, countercheck, operator_record):
+def select_photo_transport(db, job_id, *, countercheck, load_record):
     """Prepare a scoped context from persisted child/job lineage.
 
     None preserves the existing path only for a valid extraction job whose
     family has never received a private-pilot grant (or unrelated job kinds).
     A grant row, even if stopped or stale, must never authorize normal fallback.
     The read-only operator record must come from protected configuration, not
-    the job payload. This function performs no storage access or HTTP itself.
+    the job payload. This function invokes it only for valid scoped jobs.
     Caller must still run original session and authority checks.
     """
     with db.no_autoflush:
@@ -37,7 +37,7 @@ def select_photo_transport(db, job_id, *, countercheck, operator_record):
         if (bound is None or bound.purpose_key() != (child.family_id, child.id, expected)
                 or current_scope(db, *bound.purpose_key()) is None):
             raise PrivatePhotoNotPermitted()
-        decision = decode_operator_record(operator_record, grant)
+        decision = decode_operator_record(load_record(), grant)
         if decision is None:
             raise PrivatePhotoNotPermitted()
         return PhotoTransport(child.family_id, job_id, decision)
