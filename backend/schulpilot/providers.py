@@ -1138,7 +1138,7 @@ def transport_payload(function, payload):
 
 
 def request_provider(config, function, payload, image_bytes=None, *, synthetic_fixture=False,
-                     private_probe=False, extended_fraction_count=None):
+                     private_probe=False, extended_fraction_count=None, mixed_source_probe=None):
     started = time.monotonic()
     billing_result = None
     scene_fixture_request = False
@@ -1158,6 +1158,17 @@ def request_provider(config, function, payload, image_bytes=None, *, synthetic_f
             scene_fixture_request = fixture_id == SCENE_FIXTURE_ID and function == "unit"
         image_bytes = worksheet(fixture_id) if function == "extract" else None
     external_allowed(config, bool(image_bytes), synthetic_fixture, operator_probe=private_probe)
+    if mixed_source_probe is not None:
+        from .package_mixed_fraction_wire import INVALID as MIXED_PROBE_ERROR
+
+        if (function != "package" or config.provider != "openrouter" or synthetic_fixture or private_probe
+                or image_bytes or not isinstance(mixed_source_probe, dict)
+                or type(payload.get("package_partition")) is not int or payload["package_partition"] != 0
+                or mixed_source_probe.get("package_plan_digest") != payload.get("package_plan_digest")):
+            raise ProviderError(MIXED_PROBE_ERROR, code="invalid_output",
+                billing_result=Result({}, 0, 0, 0, telemetry={"pre_dispatch": True}, cost_source="cancelled"))
+        # This call writes prose only and does not use a model catalog selection.
+        payload = {key: value for key, value in payload.items() if key != "catalog_context"}
     from .notebook_practice import requested_count
 
     notebook_count = requested_count(payload)
@@ -2126,7 +2137,16 @@ def request_provider(config, function, payload, image_bytes=None, *, synthetic_f
     wire_schema = schema
     package_output = None
     prepared_graphics = None
-    if function == "package":
+    if mixed_source_probe is not None:
+        from . import package_mixed_fraction_wire
+
+        wire_schema = package_mixed_fraction_wire.schema()
+        instructions = package_mixed_fraction_wire.RULES
+        # The request is generated from verified arithmetic, not free-text
+        # transcript. No personal data, answers or private source travel.
+        outgoing_payload = {"thema": "Gemischte Zahlen", "stufe": "Grundlagen",
+                            "methode": "Ganze bündeln und den Rest als Bruch schreiben"}
+    elif function == "package":
         from . import package_part_output
         from .package_transport import payload_projection, schema_projection
         from .package_transport import rules as package_rules
@@ -2291,7 +2311,7 @@ def request_provider(config, function, payload, image_bytes=None, *, synthetic_f
                 NOTEBOOK_EXPANSION_HISTORY, NOTEBOOK_COMPARISON_HISTORY, MULTIPLES_HISTORY, DECIMAL_HISTORY, SEQUENCE_HISTORY)}
     from .explanation_guidance import rules as explanation_rules
 
-    if fraction_text_transport is None:
+    if fraction_text_transport is None and mixed_source_probe is None:
         instructions += explanation_rules(function, payload)
     user_text = json.dumps(outgoing_payload, ensure_ascii=False, separators=(",", ":"))
     schema_text = (json.dumps(wire_schema, ensure_ascii=False, separators=(",", ":"))
@@ -2399,7 +2419,9 @@ def request_provider(config, function, payload, image_bytes=None, *, synthetic_f
                 "model": config.model,
                 "max_tokens": min(
                     config.max_output_tokens,
-                    2600
+                    1500
+                    if mixed_source_probe is not None
+                    else 2600
                     if function == "tutor" and not exam_analysis
                     else 4200
                     if function == "coach" and payload.get("defer_practice")
@@ -2591,7 +2613,10 @@ def request_provider(config, function, payload, image_bytes=None, *, synthetic_f
             text = json.dumps(raw["data"])
             input_tokens, output_tokens = usage.get("input_tokens"), usage.get("output_tokens")
         indexed_excerpts = config.provider == "openrouter" and excerpt_candidates is not None
-        if graphic_table is not None or package_output is not None or unit_graphics is not None or unit_composition is not None or indexed_choices or omit_review_unit or indexed_excerpts or homework_quotes is not None or text_only_plain_unit or entry_slots is not None:
+        if mixed_source_probe is not None:
+            validation_phase = "source_probe"
+            data = package_mixed_fraction_wire.hydrate(mixed_source_probe, json.loads(text))
+        elif graphic_table is not None or package_output is not None or unit_graphics is not None or unit_composition is not None or indexed_choices or omit_review_unit or indexed_excerpts or homework_quotes is not None or text_only_plain_unit or entry_slots is not None:
             validation_phase = "json"
             decoded = fraction_text_transport.load(text) if fraction_text_transport is not None else json.loads(text)
             if package_output is not None:
@@ -2655,7 +2680,7 @@ def request_provider(config, function, payload, image_bytes=None, *, synthetic_f
         else:
             validation_phase = "schema"
             data = response_type.model_validate_json(text).model_dump()
-        if function == "package" and payload.get("package_partition") is not None:
+        if function == "package" and payload.get("package_partition") is not None and mixed_source_probe is None:
             from .package_part_output import validate as validate_part_output
 
             validation_phase = "part_bounds"
@@ -2676,7 +2701,8 @@ def request_provider(config, function, payload, image_bytes=None, *, synthetic_f
                     omit_absent_presentations(item)
 
         validation_phase = "normalization"
-        omit_absent_presentations(data)
+        if mixed_source_probe is None:
+            omit_absent_presentations(data)
         action_proposal = None
         if controller_proposal:
             from .learning_controller import checked_proposal
@@ -2834,7 +2860,7 @@ def request_provider(config, function, payload, image_bytes=None, *, synthetic_f
             validation_phase = "asset"
             with DB() as asset_db:
                 checked_asset_output(asset_db, data, payload["public_spec"])
-        if visual_functions:
+        if visual_functions and mixed_source_probe is None:
             validation_phase = "subject"
             subject_content.validate_output(data, payload, bounded_matching=compact_openrouter)
             if payload.get("visual_context"):

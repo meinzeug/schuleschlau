@@ -14,6 +14,8 @@ from .schemas import PackageOutput
 from .unit_fraction_compositions import RECIPE
 
 INVALID = "Die Erklärung für gemischte Zahlen passt nicht zur vorbereiteten Runde."
+GIVEN_STEP = ("Der Nenner sagt, wie viele Teile ein Ganzes ergeben. "
+              "Bündele die ganzen Gruppen und schreibe die übrigen Teile über denselben Nenner.")
 # Letters and common prose punctuation only. No math, JSON, markup, examples
 # with digits or directions to consult another resource before starting.
 _PLAIN = re.compile(r"[A-Za-zÄÖÜäöüßẞ ,.?!;:–-]{25,220}")
@@ -86,7 +88,7 @@ def hydrate(plan, response):
             questions.append(question)
         output = {"units": [{"group_id": plan["group_id"], "subject": "Mathematik", "topic": "Gemischte Zahlen",
                              "explanation": intro, "questions": questions, "explanation_steps": [
-                                 _step(plan, "introduction", intro, plan["given"], stage="given")]}]}
+                                 _step(plan, "introduction", GIVEN_STEP, plan["given"], stage="given")]}]}
         return PackageOutput.model_validate(output).model_dump(mode="json")
     except (IndexError, KeyError, TypeError, ValueError):
         raise ValueError(INVALID) from None

@@ -48,3 +48,44 @@ def test_reject_extra_model_fields_changed_answer_and_early_solution():
             recheck(value, bad)
     with pytest.raises(ValueError, match=INVALID):
         recheck({**value, "digest": "a" * 64}, valid)
+
+
+def test_real_adapter_sends_only_a_topic_not_the_page_or_answers(monkeypatch):
+    import json
+
+    import httpx
+    from schulpilot import providers
+    from test_package_transport import artificial, config
+
+    payload = artificial(monkeypatch, subjects=("Mathematik",), chars=160, catalog=True, entry=False)
+    payload["package_partition"] = 0
+    payload["package_plan_digest"] = "a" * 64
+    payload["selected_groups"][0]["round_question_count"] = 5
+    current = plan(*case())
+    calls = []
+    real_client = httpx.Client
+
+    def handle(request):
+        assert request.url.path.endswith("/chat/completions")
+        body = json.loads(request.content)
+        assert body["response_format"]["json_schema"]["schema"] == schema()
+        user_message = json.loads(body["messages"][1]["content"][0]["text"])
+        assert set(user_message) == {"thema", "stufe", "methode"}
+        assert "Eigenes" not in request.content.decode()
+        assert "9/4" not in request.content.decode()
+        calls.append(body)
+        return httpx.Response(200, json={
+            "choices": [{"finish_reason": "stop", "message": {"content": json.dumps({"introduction": INTRO})}}],
+            "usage": {"prompt_tokens": 111, "completion_tokens": 20, "cost": 0.000123},
+        })
+
+    monkeypatch.setattr(providers.httpx, "Client", lambda **kw: real_client(transport=httpx.MockTransport(handle)))
+    monkeypatch.setattr(providers, "external_allowed", lambda *a, **kw: None)
+    monkeypatch.setattr(providers, "decrypt", lambda _: "synthetic-no-network-key")
+    monkeypatch.setattr(
+        "schulpilot.model_routing.selection", lambda _: {"route": {"upstreams": ["azure"]}, "region": "standard"}
+    )
+    result = providers.request_provider(config(), "package", payload, mixed_source_probe=current)
+    assert len(calls) == 1
+    assert result.cost_micros == 123 and result.output_tokens == 20
+    assert recheck(current, result.data) is None

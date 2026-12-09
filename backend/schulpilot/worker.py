@@ -248,6 +248,7 @@ def _process(job_id):
     review_composition = None
     circuit_entry = None
     mixed_entry = None
+    mixed_source_probe = None
     try:
         with DB() as db:
             job = db.get(Job, job_id)
@@ -634,6 +635,22 @@ def _process(job_id):
                 except ValueError as error:
                     if error.args != (MIXED_ERROR,):
                         raise
+            if (function == "package" and not synthetic and not fixture
+                    and config_values["provider"] == "openrouter" and payload.get("package_partition") == 0
+                    and len(payload["selected_groups"]) == 1 and payload["selected_groups"][0].get("subject") == "Mathematik"
+                    and payload["selected_groups"][0].get("round_question_count") == 5
+                    and (payload.get("visual_context") or {}).get("required") is True
+                    and payload.get("learning_entry") and mixed_entry is None and circuit_entry is None):
+                from .package_mixed_fraction_authority import source_probe_current
+                from .package_mixed_fraction_receipt import ERROR as MIXED_ERROR
+                from .school_preparation import _state
+
+                plan = _state(db.get(SchoolDay, job.payload["school_day_id"])).get("package_plan") or {}
+                try:
+                    mixed_source_probe = source_probe_current(db, job, plan, expected_entry=payload["learning_entry"])
+                except ValueError as error:
+                    if error.args != (MIXED_ERROR,):
+                        raise
             if not synthetic or fixture:
                 from .commerce import usage_terms
 
@@ -641,7 +658,7 @@ def _process(job_id):
             # Release the DB transaction before the bounded external request.
             db.rollback()
         groups = payload.get("selected_groups") or []
-        if (mixed_entry is None and function == "package" and payload.get("package_partition") is not None
+        if (mixed_entry is None and mixed_source_probe is None and function == "package" and payload.get("package_partition") is not None
                 and config_values["provider"] == "openrouter" and not synthetic
                 and len(groups) == 1 and groups[0].get("subject") == "Mathematik"
                 and (payload.get("visual_context") or {}).get("required") is True
@@ -685,7 +702,8 @@ def _process(job_id):
             request_config = ProviderConfig(**config_values)
             request_config._selected_route = route_snapshot
             result = request_provider(
-                request_config, function, payload, image_bytes, synthetic_fixture=fixture_value
+                request_config, function, payload, image_bytes, synthetic_fixture=fixture_value,
+                **({"mixed_source_probe": mixed_source_probe["wire"]} if mixed_source_probe else {}),
             )
             data = result.data
         with DB.begin() as db:
@@ -800,6 +818,22 @@ def _process(job_id):
                         raise ProviderError(MIXED_ERROR, code="invalid_output") from None
                     mixed_context = {"learning_entry": {"mixed_fraction_entry_local": marker}}
                     result = LocalResult(data, 0, 0, 0, cost_source="local")
+                mixed_probe_context = None
+                if mixed_source_probe is not None:
+                    from .package_mixed_fraction_receipt import ERROR as MIXED_ERROR
+                    from .package_mixed_fraction_snapshot import SOURCE_PROBE, checked_source_probe
+                    from .package_mixed_fraction_wire import INVALID as MIXED_PROBE_ERROR
+                    from .school_preparation import _state
+
+                    plan = _state(day).get("package_plan") or {}
+                    marker = mixed_source_probe["marker"]
+                    try:
+                        checked_source_probe(db, job, plan, marker, data)
+                    except ValueError as error:
+                        if error.args not in ((MIXED_ERROR,), (MIXED_PROBE_ERROR,)):
+                            raise
+                        raise ProviderError(MIXED_PROBE_ERROR, code="invalid_output") from None
+                    mixed_probe_context = {"learning_entry": {SOURCE_PROBE: marker}}
                 if payload.get("package_fraction_plan") is not None:
                     from .package_fraction_reservation import validate_result as validate_fraction_result
 
@@ -831,14 +865,14 @@ def _process(job_id):
                         state = store_validated_part(state, plan, job.payload["package_partition"], data,
                             job_id=job.id, provider="local" if circuit_context or mixed_context else config_values["provider"],
                             model=MIXED_REVISION if mixed_context else circuit_entry["revision"] if circuit_context else config_values["model"],
-                            config_revision=config_values["revision"], context=mixed_context or circuit_context or {
+                            config_revision=config_values["revision"], context=mixed_probe_context or mixed_context or circuit_context or {
                                 **{key: payload[key] for key in ("visual_context", "learning_entry") if key in payload},
                                 **({"catalog_assignment": result.catalog_assignment} if result and result.catalog_assignment else {})})
                     except InvalidPartOutput as error:
                         raise ProviderError("Die erzeugte Teilrunde konnte nicht sicher geprüft werden.",
                                             code="invalid_output") from error
                     try:
-                        if not circuit_context and not mixed_context:
+                        if not circuit_context and not mixed_context and not mixed_probe_context:
                             validate_visual_output(db, data, payload)
                     except ValueError as error:
                         raise ProviderError("Die Grafik der Teilrunde konnte nicht sicher geprüft werden.",

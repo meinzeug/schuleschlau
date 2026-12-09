@@ -172,7 +172,21 @@ def publish_prefix(db, day, child, plan, *, complete=False):
         mixed_snapshot = None
         learning_context = context
         entry = context.get("learning_entry", {})
-        if "mixed_fraction_entry_local" in entry:
+        from .package_mixed_fraction_snapshot import SOURCE_PROBE, checked_source_probe
+
+        if SOURCE_PROBE in entry:
+            from .package_mixed_fraction_wire import schema as mixed_schema
+            from .provider_receipts import _hash as schema_hash
+
+            _require(fraction_plan is None and usage.status == "completed" and usage.provider == "openrouter"
+                     and receipt["provider"] == usage.provider and receipt["model"] == usage.model
+                     and type(usage.output_tokens) is int and usage.output_tokens > 0
+                     and usage.settlement_version == 1
+                     and (usage.telemetry or {}).get("request_schema_sha256") == schema_hash(mixed_schema())
+                     and context == {"learning_entry": {SOURCE_PROBE: entry[SOURCE_PROBE]}},
+                     "Der KI-Bruch-Einstieg besitzt keinen gültigen Erzeugungsbeleg.")
+            mixed_snapshot, learning_context = checked_source_probe(db, job, plan, entry[SOURCE_PROBE], data)
+        elif "mixed_fraction_entry_local" in entry:
             from .package_mixed_fraction_evidence import REVISION as MIXED_REVISION
             from .package_mixed_fraction_snapshot import checked_publication
 
