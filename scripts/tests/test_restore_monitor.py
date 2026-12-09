@@ -354,10 +354,39 @@ class RestoreMonitorTest(unittest.TestCase):
              patch("sys.argv", ["monitor.py"]), contextlib.redirect_stdout(output):
             self.assertTrue(monitor.main())
         result = json.loads(output.getvalue())
-        self.assertIn("restore_journal_completeness_unverified", result["failures"])
+        self.assertEqual(result["failures"], ["restore_journal_completeness_unverified"])
         message = smtp.send_message.call_args.args[0]
+        self.assertEqual(message["Subject"], "SCHULPILOT: Wiederherstellungsnachweis noch offen")
         self.assertIn("restore_journal_completeness_unverified", message.get_content())
+        saved = json.loads((monitor_dir / "state.json").read_text())
+        self.assertEqual(saved["fingerprint"], "restore_journal_completeness_unverified")
         self.assertNotIn("private sentinel", message.as_string())
+
+    def test_completeness_wording_never_hides_an_outage_or_test_alarm(self):
+        smtp = unittest.mock.MagicMock()
+        smtp.__enter__.return_value = smtp
+        config = {"OPERATIONS_ALERT_EMAIL": "operator@example.test", "SMTP_FROM": "system@example.test",
+                  "SMTP_HOST": "mail.example.test", "SMTP_MODE": "tls"}
+        only_evidence = "restore_journal_completeness_unverified"
+        with patch.object(monitor.smtplib, "SMTP_SSL", return_value=smtp), \
+             patch.object(monitor.time, "time", return_value=NOW):
+            for failures, override, subject in (
+                (["api_health", only_evidence], {}, "SCHULPILOT: Betriebsprüfung fehlgeschlagen"),
+                (["restore_rehearsal_invalid"], {}, "SCHULPILOT: Betriebsprüfung fehlgeschlagen"),
+                ([], {}, "SCHULPILOT: Betrieb wieder erreichbar"),
+                ([only_evidence], {"ALERT_TEST_TOKEN": "fixture"}, "TEST SCHULPILOT Alarmtest fixture"),
+            ):
+                with self.subTest(failures=failures, override=override):
+                    smtp.reset_mock()
+                    state = monitor.notify(config | override, failures, {"fingerprint": "previous", "sent": NOW - 1},
+                                           self.root / "state.json")
+                    smtp.send_message.assert_called_once()
+                    message = smtp.send_message.call_args.args[0]
+                    self.assertEqual(message["Subject"], subject)
+                    self.assertEqual(state["fingerprint"], ",".join(sorted(failures)))
+                    if not override:
+                        for issue in failures:
+                            self.assertIn(issue, message.get_content())
 
     def test_completeness_alarm_repeats_after_existing_six_hour_interval(self):
         smtp = unittest.mock.MagicMock()

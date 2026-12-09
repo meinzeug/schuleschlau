@@ -29,6 +29,7 @@ except ImportError:
         check_lock = None
 
 RESTORE_MAX_AGE = 14 * 86400
+RESTORE_COMPLETENESS_UNVERIFIED = "restore_journal_completeness_unverified"
 RESTORE_TABLES = ("families", "children", "materials", "learning_units", "attempts", "unit_coaching")
 
 
@@ -147,7 +148,7 @@ def restore_status(report_path, setup_path, now):
         return error, False
     # This rehearsal cannot prove that the journal contains all deletions.
     # No value asserted by the report can manufacture that missing evidence.
-    return "restore_journal_completeness_unverified", False
+    return RESTORE_COMPLETENESS_UNVERIFIED, False
 
 
 def validate_restore_report(report, now):
@@ -220,9 +221,12 @@ def notify(config, failures, previous, path, *, dry_run=False):
     recipient = config.get("OPERATIONS_ALERT_EMAIL", "")
     if should_send and recipient and not dry_run:
         message = EmailMessage()
-        message["Subject"] = (
-            "SCHULPILOT: Betriebsprüfung fehlgeschlagen" if failures else "SCHULPILOT: Betrieb wieder erreichbar"
-        )
+        if fingerprint == RESTORE_COMPLETENESS_UNVERIFIED:
+            message["Subject"] = "SCHULPILOT: Wiederherstellungsnachweis noch offen"
+        else:
+            message["Subject"] = (
+                "SCHULPILOT: Betriebsprüfung fehlgeschlagen" if failures else "SCHULPILOT: Betrieb wieder erreichbar"
+            )
         if config.get("ALERT_TEST_TOKEN"):
             message.replace_header("Subject", "TEST SCHULPILOT Alarmtest " + config["ALERT_TEST_TOKEN"])
         message["From"] = config["SMTP_FROM"]
