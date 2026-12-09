@@ -29,6 +29,7 @@ für einen Pilotbetrieb oder Prüfung auf einem physischen Android-Gerät.
 | --- | --- |
 | Heftseite | Genau eine Seite dem richtigen Test-Schultag und Fach zugeordnet. |
 | Automatische Fotoprüfung | Zwei getrennte simulierte Lesungen derselben gespeicherten Fotoversion. Das Kind erreicht die vorbereitete Übung ohne Elternkonto, Freigabe und Autostart. Die Testleitung beobachtet, was das Kind aus der Anzeige versteht; die technischen Belege liefern Anzahl und Zuordnung. |
+| Pause während der Fotoprüfung | Beobachten, ob das Kind erkennt, dass das Foto schon abgegeben ist und Vorbereitung noch läuft. Tab schließen, während die künstlich verzögerte Prüfung läuft, und vor Abschluss wieder öffnen. Später zum fertigen Paket zurückkehren: genau eine Abgabe, zwei Lesungen und ein Paket, keine erneute Freigabe und erst ein bewusstes Starten. Physisches Handy getrennt von Browserautomation dokumentieren. |
 | Nicht abgeschlossene Fotoprüfung | Für das vorbereitete Fehlerbeispiel findet das Kind einen nächsten Schritt: neues Foto oder Hilfe bei Bedarf statt einer Pflichtfreigabe. Kein Lernstoff aus der ungeprüften Seite, keine dritte Anfrage allein durch Öffnen oder Neuladen. |
 | Elternansicht | Der getrennte Elternzugang kann danach nachsehen oder gezielt helfen. Im automatischen Versuch verändert er die Fotoprüfung und das Ergebnis nicht. |
 | Lernbeginn | Eine vorbereitete Runde wird erst beim bewussten Start begonnen. |

@@ -62,6 +62,12 @@ def test_child_browser_double_reads_photo_and_reopens_mixed_answer_without_paren
                              prepare=True, process_photo=True, automatic_double=True, solve_mixed=True)
 
 
+@pytest.mark.skipif(os.getenv('PHOTO_BROWSER_MIXED_READY') != '1', reason='Requires isolated mixed-number opt-in')
+def test_child_returns_after_closing_browser_during_photo_preparation(household, monkeypatch, tmp_path):
+    _exercise_browser_upload(household, monkeypatch, tmp_path, ['brueche-gemischt.jpg'],
+                             prepare=True, process_photo=True, automatic_double=True, pending_reopen=True)
+
+
 @pytest.mark.skipif(os.getenv('PHOTO_BROWSER_MIXED_READY') != '1', reason='Requires isolated photo-review opt-in')
 def test_child_browser_keeps_failed_countercheck_safe_and_offers_new_photo(household, monkeypatch, tmp_path):
     _exercise_browser_upload(household, monkeypatch, tmp_path, ['brueche-gemischt.jpg'],
@@ -127,7 +133,7 @@ def test_child_notebook_transport_error_offers_photo_entry(household, monkeypatc
 def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepare=False, process_photo=False,
                              parent_api=None, solve_mixed=False, notebook_subject=None, browser_parent=False,
                              stale_source=False, recovery_existing_day=None, preview_draft_return=False,
-                             automatic_double=False, second_fails=False):
+                             automatic_double=False, second_fails=False, pending_reopen=False):
 
     if os.getenv('TEST_DATABASE_URL') or settings.environment != 'test' or make_url(settings.database_url).get_backend_name() != 'sqlite':
         pytest.fail('An isolated SQLite database is required')
@@ -190,7 +196,7 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
                 'solveMixed': solve_mixed, 'notebookSubject': notebook_subject, 'browserParent': browser_parent,
                 'staleSource': stale_source, 'recoveryExistingDay': recovery_existing_day,
                 'previewDraftReturn': preview_draft_return, 'automaticDouble': automatic_double,
-                'secondFails': second_fails,
+                'secondFails': second_fails, 'pendingReopen': pending_reopen,
                 'photos': [str(ROOT / 'testdata/notebook_synthetic' / name) for name in photos]}
         def run_browser():
             return subprocess.run([node, 'qa/photo_local_browser.mjs'], input=json.dumps(data), text=True,
@@ -253,8 +259,9 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
         assert evidence['passed'] is True
         if automatic_double:
             [upload] = evidence['uploads']
-            assert evidence['confirmRequests'] == 0 and evidence['startRequests'] == int(solve_mixed)
+            assert evidence['confirmRequests'] == 0 and evidence['startRequests'] == int(solve_mixed or pending_reopen)
             assert evidence['submitRequests'] == 1
+            assert evidence['resumedPending'] is pending_reopen
             with DB() as db:
                 page = db.get(Material, upload['id'])
                 assert page.child_id == child['id']
@@ -295,6 +302,9 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
                     assert answers['2 1/4'].outcome == 'correct' and answers['2 1/4'].assisted
                     [coach] = [row for row in jobs if row.kind == 'coach']
                     assert coach.status == 'queued' and coach.attempts == 0 and coach.payload['unit_id'] == unit.id
+                elif pending_reopen:
+                    assert unit.status == 'active'
+                    assert not list(db.scalars(select(Attempt)))
                 else:
                     assert unit.status == 'not_started' and unit.active_seconds == 0
                     assert not list(db.scalars(select(Attempt)))

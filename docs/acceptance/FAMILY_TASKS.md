@@ -8,7 +8,9 @@ eine Pause machen oder aufhören.
 ## Erst ohne Anleitung
 
 1. **Kind:** Gib die vorbereitete Beispielseite für Mathe ab. Zeig oder sag,
-   woran du erkennst, was nach dem Abgeben passiert.
+   woran du erkennst, was nach dem Abgeben passiert. Schließe beim Warten
+   den Tab und öffne SchuleSchlau wieder. Zeig, wie du herausfindest,
+   wo du weitermachen kannst.
 2. **Kind:** Finde eine passende Übung und fang erst an, wenn du bereit bist.
    Wenn du nicht weiterkommst, sag, was dir fehlt. Öffne deine Rückmeldung
    danach noch einmal.

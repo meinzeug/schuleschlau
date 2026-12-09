@@ -6,10 +6,12 @@ import {restrictBrowserNetwork, closeRestrictedBrowserContext} from './browser_n
 
 let input = '';
 for await (const part of process.stdin) input += part;
-const {base, child, photos, screens, prepare = false, processPhoto = false, readyMixed = false, solveMixed = false, notebookSubject = null, browserParent = false, staleSource = false, recoveryExistingDay = null, previewDraftReturn = false, automaticDouble = false, secondFails = false} = JSON.parse(input);
+const {base, child, photos, screens, prepare = false, processPhoto = false, readyMixed = false, solveMixed = false, notebookSubject = null, browserParent = false, staleSource = false, recoveryExistingDay = null, previewDraftReturn = false, automaticDouble = false, secondFails = false, pendingReopen = false} = JSON.parse(input);
 const origin = new URL(base);
 assert.ok(typeof automaticDouble === 'boolean' && (!automaticDouble || (processPhoto && !readyMixed)));
 assert.ok(typeof secondFails === 'boolean' && (!secondFails || (automaticDouble && !solveMixed)));
+assert.ok(typeof pendingReopen === 'boolean' && (!pendingReopen || (automaticDouble && !secondFails && !solveMixed)));
+let resumedPending = false;
 assert.ok(typeof readyMixed === 'boolean' && (!readyMixed || processPhoto));
 assert.ok(typeof browserParent === 'boolean' && (!browserParent || readyMixed));
 assert.ok(typeof solveMixed === 'boolean' && (!solveMixed || readyMixed || automaticDouble));
@@ -447,6 +449,33 @@ try {
   }
   if (processPhoto) {
     phase='simulated-photo-review';
+    if (pendingReopen) {
+      phase='automatic-double-photo-pending-reopen';
+      const dayUrl='/after-school/'+child+'?day='+uploads[0].day;
+      const assertPending = async () => {
+        const label = text => page.getByLabel(text).or(page.getByText(text));
+        const reading = label(/Wir lesen deine Heftseiten/);
+        for (let i=0;i<60 && !(await reading.count());i++) {
+          await page.locator('flt-semantics-placeholder').evaluateAll(nodes=>nodes.forEach(n=>n.click()));
+          await page.waitForTimeout(100);
+        }
+        await reveal(label(/Fotos abgegeben/));
+        await reveal(reading);
+        await reveal(label(/Du kannst die App schließen und später weitermachen/));
+        assert.equal(await page.getByRole('button',{name:'Einheit starten',exact:true}).count(),0);
+        assert.equal(uploads.length,1);
+        assert.equal(prepared.length,1);
+        assert.equal(startRequests,0);
+      };
+      // Keep the first job queued until both browser checks have completed.
+      await open(dayUrl);
+      await assertPending();
+      await page.close();
+      page=await ctx.newPage();
+      await open(dayUrl);
+      await assertPending();
+      resumedPending=true;
+    }
     const signal=screens+'/queued-photo.json';
     await writeFile(signal+'.tmp',JSON.stringify({upload:uploads[0],preparation:prepared[0]}),{mode:0o600});
     await rename(signal+'.tmp',signal);
@@ -474,6 +503,10 @@ try {
       await expectFile(screens+'/mixed-ready-id');
       readyUnit=(await readFile(screens+'/mixed-ready-id','utf8')).trim();
       assert.match(readyUnit,/^[a-f0-9]{32}$/);
+      if (pendingReopen) {
+        await page.close();
+        page=await ctx.newPage();
+      }
       await open('/after-school/'+child+'?day='+uploads[0].day);
       await tap(page.getByRole('button',{name:'Weiterlernen',exact:true}));
       await page.waitForURL(base+'/unit/'+readyUnit,{timeout:30000});
@@ -482,6 +515,14 @@ try {
       assert.equal(startRequests,0);
       assert.equal(prepared.length,1);
       await page.screenshot({path:screens+'/double-photo-ready-390.png'});
+      if (pendingReopen) {
+        const started = page.waitForResponse(r=>r.request().method()==='POST'
+          && new URL(r.url()).pathname==='/api/units/'+readyUnit+'/start');
+        started.catch(()=>{});
+        await tap(page.getByRole('button',{name:'Einheit starten',exact:true}));
+        assert.equal((await started).status(),200);
+        assert.equal(startRequests,1);
+      }
       if (solveMixed) await solveReadyMixed();
     } else {
     const uploadedDay = '/after-school/' + child + '?day=' + uploads[0].day;
@@ -552,7 +593,7 @@ try {
     }
   }
   if (!staleSource) console.log(JSON.stringify({passed:true,buttonBoxes,uploads,preparation:prepared[0],readyUnit,
-    confirmRequests,startRequests,submitRequests:prepared.length}));
+    confirmRequests,startRequests,resumedPending,submitRequests:prepared.length}));
   }
 } catch (error) {
   if (page) {

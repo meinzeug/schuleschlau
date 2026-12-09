@@ -109,6 +109,7 @@ class LocalRunnerSafety(unittest.TestCase):
             ("test_photo_local_browser", "test_browser_stale_source_waits_for_explicit_retry"),
             ("test_photo_local_browser", "test_browser_confirmed_mixed_photo_becomes_ready_without_start"),
             ("test_photo_local_browser", "test_child_browser_double_reads_photo_and_reopens_mixed_answer_without_parent"),
+            ("test_photo_local_browser", "test_child_returns_after_closing_browser_during_photo_preparation"),
             ("test_photo_local_browser", "test_child_browser_keeps_failed_countercheck_safe_and_offers_new_photo"),
             ("test_photo_mixed_answer_browser", "test_browser_mixed_notation_value_feedback_and_saved_graphic"),
             ("test_homework_clarify_local_browser", "test_child_clarifies_homework_and_reopens_saved_task_in_mobile_browser"),
