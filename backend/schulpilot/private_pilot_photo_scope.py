@@ -1,5 +1,6 @@
 """Recognize a private pilot's exact automatic photo job; not a dispatch gate."""
 import re
+from dataclasses import dataclass
 
 from .db import Child, Job, Material, SchoolDay
 from .material_review import KEY, VERSION
@@ -11,8 +12,21 @@ def _identifier(value):
     return isinstance(value, str) and re.fullmatch(r"[a-f0-9]{32}", value) is not None
 
 
-def photo_purpose(db, job_id):
-    """Derive purpose from stored lineage, not a browser-supplied label."""
+@dataclass(frozen=True)
+class PhotoBinding:
+    family_id: str
+    child_id: str
+    purpose: str
+    material_id: str
+    revision: int
+    image_digest: str
+
+    def purpose_key(self):
+        return self.family_id, self.child_id, self.purpose
+
+
+def photo_binding(db, job_id):
+    """Derive exact source identity from stored lineage, not a request label."""
     if not _identifier(job_id):
         return None
     with db.no_autoflush:
@@ -31,7 +45,8 @@ def photo_purpose(db, job_id):
             not child or not day or day.child_id != child.id or day.stage != "review"
             or not material or material.child_id != child.id or material.school_day_id != day.id
             or material.purpose != "notebook" or material.synthetic or material.fixture_id
-            or material.confirmed or not material.image_digest
+            or material.confirmed or not isinstance(material.image_digest, str)
+            or re.fullmatch(r"[a-f0-9]{64}", material.image_digest) is None
             or type(payload.get("material_revision")) is not int
             or payload["material_revision"] != material.revision
             or payload.get("reprocess_guard") is not None
@@ -59,7 +74,8 @@ def photo_purpose(db, job_id):
             expected = f"prepare:{state['run_id']}:extract:{material.id}"
             if payload.get("auto_review_origin") != origin or job.idempotency != expected:
                 return None
-            return child.family_id, child.id, "notebook_first_read"
+            return PhotoBinding(child.family_id, child.id, "notebook_first_read",
+                                material.id, material.revision, material.image_digest)
         marker = payload[KEY]
         if (
             not isinstance(marker, dict) or type(marker.get("version")) is not int or marker["version"] != VERSION
@@ -83,7 +99,13 @@ def photo_purpose(db, job_id):
             or snapshot.receipt.get("image_digest") != material.image_digest
         ):
             return None
-        return child.family_id, child.id, "notebook_countercheck"
+        return PhotoBinding(child.family_id, child.id, "notebook_countercheck",
+                            material.id, material.revision, material.image_digest)
+
+
+def photo_purpose(db, job_id):
+    binding = photo_binding(db, job_id)
+    return binding.purpose_key() if binding is not None else None
 
 
 def photo_scope(db, job_id, *, current=None):

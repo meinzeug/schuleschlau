@@ -364,7 +364,7 @@ def test_standalone_two_separate_saved_reserved_passes_and_idempotent_restart(pi
 def test_child_photo_does_not_need_parent_approval_after_two_reads(pipeline, monkeypatch, second_fails):
     from schulpilot import worker
     from schulpilot.db import Attempt, Child, LearningUnit
-    from schulpilot.private_pilot_photo_scope import photo_purpose, photo_scope
+    from schulpilot.private_pilot_photo_scope import PhotoBinding, photo_binding, photo_purpose, photo_scope
 
     child_id = pipeline["child"]["id"]
     if second_fails:
@@ -396,6 +396,9 @@ def test_child_photo_does_not_need_parent_approval_after_two_reads(pipeline, mon
             first_kind = photo_purpose(db, first_id)
             assert first_kind == (db.get(Child, child_id).family_id, child_id, "notebook_first_read")
             assert photo_scope(db, first_id) is None  # ordinary test account, no private grant
+            current = db.get(Material, page["id"])
+            original_binding = photo_binding(db, first_id)
+            assert original_binding == PhotoBinding(*first_kind, current.id, current.revision, current.image_digest)
         process(first_id)
         with DB() as db:
             material = db.get(Material, page["id"])
@@ -409,6 +412,11 @@ def test_child_photo_does_not_need_parent_approval_after_two_reads(pipeline, mon
             assert photo_purpose(db, second_id) == (*first_kind[:2], "notebook_countercheck")
             assert photo_purpose(db, first_id) is None  # older, finished job cannot dispatch again
             assert photo_scope(db, second_id) is None
+            compared = photo_binding(db, second_id)
+            assert compared == PhotoBinding(*first_kind[:2], "notebook_countercheck",
+                                            original_binding.material_id, original_binding.revision,
+                                            original_binding.image_digest)
+            assert compared.image_digest == seen[0][1]
             actual = db.get(Job, second_id)
             original_payload = actual.payload
             actual.payload = {**original_payload, review.KEY: {

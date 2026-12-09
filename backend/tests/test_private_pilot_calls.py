@@ -1,4 +1,5 @@
 """Accounting tests with fictitious job identities; real binding tested separately."""
+import hashlib
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from threading import Barrier
@@ -10,6 +11,16 @@ from sqlalchemy import select
 from test_pilot_trial_preview import _grant, candidate  # noqa: F401
 
 FIRST, SECOND, THIRD = ("1" * 32, "2" * 32, "3" * 32)
+IMAGE = b"artificial normalized photo"
+IMAGE_DIGEST = hashlib.sha256(IMAGE).hexdigest()
+
+
+def claim(family, job, quote, image=IMAGE):
+    return ledger.claim_photo_attempt(family, job, quote, image_bytes=image)
+
+
+def ready(attempt, image=IMAGE):
+    return ledger.photo_attempt_ready(attempt, image_bytes=image)
 
 
 @pytest.fixture
@@ -19,19 +30,20 @@ def bound(candidate, monkeypatch):  # noqa: F811
     with DB.begin() as db:
         db.add(_grant(request, starts=1000, ends=1010, call_limit=2, budget_micros=100))
     monkeypatch.setattr(ledger, "now", lambda: 1001)
-    monkeypatch.setattr(ledger, "photo_purpose", lambda _db, job: (
-        family, child, "notebook_countercheck" if job == SECOND else "notebook_first_read"
+    monkeypatch.setattr(ledger, "photo_binding", lambda _db, job: ledger.PhotoBinding(
+        family, child, "notebook_countercheck" if job == SECOND else "notebook_first_read",
+        "a" * 32, 2, IMAGE_DIGEST,
     ) if job in {FIRST, SECOND, THIRD} else None)
     return family
 
 
 def test_exact_cost_boundary_and_no_replay(bound):
-    assert not ledger.claim_photo_attempt(bound, FIRST, 101)
-    assert ledger.claim_photo_attempt(bound, FIRST, 80)
-    assert not ledger.claim_photo_attempt(bound, FIRST, 1)
-    assert not ledger.claim_photo_attempt(bound, SECOND, 21)
-    assert ledger.claim_photo_attempt(bound, SECOND, 20)
-    assert not ledger.claim_photo_attempt(bound, THIRD, 1)
+    assert not claim(bound, FIRST, 101)
+    assert claim(bound, FIRST, 80)
+    assert not claim(bound, FIRST, 1)
+    assert not claim(bound, SECOND, 21)
+    assert claim(bound, SECOND, 20)
+    assert not claim(bound, THIRD, 1)
     with DB() as db:
         second = db.get(PrivatePilotCall, SECOND)
         assert (second.purpose, second.charged_micros, second.claimed_at) == ("notebook_countercheck", 20, 1001)
@@ -40,7 +52,7 @@ def test_exact_cost_boundary_and_no_replay(bound):
 
 @pytest.mark.parametrize("quote", [True, None, 2.5, 0, -1, 2**31])
 def test_bad_quote_never_charges(bound, quote):
-    assert not ledger.claim_photo_attempt(bound, FIRST, quote)
+    assert not claim(bound, FIRST, quote)
     with DB() as db:
         assert db.get(PrivatePilotCall, FIRST) is None
 
@@ -59,7 +71,7 @@ def test_failed_checks_leave_no_charge(bound, reason, monkeypatch):
         family = "a" * 32
     if reason == "no_quote_capacity":
         quote = 101
-    assert not ledger.claim_photo_attempt(family, job, quote)
+    assert not claim(family, job, quote)
     with DB() as db:
         assert db.scalar(select(PrivatePilotCall).where(PrivatePilotCall.family_id == bound)) is None
 
@@ -74,7 +86,7 @@ def test_parallel_claims_do_not_double_spend(bound, jobs, limiting):
 
     def try_claim(job):
         barrier.wait(timeout=5)
-        return bool(ledger.claim_photo_attempt(bound, job, 10 if limiting == "calls" else 75))
+        return bool(claim(bound, job, 10 if limiting == "calls" else 75))
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         assert sorted(pool.map(try_claim, jobs)) == [False, True]
@@ -83,8 +95,8 @@ def test_parallel_claims_do_not_double_spend(bound, jobs, limiting):
 
 
 def test_matching_attempt_can_publish_without_increasing_charge(bound):
-    attempt = ledger.claim_photo_attempt(bound, FIRST, 60)
-    assert ledger.photo_attempt_ready(attempt)
+    attempt = claim(bound, FIRST, 60)
+    assert ready(attempt)
     with DB.begin() as db:
         assert ledger.lock_photo_result(db, attempt)
         assert not ledger.lock_photo_result(db, replace(attempt, purpose="notebook_countercheck"))
@@ -95,20 +107,20 @@ def test_matching_attempt_can_publish_without_increasing_charge(bound):
 
 @pytest.mark.parametrize("reason", ["stop", "expiry", "lineage", "no_record"])
 def test_claimed_attempt_rechecked_before_send_and_when_reply_returns(bound, reason, monkeypatch):
-    attempt = ledger.claim_photo_attempt(bound, FIRST, 60)
-    assert ledger.photo_attempt_ready(attempt)
+    attempt = claim(bound, FIRST, 60)
+    assert ready(attempt)
     if reason == "stop":
         with DB.begin() as db:
             db.get(PrivatePilotGrant, bound).stopped_at = 1001
     elif reason == "expiry":
         monkeypatch.setattr(ledger, "now", lambda: 1010)
     elif reason == "lineage":
-        monkeypatch.setattr(ledger, "photo_purpose", lambda _db, _job: None)
+        monkeypatch.setattr(ledger, "photo_binding", lambda _db, _job: None)
     else:
         with DB.begin() as db:
             row = db.get(PrivatePilotCall, FIRST)
             db.delete(row)
-    assert not ledger.photo_attempt_ready(attempt)
+    assert not ready(attempt)
     with DB.begin() as db:
         assert not ledger.lock_photo_result(db, attempt)
         charge = db.get(PrivatePilotCall, FIRST)
@@ -116,3 +128,24 @@ def test_claimed_attempt_rechecked_before_send_and_when_reply_returns(bound, rea
             assert charge is None
         else:
             assert charge.charged_micros == 60
+
+
+@pytest.mark.parametrize("image", [b"", b"wrong bytes", None, bytearray(IMAGE)])
+def test_wrong_send_bytes_never_charge(bound, image):
+    assert not claim(bound, FIRST, 60, image=image)
+    with DB() as db:
+        assert db.get(PrivatePilotCall, FIRST) is None
+
+
+@pytest.mark.parametrize("which", ["material_id", "revision", "image_digest"])
+def test_source_replaced_while_active_denies_send_and_result(bound, monkeypatch, which):
+    attempt = claim(bound, FIRST, 60)
+    assert ready(attempt)
+    assert not ready(attempt, image=b"wrong bytes")
+    value = {"material_id": "b" * 32, "revision": 3, "image_digest": "a" * 64}[which]
+    altered = replace(attempt.source, **{which: value})
+    monkeypatch.setattr(ledger, "photo_binding", lambda _db, _job: altered)
+    assert not ready(attempt)
+    with DB.begin() as db:
+        assert not ledger.lock_photo_result(db, attempt)
+        assert db.get(PrivatePilotCall, FIRST).charged_micros == 60
