@@ -224,3 +224,30 @@ def test_ascii_remains_a_legitimate_term_in_an_informatics_question():
     unit["subject"] = "Informatik"
     unit["questions"][0]["prompt"] = "Welche der Zeichenfolgen besteht aus ASCII-Ziffern?"
     package_part_output.validate(data)
+
+
+@pytest.mark.parametrize(("prompts", "reject"), [
+    (("Beim Bruch 3/4: Welche Zahl ist der Zähler?", "Welche Zahl steht im Zähler bei 3 / 4?"), True),
+    (("Bei 3/4: Wie viele Teile sind markiert?", "Welche Zahl steht im Zähler beim Bruch 3/4?"), True),
+    (("Bei 3/4: Welche Zahl ist der Nenner?", "Aus wie vielen gleich großen Teilen besteht das Ganze bei 3/4?"), True),
+    (("Bei 3/4: Welche Zahl ist der Zähler?", "Bei 3/4: Welche Zahl ist der Nenner?"), False),
+    (("Bei 3/4: Welche Zahl ist der Nenner?", "Bei 3/8: Welche Zahl ist der Nenner?"), False),
+    (("Bei 2/4: Welche Zahl ist der Nenner?", "Bei 1/2: Welche Zahl ist der Nenner?"), False),
+    (("Bei 3/4: Wie viele Teile sind markiert?", "Bei 3/4: Wie viele Teile sind nicht markiert?"), False),
+    (("Bei 3/4: Welche Zahl ist der Nenner?", "Erkläre die Rolle des Nenners bei 3/4."), False),
+])
+def test_new_fraction_output_rejects_repeated_simple_component_only(prompts, reject):
+    data, _ = part()
+    unit = data["units"][0]
+    unit["subject"] = "Mathematik"
+    for question, prompt in zip(unit["questions"], prompts, strict=True):
+        question["prompt"] = prompt
+    before = copy.deepcopy(data)
+    if reject:
+        with pytest.raises(ValueError, match="zweimal dasselbe"):
+            package_part_output.validate(data, new_provider_output=True)
+    else:
+        package_part_output.validate(data, new_provider_output=True)
+    # Loading a previously stored part never imposes the new rule.
+    package_part_output.validate(data)
+    assert data == before

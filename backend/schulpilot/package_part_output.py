@@ -308,7 +308,38 @@ def _bind_references(schema, payload, *, unit_subject=None, skip_question_ids=()
     units["items"] = bind_units(units["items"])
 
 
-def validate(data, *, fraction_plan=None, question_count=2):
+# Match only simple, single-operation questions on a literal fraction. A
+# comparison, explanation, negative phrasing or other operation is not inferred.
+_FRACTION_COMPONENT_QUESTIONS = {
+    "numerator": (
+        r"welche zahl (?:steht im zähler|ist der zähler)",
+        r"wie (?:groß ist|lautet) der zähler",
+        r"wie viele (?:teile|stücke) sind (?:markiert|gefärbt|eingefärbt)",
+    ),
+    "denominator": (
+        r"welche zahl (?:steht im nenner|ist der nenner)",
+        r"wie (?:groß ist|lautet) der nenner",
+        r"aus wie vielen (?:gleich großen )?(?:teilen|stücken) besteht das ganze",
+    ),
+}
+_FRACTION_LITERAL = r"([0-9]{1,2})\s*/\s*([0-9]{1,2})"
+
+
+def _fraction_component_key(prompt):
+    text = " ".join(prompt.lower().split())
+    for goal, questions in _FRACTION_COMPONENT_QUESTIONS.items():
+        asks = "(?:" + "|".join(questions) + ")"
+        direct = re.fullmatch(rf"(?:beim bruch|bei|bruch) {_FRACTION_LITERAL}\s*[:,]\s*{asks}\?", text)
+        after = re.fullmatch(rf"{asks} (?:beim bruch|bei|in) {_FRACTION_LITERAL}\?", text)
+        match = direct or after
+        if match:
+            numerator, denominator = map(int, match.groups())
+            if 0 <= numerator <= denominator <= 24 and denominator != 0:
+                return numerator, denominator, goal
+    return None
+
+
+def validate(data, *, fraction_plan=None, question_count=2, new_provider_output=False):
     """Reject oversized generated prose/steps, with all semantic guards intact.
 
     The optional private plan is only a structural exception; the caller must
@@ -334,7 +365,14 @@ def validate(data, *, fraction_plan=None, question_count=2):
             generated_texts.extend(step["text"] for step in (item.get("explanation_steps") or []))
         if any(_MODEL_INSTRUCTIONS.search(text) or _HIDDEN_DIRECTION.search(text) for text in generated_texts):
             raise ValueError("Eine Aufgabe enthält interne Anweisungen statt eines verständlichen Fragetexts.")
+        component_keys = set()
         for question in unit["questions"]:
+            if new_provider_output and unit.get("subject") == "Mathematik":
+                key = _fraction_component_key(question["prompt"])
+                if key is not None:
+                    if key in component_keys:
+                        raise ValueError("Die Bruchaufgaben fragen bei denselben Zahlen zweimal dasselbe ab.")
+                    component_keys.add(key)
             if unit.get("subject") == "Mathematik" and _MATH_GRAPHIC_PROMPT_LEAK.search(question["prompt"]):
                 raise ValueError("Eine Aufgabe enthält interne Anweisungen statt eines verständlichen Fragetexts.")
             if any(_MODEL_INSTRUCTIONS.search(text) or _HIDDEN_DIRECTION.search(text)

@@ -2684,7 +2684,7 @@ def request_provider(config, function, payload, image_bytes=None, *, synthetic_f
             from .package_part_output import validate as validate_part_output
 
             validation_phase = "part_bounds"
-            validate_part_output(data, fraction_plan=payload.get("package_fraction_plan"),
+            validate_part_output(data, fraction_plan=payload.get("package_fraction_plan"), new_provider_output=True,
                                  question_count=payload["selected_groups"][0].get("question_count", payload["selected_groups"][0].get("round_question_count", 2)))
         # A new optional field must not mutate legacy stored questions by
         # serializing an absent presentation as `null`. Explicit presentations
