@@ -26,7 +26,7 @@ def _lock_grant(db, family_id):
                       .values(call_limit=grant.call_limit)).rowcount == 1
 
 
-def claim_photo_attempt(family_id, job_id, quote_micros, *, image_bytes):
+def claim_photo_attempt(family_id, job_id, quote_micros, *, image_bytes, expected_binding=None):
     """Durably charge once. No refund or replay even if the caller loses its result.
 
     For future dispatch integration, the worker still has to verify that the
@@ -45,7 +45,8 @@ def claim_photo_attempt(family_id, job_id, quote_micros, *, image_bytes):
         if not _lock_grant(db, family_id):
             return None
         bound = photo_binding(db, job_id)
-        if not bound or bound.family_id != family_id or bound.image_digest != digest:
+        if (not bound or bound.family_id != family_id or bound.image_digest != digest
+                or (expected_binding is not None and bound != expected_binding)):
             return None
         stamp = int(now())
         scope = current_scope(db, *bound.purpose_key(), current=stamp)

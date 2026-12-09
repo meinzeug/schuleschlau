@@ -1137,11 +1137,25 @@ def transport_payload(function, payload):
                                       "content_ref": "materials[].content"}}
 
 
+def _photo_dispatch_denied():
+    return ProviderError(
+        "Die Freigabe für diese Heftprüfung ist nicht mehr verfügbar. Das Foto bleibt gespeichert.",
+        billing_result=Result({}, 0, 0, 0, telemetry={"pre_dispatch": True}, cost_source="cancelled"),
+    )
+
+
 def request_provider(config, function, payload, image_bytes=None, *, synthetic_fixture=False,
-                     private_probe=False, extended_fraction_count=None, mixed_source_probe=None):
+                     private_probe=False, extended_fraction_count=None, mixed_source_probe=None,
+                     _private_photo=None):
     started = time.monotonic()
     billing_result = None
     scene_fixture_request = False
+    if _private_photo is not None:
+        from .private_pilot_dispatch import PhotoTransport
+
+        if (not isinstance(_private_photo, PhotoTransport) or function != "extract"
+                or config.provider != "openrouter" or synthetic_fixture or private_probe or not image_bytes):
+            raise _photo_dispatch_denied()
     if synthetic_fixture:
         from .fixtures import FIXTURE_ID, PACKAGE_FIXTURE_ID, SCENE_FIXTURE_ID, trusted_payload, worksheet
 
@@ -2473,6 +2487,10 @@ def request_provider(config, function, payload, image_bytes=None, *, synthetic_f
             receipt["graphic_transport"] = graphic_transport_revision
         if preflight:
             receipt["cost_preflight"] = preflight
+        if _private_photo is not None and not _private_photo.permit(
+            config, image_bytes=image_bytes, quote=preflight, countercheck=has_check,
+        ):
+            raise _photo_dispatch_denied()
         try:
             with httpx.Client(timeout=httpx.Timeout(120, connect=10), follow_redirects=False) as client:
                 response = client.post(url, headers=headers, json=body)
