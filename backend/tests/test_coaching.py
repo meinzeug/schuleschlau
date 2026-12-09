@@ -337,8 +337,9 @@ def test_changed_sources_reject_review_without_losing_answers(normal_unit, monke
 
 
 @pytest.mark.parametrize("when", ["before_transport", "during_transport"])
-def test_trial_expiry_preserves_answers_without_publishing_a_late_review(normal_unit, monkeypatch, when):
-    from schulpilot import commerce
+@pytest.mark.parametrize("end_kind", ["expiry", "operator_stop"])
+def test_trial_expiry_preserves_answers_without_publishing_a_late_review(normal_unit, monkeypatch, when, end_kind):
+    from schulpilot import commerce, pilot_trial_access
     from schulpilot.db import FamilyTrial
 
     client, unit_id, material_id, parent, kid = normal_unit
@@ -346,11 +347,14 @@ def test_trial_expiry_preserves_answers_without_publishing_a_late_review(normal_
     ends = int(now()) + 60
     clock = [ends - 1]
     monkeypatch.setattr(commerce, "now", lambda: clock[0])
+    monkeypatch.setattr(pilot_trial_access, "now", lambda: clock[0])
+    starts = ends - 30 * commerce.DAY
     with DB.begin() as db:
         db.get(Family, family_id).commerce_required = True
         db.add(FamilyTrial(family_id=family_id, owner_user_id=parent["id"],
-                           starts=ends - 30 * 86400, ends=ends, child_limit=1,
-                           call_limit=8, budget_micros=1_000_000))
+                           starts=starts, ends=ends, child_limit=1,
+                           call_limit=8, budget_micros=1_000_000,
+                           version=pilot_trial_access.VERSION if end_kind == "operator_stop" else "verified-family-trial-1"))
     outcome = finish(client, unit_id)
     assert outcome["coaching"]["status"] == "pending"
     with DB() as db:
@@ -360,17 +364,24 @@ def test_trial_expiry_preserves_answers_without_publishing_a_late_review(normal_
 
     calls = []
 
+    def end_access():
+        if end_kind == "expiry":
+            clock[0] = ends
+        else:
+            with DB.begin() as db:
+                pilot_trial_access.stop(db, family_id, expected_start=starts)
+
     def sent(_config, function, payload):
         assert function == "coach" and clock[0] == ends - 1
         calls.append(function)
         with DB() as db:
             report = coaching.synthetic_report(db, db.get(LearningUnit, unit_id), payload["next_action"])
-        clock[0] = ends
+        end_access()
         return Result(report, 12, 19, 17, cost_source="reported")
 
     monkeypatch.setattr(coaching, "request_provider", sent)
     if when == "before_transport":
-        clock[0] = ends
+        end_access()
     assert process_next() == expected_job
 
     response = client.get(f"/api/units/{unit_id}")

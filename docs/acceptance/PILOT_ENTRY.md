@@ -91,6 +91,23 @@ Lernrunde veröffentlicht. Alte Antworten und Heftmaterial bleiben erhalten.
 Ein Betreiber-Stopp für eine einzelne echte Familie und andere Auftragsarten
 sind damit noch nicht nachgewiesen.
 
+### Vorzeitiger Einzelstopp: technische Vorbereitung
+
+Ein separates Stoppdatum beendet nur eine ausdrücklich als privater Pilot
+gekennzeichnete Testberechtigung. Der erwartete ursprüngliche Start bindet
+den Eingriff an genau diese Berechtigung. Normale öffentliche Testphasen,
+der künstliche QA-Zugang, andere Familien und eigene gespeicherte Inhalte
+werden damit nicht verändert. Datum, ursprünglich vereinbarter Zeitraum
+und Verbrauch bleiben nachvollziehbar. Der Baustein bietet weder einen
+HTTP-Endpunkt noch einen Freischaltweg.
+
+Vor einem echten Einsatz: Bedienung und Zuständigkeit festlegen, den
+Stopp in den vorgesehenen Auftragswegen und nach einer Wiederherstellung
+prüfen und sicherstellen, dass auch jede mögliche Rückkehrversion die
+Stoppmarke berücksichtigt. Eine ältere Version ohne diese Prüfung kann
+die Marke nicht durchsetzen; sie darf bei einem aktiven Pilot nicht als
+Rückweg eingesetzt werden. Bis dahin keinen Pilot starten oder freischalten.
+
 ## Fachliche Kurzprüfung am künstlichen Mathe-Beispiel
 
 Unechte Brüche und gemischte Zahlen passen zum gemeinsamen Themenrahmen

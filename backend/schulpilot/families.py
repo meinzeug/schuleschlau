@@ -903,6 +903,7 @@ def export_family(family_id: str, p=Depends(parent), db=Depends(get_db)):
     from .db import FamilyTrial, NotificationRead, SchulbuddyTurn
     from .learning_assets import export_user as asset_instance_export
     from .parent_goal_reminders import export_own as export_parent_reminders
+    from .pilot_trial_access import stopped_at
     from .profile_images import add_to_export
     from .profile_images import export_metadata as avatar_metadata
     from .visual_positions import export_user as visual_position_export
@@ -939,7 +940,8 @@ def export_family(family_id: str, p=Depends(parent), db=Depends(get_db)):
                             for row in db.scalars(select(SchulbuddyTurn).where(SchulbuddyTurn.user_id == p.user.id,
                                 SchulbuddyTurn.child_id.in_([c.id for c in children])))],
                         "orders": orders_export(db, family.id, include_withdrawals=True) if membership.permission == "owner" else [],
-                        "trial": trial_data(db.get(FamilyTrial, family.id)),
+                        "trial": trial_data(trial := db.get(FamilyTrial, family.id),
+                                            stopped_at=stopped_at(db, trial)),
                         "beta_application": next(({"status": row.status, "revision": row.revision,
                             "created": row.created, "approved_at": row.approved_at, "decided_at": row.decided_at}
                             for row in db.scalars(select(BetaApplication).where(BetaApplication.family_id == family.id,

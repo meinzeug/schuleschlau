@@ -76,6 +76,16 @@ class FamilyTrial(Base):
     )
 
 
+class PilotTrialStop(Base):
+    __tablename__ = "pilot_trial_stops"
+    family_id = Column(ForeignKey("family_trials.family_id", ondelete="CASCADE"), primary_key=True)
+    trial_starts = Column(Integer, nullable=False)
+    stopped_at = Column(Integer, nullable=False)
+    __table_args__ = (
+        CheckConstraint("stopped_at >= trial_starts", name="ck_pilot_stop_after_start"),
+    )
+
+
 class BankOrder(Base):
     __tablename__ = "bank_orders"
     id = Column(String(32), primary_key=True, default=uid)

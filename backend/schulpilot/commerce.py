@@ -181,14 +181,16 @@ def activate_trials(db, user):
         audit(db, user.id, "trial.started", family_id)
 
 
-def trial_data(row, current=None):
+def trial_data(row, current=None, *, stopped_at=None):
     if row is None:
         return None
     current = int(now()) if current is None else current
+    ended = stopped_at if stopped_at is not None else row.ends
     return {
-        "state": "pending" if row.starts is None else "active" if row.starts <= current < row.ends else "expired",
+        "state": "pending" if row.starts is None else "active" if row.starts <= current < ended else "expired",
         "starts": row.starts,
-        "ends": row.ends,
+        "ends": ended,
+        **({"scheduled_end": row.ends, "stopped_early": True} if stopped_at is not None else {}),
         "duration_days": 30,
         "children": row.child_limit,
         "calls": row.call_limit,
@@ -199,9 +201,13 @@ def trial_data(row, current=None):
 
 
 def current_trial(db, family, current=None):
+    from .pilot_trial_access import stopped_at
+
     current = int(now()) if current is None else current
     row = db.get(FamilyTrial, family.id)
-    return row if row and row.starts is not None and row.starts <= current < row.ends else None
+    if row and row.starts is not None and row.starts <= current < row.ends and stopped_at(db, row) is None:
+        return row
+    return None
 
 
 def effective_child_limit(db, family):
@@ -420,9 +426,11 @@ def access(db, family):
             if future
             else None,
         }
+    from .pilot_trial_access import stopped_at
+
     ended_trial = db.get(FamilyTrial, family.id)
     return {
-        "trial": trial_data(ended_trial),
+        "trial": trial_data(ended_trial, stopped_at=stopped_at(db, ended_trial)),
         "state": "scheduled"
         if future
         else "trial_expired"
