@@ -1,5 +1,6 @@
 """Accounting tests with fictitious job identities; real binding tested separately."""
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from threading import Barrier
 
 import pytest
@@ -73,9 +74,45 @@ def test_parallel_claims_do_not_double_spend(bound, jobs, limiting):
 
     def try_claim(job):
         barrier.wait(timeout=5)
-        return ledger.claim_photo_attempt(bound, job, 10 if limiting == "calls" else 75)
+        return bool(ledger.claim_photo_attempt(bound, job, 10 if limiting == "calls" else 75))
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         assert sorted(pool.map(try_claim, jobs)) == [False, True]
     with DB() as db:
         assert len(db.scalars(select(PrivatePilotCall).where(PrivatePilotCall.family_id == bound)).all()) == 1
+
+
+def test_matching_attempt_can_publish_without_increasing_charge(bound):
+    attempt = ledger.claim_photo_attempt(bound, FIRST, 60)
+    assert ledger.photo_attempt_ready(attempt)
+    with DB.begin() as db:
+        assert ledger.lock_photo_result(db, attempt)
+        assert not ledger.lock_photo_result(db, replace(attempt, purpose="notebook_countercheck"))
+        assert not ledger.lock_photo_result(db, replace(attempt, charged_micros=59))
+        assert not ledger.lock_photo_result(db, replace(attempt, job_id=SECOND))
+        assert db.get(PrivatePilotCall, FIRST).charged_micros == 60
+
+
+@pytest.mark.parametrize("reason", ["stop", "expiry", "lineage", "no_record"])
+def test_claimed_attempt_rechecked_before_send_and_when_reply_returns(bound, reason, monkeypatch):
+    attempt = ledger.claim_photo_attempt(bound, FIRST, 60)
+    assert ledger.photo_attempt_ready(attempt)
+    if reason == "stop":
+        with DB.begin() as db:
+            db.get(PrivatePilotGrant, bound).stopped_at = 1001
+    elif reason == "expiry":
+        monkeypatch.setattr(ledger, "now", lambda: 1010)
+    elif reason == "lineage":
+        monkeypatch.setattr(ledger, "photo_purpose", lambda _db, _job: None)
+    else:
+        with DB.begin() as db:
+            row = db.get(PrivatePilotCall, FIRST)
+            db.delete(row)
+    assert not ledger.photo_attempt_ready(attempt)
+    with DB.begin() as db:
+        assert not ledger.lock_photo_result(db, attempt)
+        charge = db.get(PrivatePilotCall, FIRST)
+        if reason == "no_record":
+            assert charge is None
+        else:
+            assert charge.charged_micros == 60

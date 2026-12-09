@@ -1,9 +1,27 @@
 """Internal one-shot photo-call accounting; not a provider or entitlement switch."""
+from dataclasses import dataclass
+
 from sqlalchemy import func, select, update
 
 from .db import DB, PrivatePilotCall, PrivatePilotGrant, now
 from .private_pilot_photo_scope import _identifier, photo_purpose
 from .private_pilot_policy import current_scope
+
+
+@dataclass(frozen=True)
+class _Attempt:
+    family_id: str
+    child_id: str
+    job_id: str
+    purpose: str
+    charged_micros: int
+    claimed_at: int
+
+
+def _lock_grant(db, family_id):
+    grant = PrivatePilotGrant
+    return db.execute(update(grant).where(grant.family_id == family_id)
+                      .values(call_limit=grant.call_limit)).rowcount == 1
 
 
 def claim_photo_attempt(family_id, job_id, quote_micros):
@@ -15,27 +33,61 @@ def claim_photo_attempt(family_id, job_id, quote_micros):
     """
     if (not _identifier(family_id) or not _identifier(job_id)
             or type(quote_micros) is not int or not 0 < quote_micros <= 2_147_483_647):
-        return False
+        return None
 
-    grant = PrivatePilotGrant
     with DB.begin() as db:
         # Force a real transaction lock on both supported databases. An update
         # of the same grant to stop it must wait for this accounting decision.
-        if not db.execute(update(grant).where(grant.family_id == family_id)
-                          .values(call_limit=grant.call_limit)).rowcount:
-            return False
+        if not _lock_grant(db, family_id):
+            return None
         bound = photo_purpose(db, job_id)
         if not bound or bound[0] != family_id:
-            return False
+            return None
         stamp = int(now())
         scope = current_scope(db, *bound, current=stamp)
         if scope is None or db.get(PrivatePilotCall, job_id) is not None:
-            return False
+            return None
         count, charged = db.execute(select(
             func.count(PrivatePilotCall.job_id), func.coalesce(func.sum(PrivatePilotCall.charged_micros), 0)
         ).where(PrivatePilotCall.family_id == family_id)).one()
         if count >= scope.call_limit or charged + quote_micros > scope.budget_micros:
-            return False
+            return None
         db.add(PrivatePilotCall(job_id=job_id, family_id=family_id, purpose=bound[2],
                                 charged_micros=quote_micros, claimed_at=stamp))
-    return True
+    return _Attempt(family_id, bound[1], job_id, bound[2], quote_micros, stamp)
+
+
+def _matches_active_attempt(db, attempt):
+    row = db.get(PrivatePilotCall, attempt.job_id, populate_existing=True)
+    if row is None or (row.family_id, row.purpose, row.charged_micros, row.claimed_at) != (
+        attempt.family_id, attempt.purpose, attempt.charged_micros, attempt.claimed_at,
+    ):
+        return False
+    bound = photo_purpose(db, attempt.job_id)
+    return bound == (attempt.family_id, attempt.child_id, attempt.purpose) and (
+        current_scope(db, *bound, current=int(now())) is not None
+    )
+
+
+def photo_attempt_ready(attempt):
+    """Recheck the committed attempt just before starting the provider request.
+
+    Use only the handle returned by a successful claim in the current flow.
+    This read does not mint a claim or make a second send safe.
+    """
+    if not isinstance(attempt, _Attempt):
+        return False
+    with DB() as db:
+        return _matches_active_attempt(db, attempt)
+
+
+def lock_photo_result(db, attempt):
+    """Permit storing a response only under the grant lock, in its write transaction.
+
+    Call before other row locks and before any result mutations. Keep the
+    transaction open through publication, without network I/O. If this check
+    denies publication, retain the original charge for the attempted call.
+    """
+    if not isinstance(attempt, _Attempt) or not _lock_grant(db, attempt.family_id):
+        return False
+    return _matches_active_attempt(db, attempt)
