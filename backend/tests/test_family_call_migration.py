@@ -7,8 +7,6 @@ import uuid
 from pathlib import Path
 
 import pytest
-from alembic.config import Config
-from alembic.script import ScriptDirectory
 from schulpilot.db import engine
 from sqlalchemy import create_engine, event, text
 
@@ -35,7 +33,7 @@ def test_family_call_migration_preserves_accounts_answers_and_push_opt_in(tmp_pa
     if schema:
         env["PGOPTIONS"] = f"-c search_path={schema}"
     command = [sys.executable, "-m", "alembic", "-c", str(Path(__file__).resolve().parents[1] / "alembic.ini")]
-    expected_head = ScriptDirectory.from_config(Config(command[-1])).get_current_head()
+    guarded_revision = "0047"
 
     def scoped(con):
         if schema:
@@ -75,10 +73,10 @@ def test_family_call_migration_preserves_accounts_answers_and_push_opt_in(tmp_pa
             assert con.scalar(text("SELECT encrypted_token FROM push_devices WHERE id='p'")) == "SYNTHETIC-ENCRYPTED-TOKEN"
             assert con.scalar(text("SELECT outcome FROM attempts WHERE id='attempt'")) == "correct"
             assert con.scalar(text("SELECT count(*) FROM sessions")) == 1
-        subprocess.run([*command, "upgrade", "head"], env=env, capture_output=True, check=True)
+        subprocess.run([*command, "upgrade", guarded_revision], env=env, capture_output=True, check=True)
         with tested.begin() as con:
             scoped(con)
-            assert con.scalar(text("SELECT version_num FROM alembic_version")) == expected_head
+            assert con.scalar(text("SELECT version_num FROM alembic_version")) == guarded_revision
             assert con.scalar(text("SELECT preferences_revision FROM children WHERE id='c'")) == 1
             assert not bool(con.scalar(text("SELECT family_calls FROM push_devices WHERE id='p'")))
             assert con.scalar(text("SELECT encrypted_token FROM push_devices WHERE id='p'")) == "SYNTHETIC-ENCRYPTED-TOKEN"
@@ -86,12 +84,11 @@ def test_family_call_migration_preserves_accounts_answers_and_push_opt_in(tmp_pa
             assert not bool(con.scalar(text("SELECT revoked FROM sessions WHERE id='s'")))
         blocked = subprocess.run([*command, "downgrade", "0025"], env=env, capture_output=True)
         assert blocked.returncode != 0
-        # The current head blocks destructive downgrades before the older
-        # 0047 guard is reached. Each guard has its own direct migration test.
-        assert b"forward correction" in blocked.stderr
+        # Check the specific preferences guard, independent of newer migrations.
+        assert b"Preferences revision protects concurrent changes; use a forward correction." in blocked.stderr
         with tested.begin() as con:
             scoped(con)
-            assert con.scalar(text("SELECT version_num FROM alembic_version")) == expected_head
+            assert con.scalar(text("SELECT version_num FROM alembic_version")) == guarded_revision
             assert con.scalar(text("SELECT preferences_revision FROM children WHERE id='c'")) == 1
             assert con.scalar(text("SELECT encrypted_token FROM push_devices WHERE id='p'")) == "SYNTHETIC-ENCRYPTED-TOKEN"
             assert con.scalar(text("SELECT outcome FROM attempts WHERE id='attempt'")) == "correct"

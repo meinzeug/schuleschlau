@@ -50,11 +50,10 @@ with engine.begin() as connection:
     revision = connection.execute(select(Table('materials', MetaData(), autoload_with=connection))).mappings().one()['revision']
     connection.execute(intents.insert().values(id='i'*32, child_id='c'*32, material_id='m'*32,
         revision=revision, family_id='f'*32, selection={}, status='pending', created=1))
-command.upgrade(config, 'head')
-from alembic.script import ScriptDirectory
-expected_head = ScriptDirectory.from_config(config).get_current_head()
+command.upgrade(config, '0072')
+expected_revision = '0072'
 with engine.begin() as connection:
-    assert connection.exec_driver_sql('select version_num from alembic_version').scalar_one() == expected_head
+    assert connection.exec_driver_sql('select version_num from alembic_version').scalar_one() == expected_revision
     row = connection.execute(select(Table('materials', MetaData(), autoload_with=connection))).mappings().one()
     assert row['content'] == 'Originaltext' and row['visual_observations'] == []
     indexes = inspect(connection).get_indexes('notebook_auto_intents')
@@ -63,18 +62,18 @@ with engine.begin() as connection:
 try:
     command.downgrade(config, '0046')
 except RuntimeError as error:
-    # Current head stops this downgrade before older guarded revisions.
-    assert 'forward correction' in str(error)
+    # Verify the index migration itself protects existing intents.
+    assert str(error) == 'Notebook intent lookup requires a forward correction.'
 else:
     raise AssertionError('published curriculum downgrade must fail closed')
 with engine.connect() as connection:
-    assert connection.exec_driver_sql('select version_num from alembic_version').scalar_one() == expected_head
+    assert connection.exec_driver_sql('select version_num from alembic_version').scalar_one() == expected_revision
     assert connection.execute(select(Table('notebook_auto_intents', MetaData(), autoload_with=connection))).mappings().one()['id'] == 'i'*32
 sys.path.insert(0, 'deploy')
 from visual_restore_probe import probe
 with DB.begin() as db:
     probe(db, 'synthetic-test-key')
-print('legacy material and preferences preserved, historical 0047 and current head, signed replay verified')
+print('legacy material and preferences preserved, historical 0047 and 0072, signed replay verified')
 '''
 
 
@@ -96,7 +95,7 @@ def test_0044_real_upgrade_preserves_old_material(tmp_path):
         run = subprocess.run([sys.executable, '-c', SCRIPT], cwd=root, env=environment,
                              capture_output=True, text=True, timeout=90)
         assert run.returncode == 0, run.stdout + run.stderr
-        assert 'historical 0047 and current head' in run.stdout
+        assert 'historical 0047 and 0072' in run.stdout
     finally:
         if original:
             with engine.begin() as connection:

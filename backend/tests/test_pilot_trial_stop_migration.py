@@ -12,7 +12,7 @@ SCRIPT = r"""
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import inspect, select, text
-from schulpilot.db import DB, Family, FamilyTrial, PilotTrialStop, engine
+from schulpilot.db import Child, DB, Family, FamilyTrial, PilotTrialStop, PrivatePilotCall, PrivatePilotGrant, User, engine
 from schulpilot.pilot_trial_access import VERSION
 
 config = Config("backend/alembic.ini")
@@ -56,6 +56,32 @@ with engine.begin() as db:
     [index] = inspect(db).get_indexes("private_pilot_calls")
     assert index["column_names"] == ["family_id"]
     assert db.scalar(text("select count(*) from families where id=:family"), {"family": "a"*32}) == 1
+
+with DB.begin() as db:
+    db.add_all([
+        User(id="b"*32, username="synthetic-owner", display_name="Synthetic owner", password_hash="not-a-login", role="parent"),
+        User(id="c"*32, username="synthetic-child", display_name="Synthetic child", password_hash="not-a-login", role="child"),
+    ])
+    db.flush()
+    db.add(Child(id="d"*32, family_id="a"*32, user_id="c"*32, grade=6))
+    db.flush()
+    db.add(PrivatePilotGrant(family_id="a"*32, owner_user_id="b"*32, child_id="d"*32,
+                             starts=101, ends=201, call_limit=1, budget_micros=100, decision_digest="0"*64))
+    db.flush()
+    db.add(PrivatePilotCall(job_id="e"*32, family_id="a"*32, purpose="notebook_first_read",
+                            charged_micros=50, claimed_at=102))
+try:
+    command.downgrade(config, "0074")
+except RuntimeError as error:
+    assert str(error) == "Private pilot dispatch charges must not be discarded."
+else:
+    raise AssertionError("The charged pilot attempt must survive a downgrade attempt")
+with DB.begin() as db:
+    assert db.scalar(text("select version_num from alembic_version")) == "0075"
+    call = db.get(PrivatePilotCall, "e"*32)
+    assert (call.family_id, call.purpose, call.charged_micros, call.claimed_at) == (
+        "a"*32, "notebook_first_read", 50, 102,
+    )
 
 
 """

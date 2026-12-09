@@ -17,7 +17,7 @@ from schulpilot.db import engine
 config = Config('backend/alembic.ini')
 command.upgrade(config, '0069')
 assert 'material_upload_aliases' not in inspect(engine).get_table_names()
-command.upgrade(config, 'head')
+command.upgrade(config, '0070')
 inspector = inspect(engine)
 assert 'material_upload_aliases' in inspector.get_table_names()
 assert {column['name'] for column in inspector.get_columns('material_upload_aliases')} == {
@@ -28,9 +28,11 @@ assert {fk['referred_table'] for fk in inspector.get_foreign_keys('material_uplo
 try:
     command.downgrade(config, '0069')
 except RuntimeError as error:
-    assert 'forward correction' in str(error)
+    assert str(error) == 'Published upload replay keys require a forward correction.'
 else:
     raise AssertionError('Upload replay history must not be silently discarded')
+with engine.connect() as connection:
+    assert connection.exec_driver_sql('select version_num from alembic_version').scalar_one() == '0070'
 print('upload alias migration passed')
 '''
 

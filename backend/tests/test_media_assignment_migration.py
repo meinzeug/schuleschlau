@@ -27,7 +27,7 @@ with engine.begin() as db:
     db.execute(links.insert().values(resource_id='a'*32, topic_id=topic['id'], topic_digest=topic['digest'],
         level_kind='klasse', min_level=5, max_level=6))
     saved_topic = topic['id']
-command.upgrade(config, 'head')
+command.upgrade(config, '0069')
 with engine.begin() as db:
     meta = MetaData()
     links = Table('media_curriculum_links', meta, autoload_with=db)
@@ -39,9 +39,11 @@ with engine.begin() as db:
 try:
     command.downgrade(config, '0068')
 except RuntimeError as error:
-    assert 'forward correction' in str(error)
+    assert str(error) == 'Published editorial mapping history requires a forward correction.'
 else:
     raise AssertionError('Editorial history must not be silently discarded')
+with engine.connect() as connection:
+    assert connection.exec_driver_sql('select version_num from alembic_version').scalar_one() == '0069'
 print('legacy mapping preserved, no invented events, downgrade guarded')
 '''
 
