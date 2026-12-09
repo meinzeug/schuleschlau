@@ -114,6 +114,23 @@ Stoppmarke berücksichtigt. Eine ältere Version ohne diese Prüfung kann
 die Marke nicht durchsetzen; sie darf bei einem aktiven Pilot nicht als
 Rückweg eingesetzt werden. Bis dahin keinen Pilot starten oder freischalten.
 
+### Rein lesende Vorprüfung für einen Haushalt
+
+Die Vorprüfung bindet einen konkreten Haushalt an sein bestätigtes
+Elternkonto, ein einziges aktives Kind in Klasse 6 und begrenzte
+Zeit-, Aufruf- und Kostenwerte. Sie lehnt unter anderem bestehende
+Tarife, Testberechtigungen, offene Beta-Anmeldungen und wartende
+Aufträge ab. Außerdem müssen die Betreiberangaben, die Bestätigung per
+E-Mail und die Voraussetzungen für die Datenverarbeitung vorliegen.
+Die öffentliche Testphase wird dabei nicht eingeschaltet. Die technische
+Obergrenze der vorgeschlagenen Dauer sind sieben Tage; die tatsächlich
+vereinbarte Dauer und die Kosten legt der Betreiber vor Teilnahme fest.
+
+Auch ein positives Prüfergebnis ist keine Einwilligung, keine Einladung
+und keine Freischaltung. Einwilligung, erlaubtes Material, Anbieter,
+Handyprobe und wirksamer Stopp bleiben getrennt zu bestätigen. Solange
+kein Ablaufweg diese Grenzen tatsächlich durchsetzt, startet niemand.
+
 ## Fachliche Kurzprüfung am künstlichen Mathe-Beispiel
 
 Unechte Brüche und gemischte Zahlen passen zum gemeinsamen Themenrahmen
