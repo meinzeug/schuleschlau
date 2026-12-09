@@ -14,6 +14,35 @@ void main() {
   const prompt =
       r'Ergänze ein Vergleichszeichen: \(\frac{3}{5}\;\text{___}\;\frac{1}{2}\). Wähle <, > oder =.';
 
+  testWidgets('A count in a fraction prompt accepts a single number', (
+    t,
+  ) async {
+    const prompt =
+        'Jetzt andersherum: Du hast 2 Ganze und 1/4. '
+        'Wie viele Teile der Größe 1/4 sind das insgesamt?';
+    final question = room.question('count', type: 'short')
+      ..['prompt'] = prompt
+      ..['input_kind'] = 'number';
+    expect(expectsFraction(question), isFalse);
+    expect(expectsFraction({...question}..remove('input_kind')), isTrue);
+    final server = room.SavedRound(questions: [question]);
+    final harness = await room.openRound(t, server, textScale: 2);
+    t.view.physicalSize = const Size(390, 844);
+    await t.pumpAndSettle();
+    expect(find.byType(FractionAnswerInput), findsNothing);
+    final field = find.byKey(const ValueKey('answer-count'));
+    expect(
+      t.widget<TextField>(field).keyboardType,
+      TextInputType.numberWithOptions(decimal: true, signed: true),
+    );
+    await t.enterText(field, '9');
+    await t.pumpAndSettle();
+    await room.tapText(t, 'Antwort prüfen');
+    expect(server.answers, 1);
+    expect(t.takeException(), isNull);
+    await harness.close();
+  });
+
   for (final (width, scale) in [
     (320.0, 1.0),
     (390.0, 1.0),

@@ -252,7 +252,10 @@ bool expectsComparisonSign(Map<String, dynamic> question) {
 }
 
 bool expectsFraction(Map<String, dynamic> question) {
-  if (!['short', 'gap'].contains(question['type']) ||
+  // The server can identify a numeric answer without exposing its value.
+  // Fractions in the prompt do not make a count a fractional answer.
+  if (question['input_kind'] == 'number' ||
+      !['short', 'gap'].contains(question['type']) ||
       question['language'] != null ||
       expectsComparisonSign(question)) {
     return false;
