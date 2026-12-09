@@ -1,4 +1,4 @@
-"""Actual additive 0072 -> 0074 on an isolated database."""
+"""Actual additive 0072 -> 0075 on an isolated database."""
 import os
 import subprocess
 import sys
@@ -46,6 +46,17 @@ with engine.begin() as db:
                 "families": "CASCADE", "users": "CASCADE", "children": "CASCADE",
             }
     assert db.scalar(text("select count(*) from families where id=:family"), {"family": "a"*32}) == 1
+command.upgrade(config, "0075")
+command.upgrade(config, "0075")
+with engine.begin() as db:
+    assert db.scalar(text("select version_num from alembic_version")) == "0075"
+    assert db.scalar(text("select count(*) from private_pilot_calls")) == 0
+    [fk] = inspect(db).get_foreign_keys("private_pilot_calls")
+    assert fk["referred_table"] == "private_pilot_grants" and fk["options"]["ondelete"] == "CASCADE"
+    [index] = inspect(db).get_indexes("private_pilot_calls")
+    assert index["column_names"] == ["family_id"]
+    assert db.scalar(text("select count(*) from families where id=:family"), {"family": "a"*32}) == 1
+
 
 """
 

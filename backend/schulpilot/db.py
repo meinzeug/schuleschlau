@@ -219,6 +219,23 @@ class PrivatePilotGrant(Base):
     )
 
 
+class PrivatePilotCall(Base):
+    """A conservative charge for one authorized dispatch attempt, independent of ordinary usage."""
+
+    __tablename__ = "private_pilot_calls"
+    job_id = Column(String(32), primary_key=True)
+    family_id = Column(ForeignKey("private_pilot_grants.family_id", ondelete="CASCADE"),
+                       nullable=False, index=True)
+    purpose = Column(String(32), nullable=False)
+    charged_micros = Column(Integer, nullable=False)
+    claimed_at = Column(Integer, nullable=False)
+    __table_args__ = (
+        CheckConstraint("charged_micros > 0 AND claimed_at > 0", name="ck_private_pilot_call_charge"),
+        CheckConstraint("purpose IN ('notebook_first_read', 'notebook_countercheck')",
+                        name="ck_private_pilot_call_purpose"),
+    )
+
+
 class Subject(Base):
     __tablename__ = "subjects"
     id = Column(String(32), primary_key=True)
