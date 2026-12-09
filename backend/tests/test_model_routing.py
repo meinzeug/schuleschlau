@@ -350,6 +350,23 @@ def test_both_photo_reads_keep_exact_region_privacy_and_wire_quote(household, mo
         assert 0 < estimate["projected_micros"] <= estimate["reserved_micros"] == config.reserve_micros
         assert "never forwarded" not in repr(receipt) and "data:image" not in repr(receipt)
 
+        # One micro below the exact quoted request must be refused before HTTP
+        # dispatch, rather than producing a billed failure or a retry.
+        config.reserve_micros = estimate["projected_micros"] - 1
+        phase_payload = extra if config is read else extra | {"transcription_check": check_payload}
+        before = len(calls)
+        with pytest.raises(ProviderError) as refused:
+            providers.request_provider(config, "extract", phase_payload, jpeg)
+        assert len(calls) == before
+        error = refused.value
+        assert error.code == "cost_preflight"
+        billing = error.billing_result
+        assert billing.cost_micros == 0 and billing.cost_source == "cancelled"
+        assert billing.telemetry == {
+            "pre_dispatch": True,
+            "cost_preflight": {**estimate, "reserved_micros": config.reserve_micros},
+        }
+
 
 def test_paid_operator_probe_uses_fixed_templates_is_metered_and_does_not_approve_astra(api, household, monkeypatch):
     from schulpilot import operator_probe
