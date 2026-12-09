@@ -89,3 +89,40 @@ def test_real_adapter_sends_only_a_topic_not_the_page_or_answers(monkeypatch):
     assert len(calls) == 1
     assert result.cost_micros == 123 and result.output_tokens == 20
     assert recheck(current, result.data) is None
+
+
+@pytest.mark.parametrize(("index", "incorrect_form", "correct_form"), [(2, "9/4", "2 1/4"), (3, "7/4", "1 3/4")])
+def test_ocr_source_probe_uses_exact_value_and_form_grading(index, incorrect_form, correct_form):
+    from schulpilot.answer_evaluation import evaluate
+    from schulpilot.package_mixed_fraction_answer import METHOD
+
+    question = hydrate(plan(*case()), {"introduction": INTRO})["units"][0]["questions"][index]
+    [step] = question["explanation_steps"]
+    assert step["id"].startswith("pms_")
+    assert step["presentation"]["blocks"][0]["source_excerpt"].startswith(r"\(")
+    incorrect = evaluate(question, incorrect_form)
+    assert incorrect["method"] == METHOD and incorrect["outcome"] == "incorrect"
+    assert incorrect["dimensions"] == {"content": "correct", "form": "incorrect"}
+    assert evaluate(question, correct_form)["outcome"] == "correct"
+
+    # No widened authority for a mismatching OCR denominator, source, step, or excerpt.
+    for field, altered in [
+        ("suffix", " plus weitere Teile"),
+        ("denominator", "HALBE"),
+        ("whole_word", "GANZES" if index == 2 else "GANZE"),
+        ("alias", ["p2"]),
+        ("id", "invalid_" + step["id"][4:]),
+    ]:
+        fake = deepcopy(question)
+        [step_copy] = fake["explanation_steps"]
+        if field in {"alias", "id"}:
+            step_copy["source_refs" if field == "alias" else field] = altered
+        else:
+            block = step_copy["presentation"]["blocks"][0]
+            text = block["source_excerpt"]
+            if field == "suffix":
+                block["source_excerpt"] = text + altered
+            else:
+                old_word = "VIERTEL" if field == "denominator" else ("GANZE" if index == 2 else "GANZES")
+                block["source_excerpt"] = text.replace(old_word, altered, 1)
+        assert evaluate(fake, incorrect_form)["method"] != METHOD

@@ -67,6 +67,7 @@ def test_other_sources_and_failures_keep_their_actual_old_plan(monkeypatch, faul
 
 def test_explicit_child_retry_keeps_old_jobs_and_publishes_the_repaired_contract(api, household, monkeypatch):
     from schulpilot import providers, school_preparation, worker
+    from schulpilot.answer_evaluation import evaluate
     from schulpilot.db import DB, Child, Job, LearningUnit, Material, SchoolDay, Usage
     from schulpilot.package_mixed_fraction_wire import schema
     from schulpilot.subject_registry import identity
@@ -149,4 +150,9 @@ def test_explicit_child_retry_keeps_old_jobs_and_publishes_the_repaired_contract
         unit = db.scalar(select(LearningUnit).where(LearningUnit.school_day_id == day_id))
         assert recovered.status == "completed", (recovered.error_code, recovered.error)
         assert unit is not None and len(unit.questions) == 5 and unit.provider == "openrouter"
+        third = unit.questions[2]
+        result = evaluate(third, "9/4")
+        assert result["outcome"] == "incorrect"
+        assert result["dimensions"] == {"content": "correct", "form": "incorrect"}
+        assert evaluate(third, "2 1/4")["outcome"] == "correct"
         assert all(db.scalar(select(Usage.cost_micros).where(Usage.job_id == old)) == 1200 for old in old_ids)

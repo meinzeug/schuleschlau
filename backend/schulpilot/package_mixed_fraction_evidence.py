@@ -67,6 +67,14 @@ def _literal_candidates(text):
     return sorted(candidates, key=lambda row: row[5])
 
 
+def exact_equation(text):
+    """Match only the same complete, literal source forms used in compilation."""
+    rows = _literal_candidates(text)
+    if len(rows) == 1 and rows[0][5:7] == (0, len(text)):
+        return rows[0][:5]
+    return None
+
+
 @dataclass(frozen=True)
 class Evidence:
     proof_id: str
