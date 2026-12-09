@@ -1003,6 +1003,92 @@ void main() {
   });
 
   testWidgets(
+    'Unreadable camera bytes give a clear retry without queue or upload',
+    (tester) async {
+      mobile(tester);
+      final dir = (await tester.runAsync(
+        () => Directory.systemTemp.createTemp('schulpilot-unreadable-camera-'),
+      ))!;
+      addTearDown(() => dir.delete(recursive: true));
+      final invalid = File('${dir.path}/camera.jpg');
+      final valid = File('${dir.path}/replacement.jpg');
+      await tester.runAsync(() async {
+        await invalid.writeAsBytes([1, 2, 3]);
+        await valid.writeAsBytes(
+          image.encodeJpg(image.Image(width: 30, height: 40)),
+        );
+      });
+      const picker = MethodChannel('plugins.flutter.io/image_picker');
+      final pickerMethods = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(picker, (
+        call,
+      ) async {
+        pickerMethods.add(call.method);
+        switch (call.method) {
+          case 'pickImage':
+            return invalid.path;
+          case 'pickMultiImage':
+            return [valid.path];
+          default:
+            throw StateError('Unexpected picker method: ${call.method}');
+        }
+      });
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          picker,
+          null,
+        ),
+      );
+      final server = PreparationServer(pages: [])..realUploads = true;
+      final state = server.state();
+      final navigation = router(state);
+      addTearDown(navigation.dispose);
+      await tester.pumpWidget(
+        MaterialApp.router(theme: appTheme(), routerConfig: navigation),
+      );
+      await settleUi(tester);
+      await tapText(tester, 'Erste Seite fotografieren');
+      final unreadable = find.textContaining(
+        'Dieses Bild kann nicht gelesen werden.',
+      );
+      for (var wait = 0; wait < 150 && unreadable.evaluate().isEmpty; wait++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 30)),
+        );
+        await settleUi(tester);
+      }
+      expect(unreadable, findsOneWidget);
+      expect(await state.pendingUploads.read('kid'), isEmpty);
+      expect(server.pages, isEmpty);
+      expect(server.uploads, 0);
+      expect(server.submissions, 0);
+      expect(
+        server.requests.every((request) => request.startsWith('GET ')),
+        isTrue,
+      );
+      await tapText(tester, 'Fotos auswählen');
+      for (
+        var wait = 0;
+        wait < 150 && (await state.pendingUploads.read('kid')).isEmpty;
+        wait++
+      ) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 30)),
+        );
+        await settleUi(tester);
+      }
+      expect(pickerMethods, ['pickImage', 'pickMultiImage']);
+      expect(unreadable, findsNothing);
+      expect(await state.pendingUploads.read('kid'), hasLength(1));
+      expect(find.text('Fotos abgeben'), findsOneWidget);
+      expect(server.uploads, 0);
+      expect(server.submissions, 0);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
     'Photo selection is available during temporary AI unavailability',
     (tester) async {
       mobile(tester);

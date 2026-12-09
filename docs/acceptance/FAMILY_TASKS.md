@@ -22,6 +22,11 @@ Für einen zweiten Versuch bekommst du bei Bedarf die Familienanleitung.
 
 ## Danach mit der Familienanleitung
 
+- **Kind, auf dem tatsächlichen Testtelefon:** Fotografiere das künstliche
+  Arbeitsblatt einmal mit der normalen Kameraeinstellung. Falls die App das
+  Bild nicht lesen kann, versuche es mit der vorbereiteten JPEG-Datei aus
+  der Galerie. Notiert getrennt, welcher Weg funktioniert hat. Bei einem
+  abgewiesenen Foto sollen weder eine Seite noch eine KI-Prüfung entstehen.
 - **Kind und Erwachsene:** Öffnet den separat vorbereiteten Fotofall:
   „Die App konnte dieses Foto nicht fertig prüfen. Zeigt, was ihr jetzt tun könnt.“
 - **Kind und Erwachsene:** Seht euch den separat vorbereiteten Fall an,

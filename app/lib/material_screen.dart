@@ -341,7 +341,7 @@ class _CropDialogState extends State<CropDialog> {
 
   late img.Image? image = orientedImage();
   img.Image? orientedImage() {
-    final decoded = img.decodeImage(widget.bytes);
+    final decoded = _decodeMaterialImage(widget.bytes);
     if (decoded == null) return null;
     final oriented = img.bakeOrientation(decoded);
     return oriented.width > 1100 || oriented.height > 1100
@@ -376,11 +376,7 @@ class _CropDialogState extends State<CropDialog> {
             'Drehe das Foto und schneide Namen ab.',
             style: TextStyle(color: context.palette.muted, fontSize: 13),
           ),
-          if (image == null)
-            Notice(
-              'Dieses Bild kann nicht gelesen werden. Wähle bitte ein anderes Foto als JPEG oder PNG.',
-              warning: true,
-            ),
+          if (image == null) Notice(_unreadableMaterialImage, warning: true),
           if (image != null)
             Expanded(
               child: LayoutBuilder(
@@ -690,8 +686,22 @@ class _CropDialogState extends State<CropDialog> {
   );
 }
 
+const _unreadableMaterialImage =
+    'Dieses Bild kann nicht gelesen werden. Wähle bitte ein anderes Foto als JPEG oder PNG.';
+
+img.Image? _decodeMaterialImage(Uint8List bytes) {
+  try {
+    return img.decodeImage(bytes);
+  } catch (_) {
+    // Invalid camera/picker data may be recognized but fail while decoding.
+    return null;
+  }
+}
+
 Uint8List encodeMaterialCrop(Map<String, dynamic> value) {
-  var source = img.bakeOrientation(img.decodeImage(value['bytes'])!);
+  final decoded = _decodeMaterialImage(value['bytes'] as Uint8List);
+  if (decoded == null) throw ApiError(_unreadableMaterialImage);
+  var source = img.bakeOrientation(decoded);
   if (value['turns'] != 0) {
     source = img.copyRotate(source, angle: (value['turns'] as int) * 90);
   }
