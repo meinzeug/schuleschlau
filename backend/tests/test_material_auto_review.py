@@ -363,7 +363,8 @@ def test_standalone_two_separate_saved_reserved_passes_and_idempotent_restart(pi
 @pytest.mark.parametrize("second_fails", [False, True])
 def test_child_photo_does_not_need_parent_approval_after_two_reads(pipeline, monkeypatch, second_fails):
     from schulpilot import worker
-    from schulpilot.db import Attempt, LearningUnit
+    from schulpilot.db import Attempt, Child, LearningUnit
+    from schulpilot.private_pilot_photo_scope import photo_purpose, photo_scope
 
     child_id = pipeline["child"]["id"]
     if second_fails:
@@ -392,6 +393,9 @@ def test_child_photo_does_not_need_parent_approval_after_two_reads(pipeline, mon
         first_id = response.json()["preparation"]["job"]["id"]
         with DB() as db:
             assert claim(db) == first_id
+            first_kind = photo_purpose(db, first_id)
+            assert first_kind == (db.get(Child, child_id).family_id, child_id, "notebook_first_read")
+            assert photo_scope(db, first_id) is None  # ordinary test account, no private grant
         process(first_id)
         with DB() as db:
             material = db.get(Material, page["id"])
@@ -402,6 +406,17 @@ def test_child_photo_does_not_need_parent_approval_after_two_reads(pipeline, mon
             second_id = claim(db)
             assert second_id and first_id != second_id
             assert db.get(Job, second_id).payload[review.KEY]["first_job_id"] == first_id
+            assert photo_purpose(db, second_id) == (*first_kind[:2], "notebook_countercheck")
+            assert photo_purpose(db, first_id) is None  # older, finished job cannot dispatch again
+            assert photo_scope(db, second_id) is None
+            actual = db.get(Job, second_id)
+            original_payload = actual.payload
+            actual.payload = {**original_payload, review.KEY: {
+                **original_payload[review.KEY], "image_digest": "0"*64,
+            }}
+            db.flush()
+            assert photo_purpose(db, second_id) is None
+            db.rollback()
         process(second_id)
         with DB() as db:
             material = db.get(Material, page["id"])
