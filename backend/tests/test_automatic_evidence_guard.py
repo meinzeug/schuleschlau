@@ -251,3 +251,43 @@ def test_grade_revision_during_automatic_preparation(
     advance_auto_rounds(study["day_id"])
     assert not advance_auto_rounds(study["day_id"])
     assert len(calls) == (0 if change_when == "building_payload" else 1)
+
+
+def test_actual_answer_recheck_during_preparation_keeps_only_corrected_old_round(study, stage_transport, monkeypatch):
+    from schulpilot.db import AttemptAssessment
+
+    with DB.begin() as db:
+        previous = make_practice(db, study["child"]["id"])
+        add_attempt(db, previous)
+        original = db.scalar(select(Attempt).where(Attempt.unit_id == previous))
+        original_id, original_answer = original.id, original.answer
+    arm_automatic_rounds(study)
+
+    def verify_answer():
+        response = study["client"].post(f"/api/units/{previous}/questions/evidence/recheck",
+                                        json={"attempt_id": original_id})
+        assert response.status_code == 200, response.text
+
+    stage_transport["effect"] = verify_answer
+    provider = study_path.request_provider
+
+    def paid(*args, **kwargs):
+        value = provider(*args, **kwargs)
+        value.cost_micros, value.cost_source = 1234, "reported"
+        return value
+
+    monkeypatch.setattr(study_path, "request_provider", paid)
+    assert advance_auto_rounds(study["day_id"])
+    job_id = finish()
+    with DB() as db:
+        job = db.get(Job, job_id)
+        usage = db.scalar(select(Usage).where(Usage.job_id == job_id))
+        assert job.status == "failed" and "Lernstand" in job.error
+        assert usage.status == "failed_billed" and usage.cost_micros == 1234
+        assert list(db.scalars(select(LearningUnit.id))) == [previous]
+        assert db.get(Attempt, original_id).answer == original_answer
+        assert db.scalar(select(func.count()).select_from(AttemptAssessment)
+                         .where(AttemptAssessment.attempt_id == original_id)) == 1
+    advance_auto_rounds(study["day_id"])
+    assert not advance_auto_rounds(study["day_id"])
+    assert len(stage_transport["calls"]) == 1
