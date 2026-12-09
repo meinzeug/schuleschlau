@@ -83,6 +83,11 @@ dem Versand abgelaufen, geht nichts an den Anbieter und die Reservierung
 wird ohne Kosten beendet. Läuft der Zugang während des Anbieteraufrufs ab,
 werden weder Bericht noch Anschlussrunde gespeichert; angefallene Kosten
 werden erfasst. Alte Antworten und das eigene Heftmaterial bleiben erhalten.
+Für die Aufgabenpakete sind zwei entsprechende Fälle in beiden Datenbanken
+geprüft: Ein schon geprüfter erster Teil bleibt intern erhalten, wenn der
+Zugang vor oder während des nächsten Aufrufs endet. Kein verspäteter Teil
+wird übernommen, kein weiterer Auftrag nachgeschoben und keine neue
+Lernrunde veröffentlicht. Alte Antworten und Heftmaterial bleiben erhalten.
 Ein Betreiber-Stopp für eine einzelne echte Familie und andere Auftragsarten
 sind damit noch nicht nachgewiesen.
 

@@ -184,6 +184,67 @@ def test_rejected_part_output_keeps_previous_receipt_and_billing(api, household,
     assert calls == [0, 1]
 
 
+@pytest.mark.parametrize("when", ["before_transport", "during_transport"])
+def test_trial_expiry_keeps_completed_part_private_and_preserves_history(api, household, monkeypatch, when):
+    from schulpilot import commerce
+    from schulpilot.db import FamilyTrial, now
+
+    day_id, child, old = artificial_day(api, household)
+    family_id = household[0]["families"][0]["id"]
+    ends = int(now()) + 60
+    clock = [ends - 1]
+    monkeypatch.setattr(commerce, "now", lambda: clock[0])
+    with DB.begin() as db:
+        db.get(Family, family_id).commerce_required = True
+        db.add(FamilyTrial(family_id=family_id, owner_user_id=household[0]["id"],
+                           starts=ends - 30 * commerce.DAY, ends=ends, child_limit=1,
+                           call_limit=8, budget_micros=1_000_000))
+    login = api.post("/api/auth/login", json={"username": "test-child", "password": "secure-child-pass-123"})
+    assert login.status_code == 200 and login.json()["user"]["role"] == "child"
+    api.headers["Authorization"] = "Bearer " + login.json()["token"]
+    calls = []
+
+    def sent(_config, function, payload, image_bytes=None, *, synthetic_fixture=False):
+        assert function == "package" and clock[0] == ends - 1 and not image_bytes and not synthetic_fixture
+        partition = payload["package_partition"]
+        calls.append(partition)
+        output = bounded_output(payload)
+        if partition == 1:
+            clock[0] = ends
+        return Result(output, 20, 40, 101, cost_source="reported")
+
+    monkeypatch.setattr(worker, "request_provider", sent)
+    assert preparation(api, day_id, "expiry-isolated-package")["total_parts"] == 3
+    first = run_one()
+    assert first and calls == [0]
+    saved = snapshot(day_id)["package_outputs"]["0"]
+    with DB() as db:
+        second = worker.claim(db)
+        assert second and second != first
+        assert db.get(Job, second).payload["package_partition"] == 1
+    if when == "before_transport":
+        clock[0] = ends
+    worker.process(second)
+    school_preparation.advance_one()
+    package = snapshot(day_id)
+    assert package["package_outputs"] == {"0": saved}
+    with DB() as db:
+        assert set(db.scalars(select(Job.id))) == {first, second}
+        assert db.get(Job, first).status == "completed" and db.get(Job, second).status == "failed"
+        assert set(db.scalars(select(LearningUnit.id))) == {old["unit"]}
+        [attempt] = db.scalars(select(Attempt))
+        assert (attempt.id, attempt.answer, attempt.outcome) == (
+            old["attempt"], "Künstliche Altantwort", "uncertain")
+        usage = db.scalar(select(Usage).where(Usage.job_id == second))
+        assert usage is not None and usage.settlement_version == 1
+        if when == "before_transport":
+            assert calls == [0] and usage.cost_micros == 0 and usage.cost_source == "cancelled"
+        else:
+            assert calls == [0, 1] and usage.cost_micros == 101 and usage.status == "failed_billed"
+    response = api.get(f"/api/materials/{old['sources'][0]['id']}")
+    assert response.status_code == 200
+
+
 def test_database_failure_rolls_back_part_but_retains_safe_error_and_billing(api, household, monkeypatch):
     from sqlalchemy.orm import object_session
 
