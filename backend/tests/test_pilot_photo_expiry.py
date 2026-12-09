@@ -3,7 +3,7 @@
 import pytest
 from conftest import HEADERS
 from fastapi.testclient import TestClient
-from schulpilot import commerce, material_review, worker
+from schulpilot import commerce, material_review, pilot_trial_access, worker
 from schulpilot.db import (
     DB,
     Attempt,
@@ -24,19 +24,31 @@ from test_material_auto_review import upload
 
 
 @pytest.mark.parametrize("after_dispatch", [False, True], ids=["before-dispatch", "after-dispatch"])
-def test_expiring_scoped_trial_never_unlocks_an_unfinished_photo(pipeline, monkeypatch, after_dispatch):
+@pytest.mark.parametrize("end_kind", ["expiry", "operator_stop"])
+def test_expiring_scoped_trial_never_unlocks_an_unfinished_photo(pipeline, monkeypatch, after_dispatch, end_kind):
     child_id = pipeline["child"]["id"]
     clock = [int(now())]
     expiry = clock[0] + 60
+    starts = expiry - 30 * commerce.DAY
     monkeypatch.setattr(commerce, "now", lambda: clock[0])
+    monkeypatch.setattr(pilot_trial_access, "now", lambda: clock[0])
     with DB.begin() as db:
         family_id = db.get(Child, child_id).family_id
         family = db.get(Family, family_id)
         family.commerce_required = True
         assert db.get(FamilyTrial, family_id) is None
         db.add(FamilyTrial(family_id=family_id, owner_user_id=pipeline["parent"]["id"],
-                           starts=expiry - 30 * commerce.DAY, ends=expiry,
-                           child_limit=1, call_limit=2, budget_micros=1_000_000))
+                           starts=starts, ends=expiry,
+                           child_limit=1, call_limit=2, budget_micros=1_000_000,
+                           version=pilot_trial_access.VERSION if end_kind == "operator_stop" else "verified-family-trial-1"))
+
+    def end_access():
+        if end_kind == "expiry":
+            clock[0] = expiry
+        else:
+            with DB.begin() as db:
+                pilot_trial_access.stop(db, family_id, expected_start=starts)
+
     with TestClient(app, headers=HEADERS) as kid:
         login = kid.post("/api/auth/login", json={"username": "test-child", "password": "secure-child-pass-123"})
         assert login.status_code == 200
@@ -58,12 +70,12 @@ def test_expiring_scoped_trial_never_unlocks_an_unfinished_photo(pipeline, monke
 
             def expires_during_countercheck(*args, **kwargs):
                 result = transport(*args, **kwargs)
-                clock[0] = expiry
+                end_access()
                 return result
 
             monkeypatch.setattr(material_review, "request_provider", expires_during_countercheck)
         else:
-            clock[0] = expiry
+            end_access()
         worker.process(second)
         material_review.advance_one()
         with DB() as db:

@@ -185,20 +185,32 @@ def test_rejected_part_output_keeps_previous_receipt_and_billing(api, household,
 
 
 @pytest.mark.parametrize("when", ["before_transport", "during_transport"])
-def test_trial_expiry_keeps_completed_part_private_and_preserves_history(api, household, monkeypatch, when):
-    from schulpilot import commerce
+@pytest.mark.parametrize("end_kind", ["expiry", "operator_stop"])
+def test_trial_expiry_keeps_completed_part_private_and_preserves_history(api, household, monkeypatch, when, end_kind):
+    from schulpilot import commerce, pilot_trial_access
     from schulpilot.db import FamilyTrial, now
 
     day_id, child, old = artificial_day(api, household)
     family_id = household[0]["families"][0]["id"]
     ends = int(now()) + 60
     clock = [ends - 1]
+    starts = ends - 30 * commerce.DAY
     monkeypatch.setattr(commerce, "now", lambda: clock[0])
+    monkeypatch.setattr(pilot_trial_access, "now", lambda: clock[0])
     with DB.begin() as db:
         db.get(Family, family_id).commerce_required = True
         db.add(FamilyTrial(family_id=family_id, owner_user_id=household[0]["id"],
-                           starts=ends - 30 * commerce.DAY, ends=ends, child_limit=1,
-                           call_limit=8, budget_micros=1_000_000))
+                           starts=starts, ends=ends, child_limit=1,
+                           call_limit=8, budget_micros=1_000_000,
+                           version=pilot_trial_access.VERSION if end_kind == "operator_stop" else "verified-family-trial-1"))
+
+    def end_access():
+        if end_kind == "expiry":
+            clock[0] = ends
+        else:
+            with DB.begin() as db:
+                pilot_trial_access.stop(db, family_id, expected_start=starts)
+
     login = api.post("/api/auth/login", json={"username": "test-child", "password": "secure-child-pass-123"})
     assert login.status_code == 200 and login.json()["user"]["role"] == "child"
     api.headers["Authorization"] = "Bearer " + login.json()["token"]
@@ -210,7 +222,7 @@ def test_trial_expiry_keeps_completed_part_private_and_preserves_history(api, ho
         calls.append(partition)
         output = bounded_output(payload)
         if partition == 1:
-            clock[0] = ends
+            end_access()
         return Result(output, 20, 40, 101, cost_source="reported")
 
     monkeypatch.setattr(worker, "request_provider", sent)
@@ -223,7 +235,7 @@ def test_trial_expiry_keeps_completed_part_private_and_preserves_history(api, ho
         assert second and second != first
         assert db.get(Job, second).payload["package_partition"] == 1
     if when == "before_transport":
-        clock[0] = ends
+        end_access()
     worker.process(second)
     school_preparation.advance_one()
     package = snapshot(day_id)

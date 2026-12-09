@@ -99,7 +99,13 @@ den Eingriff an genau diese Berechtigung. Normale öffentliche Testphasen,
 der künstliche QA-Zugang, andere Familien und eigene gespeicherte Inhalte
 werden damit nicht verändert. Datum, ursprünglich vereinbarter Zeitraum
 und Verbrauch bleiben nachvollziehbar. Der Baustein bietet weder einen
-HTTP-Endpunkt noch einen Freischaltweg.
+HTTP-Endpunkt noch einen Freischaltweg. In den isolierten Prüfungen
+beider Datenbanken greifen Foto-Gegenlesen, Aufgabenpaket und Lerncoach
+auch bei einem ausdrücklich gesetzten Stopp: Ist er bei der Prüfung vor
+dem Versand bekannt, wird nicht gesendet. Eine Rückgabe nach dem Stopp
+wird nicht als bestätigter Inhalt, veröffentlichte Runde oder Lernbericht
+übernommen. Bereits angefallene Kosten bleiben verbucht. Die Prüfung deckt
+die genannten Auftragswege ab, nicht jeden möglichen Hintergrundauftrag.
 
 Vor einem echten Einsatz: Bedienung und Zuständigkeit festlegen, den
 Stopp in den vorgesehenen Auftragswegen und nach einer Wiederherstellung
