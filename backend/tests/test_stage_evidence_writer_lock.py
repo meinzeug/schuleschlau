@@ -5,8 +5,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from fastapi.testclient import TestClient
-from schulpilot import learning, learning_evidence_marker, school_preparation, worker
-from schulpilot.db import DB, Activity, Attempt, Job, LearningEvent, LearningUnit, engine
+from schulpilot import assessments, learning, learning_evidence_marker, school_preparation, worker
+from schulpilot.db import DB, Activity, Attempt, AttemptAssessment, Job, LearningEvent, LearningUnit, engine
 from schulpilot.main import app
 from sqlalchemy import event, select, text
 from test_automatic_evidence_guard import add_attempt, make_practice
@@ -36,6 +36,10 @@ def call(study, unit_id, kind):
         path = f"/api/units/{unit_id}"
         if kind == "answer":
             return client.post(path + "/questions/evidence/answer", json={"answer": "nein"})
+        if kind == "recheck":
+            with DB() as db:
+                attempt_id = db.scalar(select(Attempt.id).where(Attempt.unit_id == unit_id))
+            return client.post(path + "/questions/evidence/recheck", json={"attempt_id": attempt_id})
         if kind == "hint":
             return client.post(path + "/questions/evidence/hint")
         if kind.startswith("controller_"):
@@ -57,7 +61,14 @@ def wait_for_db_lock(pid):
     pytest.fail("The concurrent transaction did not wait on a PostgreSQL lock")
 
 
-@pytest.mark.parametrize("kind", ["answer", "hint", "explanation", "controller_explain", "controller_visual_example"])
+def assert_recheck_preserved_answer(db, unit_id):
+    attempt, = db.scalars(select(Attempt).where(Attempt.unit_id == unit_id))
+    assert attempt.answer == "KÜNSTLICHE PRIVATANTWORT"
+    assessment, = db.scalars(select(AttemptAssessment).where(AttemptAssessment.attempt_id == attempt.id))
+    assert assessment.outcome
+
+
+@pytest.mark.parametrize("kind", ["answer", "hint", "explanation", "controller_explain", "controller_visual_example", "recheck"])
 def test_publication_first_keeps_writer_waiting_and_later_start_warns(study, stage_transport, monkeypatch, kind):
     unit_id, job_id = start(study)
     reached, release, writer_update = threading.Event(), threading.Event(), threading.Event()
@@ -102,6 +113,9 @@ def test_publication_first_keeps_writer_waiting_and_later_start_warns(study, sta
     detail = study["client"].get(f"/api/units/{prepared}")
     assert detail.status_code == 200, detail.text
     assert detail.json()["practice_evidence_may_have_changed"] is True
+    if kind == "recheck":
+        with DB() as db:
+            assert_recheck_preserved_answer(db, unit_id)
     if kind.startswith("controller_"):
         assert call(study, unit_id, kind).status_code == 200
         with DB() as db:
@@ -111,11 +125,18 @@ def test_publication_first_keeps_writer_waiting_and_later_start_warns(study, sta
     assert len(stage_transport["calls"]) == 1
 
 
-@pytest.mark.parametrize("kind", ["answer", "hint", "explanation", "controller_explain", "controller_visual_example"])
+@pytest.mark.parametrize("kind", ["answer", "hint", "explanation", "controller_explain", "controller_visual_example", "recheck"])
 def test_writer_first_changes_marker_before_publication(study, stage_transport, monkeypatch, kind):
     unit_id, job_id = start(study)
     reached, release, publisher_update = threading.Event(), threading.Event(), threading.Event()
     actual_record = learning.record
+    actual_recheck = assessments.recheck
+
+    def recheck(*args, **kwargs):
+        result = actual_recheck(*args, **kwargs)
+        reached.set()
+        assert release.wait(15)
+        return result
     activity_kind = "explanation" if kind.startswith("controller_") else kind
     stage_pid = []
     def record(db, child_id, event_kind, detail=None, unit_id=None):
@@ -129,6 +150,8 @@ def test_writer_first_changes_marker_before_publication(study, stage_transport, 
             stage_pid.append(cursor.connection.info.backend_pid)
             publisher_update.set()
     monkeypatch.setattr(learning, "record", record)
+    if kind == "recheck":
+        monkeypatch.setattr(assessments, "recheck", recheck)
     event.listen(engine, "before_cursor_execute", sql_gate)
     try:
         # Start generation first and pause its provider so its initial marker
@@ -164,6 +187,9 @@ def test_writer_first_changes_marker_before_publication(study, stage_transport, 
         assert db.scalar(select(LearningUnit.id).where(LearningUnit.id == unit_id))
         if kind == "answer":
             assert len(list(db.scalars(select(Attempt).where(Attempt.unit_id == unit_id)))) == 2
+        elif kind == "recheck":
+            assert_recheck_preserved_answer(db, unit_id)
+            assert list(db.scalars(select(LearningUnit.id))) == [unit_id]
         else:
             assert db.scalar(select(Activity.id).where(Activity.unit_id == unit_id, Activity.kind == activity_kind))
     assert len(stage_transport["calls"]) == 1
