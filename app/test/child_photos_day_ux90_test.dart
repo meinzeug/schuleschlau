@@ -4,6 +4,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image/image.dart' as image;
+import 'package:http/http.dart' as http;
 import 'package:schulpilot/api.dart';
 import 'package:schulpilot/child_account.dart';
 import 'package:schulpilot/child_photo_preview.dart';
@@ -56,8 +57,98 @@ Future<GoRouter> showDay(
   return router;
 }
 
+class LostUploadReplyServer extends d.PreparationServer {
+  LostUploadReplyServer() : super(pages: []) {
+    realUploads = true;
+    duplicateUploadAt = 2;
+  }
+  final uploadKeys = <String?>[];
+  final dayIds = <String?>[];
+
+  @override
+  Future<http.Response> handle(http.Request request) async {
+    final isUpload =
+        request.method == 'POST' && request.url.path.endsWith('/materials');
+    if (!isUpload) return super.handle(request);
+    uploadKeys.add(request.headers['Idempotency-Key']);
+    dayIds.add(request.url.queryParameters['school_day_id']);
+    final response = await super.handle(request);
+    if (uploadKeys.length == 1) {
+      expect(response.statusCode, 201);
+      expect(pages, hasLength(1));
+      throw http.ClientException('Synthetic lost acknowledgement');
+    }
+    return response;
+  }
+}
+
 void main() {
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+  testWidgets(
+    'A lost upload reply reuses the already committed notebook page',
+    (tester) async {
+      final server = LostUploadReplyServer();
+      final state = server.state();
+      const id = 'lost-reply';
+      await state.pendingUploads.receipt('kid', id, {
+        'child': 'child',
+        'day': 'day',
+        'name': 'Künstliches Testfoto',
+        'stage': 'queued',
+      });
+      final key = await state.pendingUploads.add(
+        'kid',
+        'child',
+        'day',
+        bytes(2),
+        receiptId: id,
+      );
+      final draft = (await state.pendingUploads.read('kid')).single;
+      await showDay(tester, state);
+      Future<void> waitFor(bool Function() finished) async {
+        for (var i = 0; i < 180 && !finished(); i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 25)),
+          );
+          await d.settleUi(tester);
+        }
+      }
+
+      await old.tap(tester, 'Fotos abgeben');
+      await waitFor(
+        () => find
+            .textContaining('Bild konnte nicht hochgeladen werden')
+            .evaluate()
+            .isNotEmpty,
+      );
+      expect(
+        find.textContaining('Bild konnte nicht hochgeladen werden'),
+        findsOneWidget,
+      );
+      expect(server.pages, hasLength(1));
+      expect(server.submissions, 0);
+      expect(await state.pendingUploads.read('kid'), [draft]);
+      expect(
+        (await state.pendingUploads.receipts('kid')).single['stage'],
+        'queued',
+      );
+      await tester.pump(const Duration(seconds: 2));
+      expect(server.uploadKeys, [key]);
+
+      await old.tap(tester, 'Fotos abgeben');
+      await waitFor(() => server.submissions == 1);
+      expect(server.uploadKeys, [key, key]);
+      expect(server.dayIds, ['day', 'day']);
+      expect(server.pages, hasLength(1));
+      expect(server.submissions, 1);
+      expect(await state.pendingUploads.read('kid'), isEmpty);
+      final receipt = (await state.pendingUploads.receipts('kid')).single;
+      expect(receipt['stage'], 'already_saved');
+      expect(receipt['material_id'], server.pages.single['id']);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('Synthetic interrupted upload waits for an explicit retry', (
     tester,
   ) async {
