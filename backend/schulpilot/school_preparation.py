@@ -824,7 +824,7 @@ def _queue(db, day, child, family, state, kind, payload):
 
 
 
-def _advance_parts(db, day, child, family, state, job):
+def _advance_parts(db, day, child, family, state, job, *, arm_rounds=True):
     from .package_partitions import validated_parts
 
     plan = state["package_plan"]
@@ -848,7 +848,10 @@ def _advance_parts(db, day, child, family, state, job):
         # The aggregate saver may change private state; never restore stale JSON.
         state = _state(day)
         state.pop("package_outputs", None)
-        _arm_rounds(db, day, child, state)
+        if arm_rounds:
+            _arm_rounds(db, day, child, state)
+        else:
+            state.pop("auto_rounds", None)
         _notify(db, day, state, "ready")
         _write(day, state, status="ready", phase="complete", job_id=final_job.id,
             day_revision=day.revision, package_completed_parts=len(plan["parts"]), error=None, error_code=None)

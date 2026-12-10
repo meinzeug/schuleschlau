@@ -250,6 +250,7 @@ def _process(job_id):
     mixed_entry = None
     mixed_source_probe = None
     private_photo = None
+    private_package = None
     try:
         with DB() as db:
             job = db.get(Job, job_id)
@@ -307,10 +308,12 @@ def _process(job_id):
             if job.kind == "unit" and ((material and not material.confirmed) or (not material and not assignment)):
                 raise ProviderError("Bestätigtes Material oder Elternauftrag ist nicht mehr vorhanden.")
             if job.kind == "package":
+                from .private_pilot_package_worker import prepare as prepare_private_package
                 from .school_day import validate_package_sources
 
+                private_package = prepare_private_package(db, job.id)
                 _, source_pages = validate_package_sources(db, job)
-                if defer_package(db, job, before_call=True):
+                if private_package is None and defer_package(db, job, before_call=True):
                     db.commit()
                     return
                 if job.payload.get("package_partition") is not None:
@@ -625,6 +628,7 @@ def _process(job_id):
                 if len(plan.get("parts", [])) == 1:
                     circuit_entry = entry_plan(payload, novelty_prompts)
             if (settings.mixed_fraction_entry_enabled and function == "package" and not synthetic
+                    and private_package is None
                     and payload.get("package_partition") == 0 and not previous):
                 from .package_mixed_fraction_authority import prepare_current
                 from .package_mixed_fraction_receipt import ERROR as MIXED_ERROR
@@ -652,6 +656,11 @@ def _process(job_id):
                 except ValueError as error:
                     if error.args != (MIXED_ERROR,):
                         raise
+            if private_package is not None and (mixed_source_probe is None
+                    or not private_package.supports(mixed_source_probe["wire"])):
+                from .private_pilot_package_worker import unavailable as private_package_unavailable
+
+                raise private_package_unavailable()
             if function == "package" and payload.get("package_partition") == 0:
                 from .package_mixed_fraction_retry import KEY as MIXED_REPAIR
                 from .school_preparation import _state
@@ -721,6 +730,7 @@ def _process(job_id):
                 request_config, function, payload, image_bytes, synthetic_fixture=fixture_value,
                 **({"mixed_source_probe": mixed_source_probe["wire"]} if mixed_source_probe else {}),
                 **({"_private_photo": private_photo} if private_photo is not None else {}),
+                **({"_private_package": private_package} if private_package is not None else {}),
             )
             data = result.data
         with DB.begin() as db:
@@ -728,6 +738,10 @@ def _process(job_id):
                 from .private_pilot_worker import publication_job
 
                 job = publication_job(db, job_id, request_config, private_photo, countercheck=False)
+            elif private_package is not None:
+                from .private_pilot_package_worker import publication_job as private_package_job
+
+                job = private_package_job(db, job_id, request_config, private_package, result)
             else:
                 job = db.get(Job, job_id)
             if not job or job.status != "running":
@@ -744,6 +758,10 @@ def _process(job_id):
             if job.status != "running":
                 return
             lock_extraction_authority(db, job)
+            if private_package is not None:
+                from .private_pilot_package_worker import lock_result_authority
+
+                lock_result_authority(db, job, request_config, private_package, result)
             validate_job(db, job)
             if job.kind == "unit":
                 from .notebook_auto import lock_publication_session
@@ -1122,6 +1140,10 @@ def _process(job_id):
                 check_extract_publication(db, job, fixture)
             elif usage:
                 settle(db, usage, result)
+            if private_package is not None:
+                from .private_pilot_package_worker import finish as finish_private_package
+
+                finish_private_package(db, job, private_package)
     except Exception as exc:
         # Do not log provider bodies, prompts, photos, answers or credentials.
         message = (
