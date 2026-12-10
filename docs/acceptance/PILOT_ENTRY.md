@@ -288,9 +288,13 @@ künstliche Entwurf beim App-Wechsel erhalten; die Senden-Aktion war bei
 geöffneter Tastatur verfügbar. Der Testtext wurde entfernt, nicht gesendet.
 Bei 150 % Android-Schriftgröße waren Kinder-Navigation und Eingabefeld
 erreichbar. Die ursprüngliche Schriftgröße wurde wiederhergestellt.
-Kein Foto wurde hochgeladen und kein KI-Auftrag ausgelöst. Fotozuschnitt,
-TalkBack, die unabhängige Familienprobe, der Handy-Browser und der
-Lernablauf auf echter Hardware bleiben offen.
+Ein künstliches Heftfoto ließ sich über Android-Dateien auswählen, lokal
+zuschneiden und als Entwurf wieder öffnen. Nur der neu hinzugefügte
+Testentwurf wurde entfernt; der vorherige Entwurf blieb erhalten. Kein Foto
+wurde hochgeladen und kein KI-Auftrag ausgelöst. TalkBack startete; der
+ursprüngliche Gerätezustand wurde wiederhergestellt. Die tatsächliche
+TalkBack-Bedienung, die unabhängige Familienprobe, der Handy-Browser und
+der Lernablauf auf echter Hardware bleiben offen.
 
 ## Was vor einem Ja belegt sein muss
 

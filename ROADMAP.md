@@ -3653,8 +3653,13 @@ Bestandteil des bestehenden Buildvertrags.
   Fotoauswahldialog öffnete sich und ließ sich ohne Auswahl abbrechen.
   Die Anmeldung blieb nach Kaltstart bestehen. Bei 150 % Android-Schriftgröße
   blieben die Kinder-Navigation und das Schulbuddy-Eingabefeld erreichbar;
-  danach wurde die ursprüngliche Schriftgröße wiederhergestellt. Das beweist
-  noch keinen Zuschnitt, Upload, Lernzustand, TalkBack oder Geräte-Update.
+  danach wurde die ursprüngliche Schriftgröße wiederhergestellt. Ein künstliches
+  Heftfoto ließ sich über Android-Dateien auswählen, lokal zuschneiden und
+  erneut als Entwurf öffnen. Nur der neu hinzugefügte Testentwurf wurde
+  entfernt; ein vorheriger Entwurf blieb erhalten. TalkBack ließ sich auf
+  dem Gerät starten und wieder ausschalten; Fokus, Navigation und
+  Sprachausgabe sind noch nicht geprüft. Ein Kamera-Bild, Upload, Lernzustand,
+  Update und Handy-Browser sind damit nicht nachgewiesen.
 
   **Abnahme:** Gerät/Androidversion, konkrete Abläufe, Beobachtungen, Fehler und Korrekturen dokumentiert und Testdaten regulär bereinigt sind.
 - [x] **P1 – Benachrichtigungen auf Android sichtbar prüfen**
