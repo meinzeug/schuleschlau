@@ -287,7 +287,10 @@ Die Anmeldung blieb nach Kaltstart bestehen. Im Schulbuddy blieb der
 künstliche Entwurf beim App-Wechsel erhalten; die Senden-Aktion war bei
 geöffneter Tastatur verfügbar. Der Testtext wurde entfernt, nicht gesendet.
 Bei 150 % Android-Schriftgröße waren Kinder-Navigation und Eingabefeld
-erreichbar. Die ursprüngliche Schriftgröße wurde wiederhergestellt.
+erreichbar. Bei 200 % waren die Navigationsziele „Heute“ und „Lernen“
+sowie nach der Rückkehr zu „Heute“ die Aktion „Heftfotos fortsetzen“
+erreichbar. Ob Text abgeschnitten wird, wurde dabei nicht geprüft.
+Die ursprüngliche Schriftgröße wurde jeweils wiederhergestellt.
 Ein künstliches Heftfoto ließ sich über Android-Dateien auswählen, lokal
 zuschneiden und als Entwurf wieder öffnen. Nur der neu hinzugefügte
 Testentwurf wurde entfernt; der vorherige Entwurf blieb erhalten. Kein Foto
