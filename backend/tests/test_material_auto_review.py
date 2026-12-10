@@ -364,7 +364,7 @@ def test_standalone_two_separate_saved_reserved_passes_and_idempotent_restart(pi
 def test_child_photo_does_not_need_parent_approval_after_two_reads(pipeline, monkeypatch, second_fails):
     from schulpilot import worker
     from schulpilot.db import Attempt, Child, LearningUnit
-    from schulpilot.private_pilot_package_source import package_source
+    from schulpilot.private_pilot_package_source import package_binding, package_source
     from schulpilot.private_pilot_photo_scope import PhotoBinding, photo_binding, photo_purpose, photo_scope
 
     child_id = pipeline["child"]["id"]
@@ -458,6 +458,27 @@ def test_child_photo_does_not_need_parent_approval_after_two_reads(pipeline, mon
             assert {row.job_id for row in db.scalars(select(Usage))} >= {first_id, second_id}
             assert not db.scalar(select(SourceRevision).where(
                 SourceRevision.material_id == material.id, SourceRevision.cause == "confirmation"))
+        advance_day()
+        with DB() as db:
+            day_id = day.json()["id"]
+            stored_day = db.get(SchoolDay, day_id)
+            active_package = db.scalar(select(Job).where(Job.child_id == child_id, Job.kind == "package"))
+            if second_fails:
+                assert active_package is None
+            else:
+                assert active_package is not None, stored_day.preparation
+                binding = package_binding(db, active_package.id)
+                assert binding is not None, stored_day.preparation
+                assert binding.source == bound and binding.family_id == first_kind[0]
+                for changes in ({"package_partition": True}, {"package_partition_sources": []},
+                                {"package_plan_digest": "0" * 64}, {"groups": []}):
+                    with db.begin_nested() as trial:
+                        active_package.payload = {**active_package.payload, **changes}
+                        db.flush()
+                        assert package_binding(db, active_package.id) is None
+                        trial.rollback()
+                assert package_binding(db, active_package.id) == binding
+            assert len(seen) == 2  # Evidence retrieval neither reserves nor calls another provider.
 
 
 def test_manual_mode_never_queues_checks_or_confirms(pipeline):

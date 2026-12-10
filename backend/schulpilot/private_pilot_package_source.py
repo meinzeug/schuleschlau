@@ -1,8 +1,9 @@
 """Private pilot source evidence only: no admission, reservation or provider call."""
 from dataclasses import dataclass
 
-from .db import Job, Material
+from .db import Child, Job, Material, SchoolDay
 from .material_review import KEY, VERSION
+from .package_partitions import check_plan
 from .private_pilot_photo_scope import _identifier
 from .source_lineage import auto_reading_snapshots, digest, learning_source
 
@@ -11,6 +12,7 @@ from .source_lineage import auto_reading_snapshots, digest, learning_source
 class PackageSource:
     child_id: str
     day_id: str
+    preparation_id: str
     material_id: str
     revision: int
     image_digest: str
@@ -66,5 +68,74 @@ def package_source(db, child_id, day_id, material_id, revision):
         safe = learning_source(db, material, revision)
         if not safe["content"].strip():
             return None
-        return PackageSource(child_id, day_id, material_id, revision, material.image_digest, first_id, second_id,
-                             merged.id, digest(safe))
+        return PackageSource(child_id, day_id, preparation, material_id, revision, material.image_digest,
+                             first_id, second_id, merged.id, digest(safe))
+
+
+@dataclass(frozen=True)
+class PackageBinding:
+    family_id: str
+    job_id: str
+    plan_digest: str
+    source: PackageSource
+
+
+def package_binding(db, job_id):
+    """Recognize the pilot's first Math part with one verified notebook source."""
+    if not _identifier(job_id):
+        return None
+    with db.no_autoflush:
+        job = db.get(Job, job_id, populate_existing=True)
+        if not job or job.kind != "package" or job.status not in {"queued", "running"}:
+            return None
+        payload = job.payload
+        if not isinstance(payload, dict) or not all(
+            _identifier(payload.get(key)) for key in ("material_id", "school_day_id", "preparation_id")
+        ):
+            return None
+        if (type(payload.get("package_partition")) is not int or payload["package_partition"] != 0
+                or type(payload.get("day_revision")) is not int or type(payload.get("material_revision")) is not int):
+            return None
+        child = db.get(Child, job.child_id, populate_existing=True)
+        day = db.get(SchoolDay, payload["school_day_id"], populate_existing=True)
+        if not child or not day or day.child_id != child.id or day.stage != "review":
+            return None
+        state = day.preparation
+        if (not isinstance(state, dict) or state.get("status") != "processing" or state.get("phase") != "package"
+                or state.get("job_id") != job.id or state.get("run_id") != payload["preparation_id"]
+                or state.get("user_id") != child.user_id or state.get("family_id") != child.family_id
+                or state.get("day_revision") != day.revision or payload["day_revision"] != day.revision):
+            return None
+        source = package_source(db, child.id, day.id, payload["material_id"], payload["material_revision"])
+        if source is None or source.preparation_id != state["run_id"]:
+            return None
+        ref = {"id": source.material_id, "revision": source.revision}
+        plan = state.get("package_plan")
+        if (not isinstance(plan, dict) or plan.get("status") != "ready"
+                or not isinstance(plan.get("parts"), list) or len(plan["parts"]) != 1
+                or not isinstance(plan["parts"][0], dict) or not isinstance(plan.get("digest"), str)
+                or plan.get("digest") != payload.get("package_plan_digest")
+                or plan.get("config_revision") != state.get("package_config_revision")
+                or plan.get("planning_fingerprint") != payload.get("planning_fingerprint")
+                or payload.get("sources") != [ref] or state.get("sources") != [ref]):
+            return None
+        part = plan["parts"][0]
+        group = part.get("group")
+        if (type(part.get("index")) is not int or part["index"] != 0 or part.get("sources") != [ref]
+                or payload.get("package_partition_sources") != [ref] or not isinstance(group, dict)
+                or group.get("subject") != "Mathematik" or group.get("material_ids") != [source.material_id]
+                or payload.get("groups") != [group]
+                or state.get("package_outputs") != {}):
+            return None
+        try:
+            if not check_plan(db, day, child, plan):
+                return None
+        except (ValueError, KeyError, TypeError, IndexError):
+            return None
+        first = db.get(Job, source.first_job_id, populate_existing=True)
+        origin = first.payload["auto_review_origin"]
+        if (not isinstance(state.get("review_origin"), dict) or state["review_origin"] != origin
+                or origin.get("user_id") != child.user_id or origin.get("family_id") != child.family_id
+                or not _identifier(origin.get("session_id")) or origin["session_id"] != state.get("session_id")):
+            return None
+        return PackageBinding(child.family_id, job.id, plan["digest"], source)
