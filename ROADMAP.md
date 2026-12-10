@@ -3624,8 +3624,10 @@ Bestandteil des bestehenden Buildvertrags.
     genügend Platz zusammen über der Tastatur; sehr kleine oder stark
     vergrößerte Ansichten bleiben vollständig scrollbar. Widgettests prüfen
     die sichtbare Aktion, den Fokuserhalt beim Wechsel der Tastaturhöhe und
-    eine kleine Ansicht mit großer Schrift. Die geänderte APK und ein echtes
-    Absenden auf dem physischen Gerät sind noch nicht abgenommen.
+    eine kleine Ansicht mit großer Schrift. Auf dem Galaxy war unter
+    `1.38.185+340` die Senden-Aktion bei sichtbarer Tastatur verfügbar.
+    Der künstliche Entwurf blieb beim Wechsel zum Startbildschirm und zurück
+    erhalten und wurde danach entfernt. Echtes Absenden bleibt offen.
 
   - [x] **Kamera und Fotoauswahl auf einem physischen Android-Gerät öffnen und abbrechen.**
     Beide Wege öffneten die native Android-Oberfläche und führten nach Abbruch
@@ -3648,8 +3650,11 @@ Bestandteil des bestehenden Buildvertrags.
   Android-Startseite kam die App im selben Prozess zurück; nach gezieltem
   App-Stopp startete sie kalt neu. Aus dem Heftfotoweg öffnete sich die
   Samsung-Kamera; Abbruch ohne Aufnahme führte zurück zur App. Der native
-  Fotoauswahldialog öffnete sich ebenfalls. Das ist noch kein Nachweis für
-  abgeschlossenen Zuschnitt, Upload, Lernzustand oder weitere Geräte.
+  Fotoauswahldialog öffnete sich und ließ sich ohne Auswahl abbrechen.
+  Die Anmeldung blieb nach Kaltstart bestehen. Bei 150 % Android-Schriftgröße
+  blieben die Kinder-Navigation und das Schulbuddy-Eingabefeld erreichbar;
+  danach wurde die ursprüngliche Schriftgröße wiederhergestellt. Das beweist
+  noch keinen Zuschnitt, Upload, Lernzustand, TalkBack oder Geräte-Update.
 
   **Abnahme:** Gerät/Androidversion, konkrete Abläufe, Beobachtungen, Fehler und Korrekturen dokumentiert und Testdaten regulär bereinigt sind.
 - [x] **P1 – Benachrichtigungen auf Android sichtbar prüfen**

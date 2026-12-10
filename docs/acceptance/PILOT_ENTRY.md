@@ -282,10 +282,15 @@ Auf einem Galaxy A52 5G mit Android 14 wurde die signierte native App
 `1.38.185+340` installiert. Kinderanmeldung, App-Start, Rückkehr aus dem
 Hintergrund im selben Prozess und gezielter Kaltstart funktionierten.
 Die native Kamera ließ sich ohne Aufnahme öffnen und abbrechen; auch
-der Android-Fotoauswahldialog öffnete sich. Bei dieser Probe wurde kein
-Foto hochgeladen und kein KI-Auftrag ausgelöst. Die unabhängige
-Familienprobe, der Handy-Browser und der Lernablauf auf echter Hardware
-sind damit noch nicht abgenommen.
+der Android-Fotoauswahldialog ließ sich ohne Auswahl öffnen und abbrechen.
+Die Anmeldung blieb nach Kaltstart bestehen. Im Schulbuddy blieb der
+künstliche Entwurf beim App-Wechsel erhalten; die Senden-Aktion war bei
+geöffneter Tastatur verfügbar. Der Testtext wurde entfernt, nicht gesendet.
+Bei 150 % Android-Schriftgröße waren Kinder-Navigation und Eingabefeld
+erreichbar. Die ursprüngliche Schriftgröße wurde wiederhergestellt.
+Kein Foto wurde hochgeladen und kein KI-Auftrag ausgelöst. Fotozuschnitt,
+TalkBack, die unabhängige Familienprobe, der Handy-Browser und der
+Lernablauf auf echter Hardware bleiben offen.
 
 ## Was vor einem Ja belegt sein muss
 
