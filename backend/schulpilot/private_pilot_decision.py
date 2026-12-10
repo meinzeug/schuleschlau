@@ -1,4 +1,4 @@
-"""Private photo pilot decision records, matched read-only against an existing grant."""
+"""Versioned private pilot decisions, matched read-only against an existing grant."""
 import hmac
 import json
 import re
@@ -9,6 +9,7 @@ from .private_pilot_route import RouteBinding
 
 _FIRST = "notebook_first_read"
 _SECOND = "notebook_countercheck"
+_PACKAGE = "notebook_package"
 _ID = re.compile(r"[a-f0-9]{32}")
 _DIGEST = re.compile(r"[a-f0-9]{64}")
 
@@ -52,8 +53,26 @@ class PhotoDecision:
         })
 
 
+@dataclass(frozen=True)
+class MathPackageDecision(PhotoDecision):
+    """Explicitly adds one Math package route to the two photo phases."""
+
+    package_route: str
+
+    def digest(self):
+        photo_digest = super().digest()
+        if (photo_digest is None or not _matches(_DIGEST, self.package_route)
+                or self.package_route in (self.first_read_route, self.countercheck_route)
+                or self.call_limit < 3):
+            return None
+        return policy_hash({
+            "version": 2, "type": "single_child_two_read_math_package",
+            "photo_decision_digest": photo_digest, "routes": {_PACKAGE: self.package_route},
+        })
+
+
 def _matching_grant(grant, approval):
-    if not isinstance(approval, PhotoDecision):
+    if type(approval) not in (PhotoDecision, MathPackageDecision):
         return False
     expected = approval.digest()
     return (
@@ -87,9 +106,12 @@ def decode_operator_record(raw, grant):
         if not isinstance(values, dict):
             return None
         version = values.pop("version", None)
-        if type(version) is not int or version != 1 or values.keys() != {f.name for f in fields(PhotoDecision)}:
+        if type(version) is not int or version not in (1, 2):
             return None
-        approval = PhotoDecision(**values)
+        record_type = PhotoDecision if version == 1 else MathPackageDecision
+        if values.keys() != {f.name for f in fields(record_type)}:
+            return None
+        approval = record_type(**values)
     except (ValueError, RecursionError):
         return None
     return approval if _matching_grant(grant, approval) else None
@@ -101,6 +123,19 @@ def matches_photo_decision(grant, approval, route):
             or not _matching_grant(grant, approval)):
         return False
     route_digest = {_FIRST: approval.first_read_route, _SECOND: approval.countercheck_route}.get(route.purpose)
+    return _matches_route(grant, route, route_digest)
+
+
+def matches_package_decision(grant, approval, route):
+    """Only the exact version-two decision can bind a package route."""
+    return (
+        type(approval) is MathPackageDecision and isinstance(route, RouteBinding)
+        and route.purpose == _PACKAGE and _matching_grant(grant, approval)
+        and _matches_route(grant, route, approval.package_route)
+    )
+
+
+def _matches_route(grant, route, route_digest):
     return (route_digest is not None and _matches(_DIGEST, route.digest)
             and hmac.compare_digest(route_digest, route.digest)
             and type(route.reserve_micros) is int and 0 < route.reserve_micros <= grant.budget_micros)
