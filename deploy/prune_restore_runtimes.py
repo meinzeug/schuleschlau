@@ -114,7 +114,7 @@ def process_references(proc=Path('/proc')):
     return names
 
 
-def plan(root, protected, *, limit=3, now=None):
+def plan(root, protected, *, limit=3, now=None, reference_sources=None):
     if limit not in (2, 3) or root.is_symlink() or not root.is_dir():
         raise RetentionError('Invalid runtime root or retention limit')
     meta = root.stat()
@@ -141,7 +141,19 @@ def plan(root, protected, *, limit=3, now=None):
     names = {p.name for p in runtimes}
     keep = (set(protected) & names) | recent
     if len(keep) > limit:
-        raise RetentionError('More runtimes are in use than the allowed limit')
+        sources = reference_sources or {}
+        protected_details = []
+        for name in sorted(keep):
+            reasons = [reason for reason, members in sources.items() if name in members]
+            if name in protected and not reasons:
+                reasons.append('protected reference')
+            if name in recent:
+                reasons.append('recent preparation')
+            protected_details.append(f'{name}: {", ".join(reasons)}')
+        raise RetentionError(
+            f'More runtimes are in use than the allowed limit ({len(keep)} > {limit}). '
+            f'Protected runtimes: {"; ".join(protected_details)}'
+        )
     for path in sorted(runtimes, key=lambda p: (p.stat().st_mtime_ns, p.name), reverse=True):
         if len(keep) >= limit:
             break
@@ -165,16 +177,21 @@ def main():
         current = _pointer_target(BASE / 'current', releases, required=True)
         previous = _pointer_target(BASE / 'previous', releases, required=False)
         verify_restore(current)
-        protected = {_commit(current), *([_commit(previous)] if previous else [])}
-        protected.update(systemd_references())
-        protected.update(process_references())
-        if args.keep_commit:
-            protected.add(args.keep_commit)
-        if not (RUNTIMES / _commit(current)).is_dir():
+        current_commit = _commit(current)
+        previous_commit = _commit(previous) if previous else None
+        sources = {
+            'current release': {current_commit},
+            'previous release': {previous_commit} if previous_commit else set(),
+            'systemd reference': systemd_references(),
+            'running process': process_references(),
+            'explicit keep': {args.keep_commit} if args.keep_commit else set(),
+        }
+        protected = set().union(*sources.values())
+        if not (RUNTIMES / current_commit).is_dir():
             raise RetentionError('Current release runtime unavailable')
-        if previous and not (RUNTIMES / _commit(previous)).is_dir():
+        if previous_commit and not (RUNTIMES / previous_commit).is_dir():
             raise RetentionError('Previous release runtime unavailable')
-        return plan(RUNTIMES, protected, limit=limit)
+        return plan(RUNTIMES, protected, limit=limit, reference_sources=sources)
 
     try:
         # Check first so a normal defer (for example a release currently being

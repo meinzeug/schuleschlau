@@ -223,6 +223,12 @@ ausführen. Der Befehl hält dann höchstens zwei nicht anderweitig geschützte
 Stände vor; schlägt die Prüfung fehl, darf keine weitere Runtime angelegt
 werden. Unkoordinierte manuelle Kopien oder gerade geschützte Vorbereitungen
 können kurzzeitig mehr Platz belegen und werden nicht gewaltsam entfernt.
+Im Konflikt zeigt der Probelauf mit `--reserve-slot` die tatsächlich vorhandenen
+geschützten Commit-Stände samt Grund: aktuelles oder vorheriges Release,
+Systemd-Verweis (auch aus deaktivierten Diensten), laufender Prozess,
+ausdrücklicher Schutz oder frische Vorbereitung. Die Ausgabe enthält keine
+Unit-Inhalte oder Prozessargumente. Sie ist eine Diagnose, keine Erlaubnis,
+aktive oder unbekannte Verweise zu entfernen.
 Die Toolausgabe und der aktive Timer ersetzen keine Wiederherstellungsprobe.
 
 Die Caddy-Hauptdatei erhält lediglich `import /etc/caddy/schulpilot.caddy`. Das Fragment übernimmt `/api` einschließlich Unterpfaden; alle anderen Direktlinks fallen auf Flutter `index.html` zurück. Statische Ressourcen kommen vom eigenen Server, ohne externes Flutter-CDN. Let’s Encrypt wird über Caddy ACME HTTP-01 bezogen und automatisch erneuert; HTTP leitet per 308 auf HTTPS. Die bestehende Caddy-Version bleibt erhalten.

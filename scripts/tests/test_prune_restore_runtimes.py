@@ -198,3 +198,33 @@ def test_interrupted_runtime_cleanup_preserves_lease_and_protected_versions(isol
     assert (base / '.deploy.lock').is_file()
     assert retention.main() == 2
     assert removals == [oldest, blocked]
+
+
+def test_reserve_slot_reports_systemd_only_blocker_without_mutation(isolated_retention, monkeypatch, capsys):
+    base, root = isolated_retention
+    stale = make(root, 'c' * 40, 100)
+    absent = 'd' * 40
+    original = {p.name: p.stat().st_ino for p in root.iterdir()}
+    monkeypatch.setattr(retention, 'systemd_references', lambda: {stale.name, absent})
+    monkeypatch.setattr(retention, 'process_references', lambda: {'a' * 40})
+    for extra in ([], ['--apply']):
+        monkeypatch.setattr('sys.argv', ['prune', '--reserve-slot', *extra])
+        assert retention.main() == 2
+        message = capsys.readouterr().err
+        assert '(3 > 2)' in message
+        assert 'a' * 40 + ': current release, running process' in message
+        assert 'b' * 40 + ': previous release' in message
+        assert stale.name + ': systemd reference' in message
+        assert absent not in message
+        assert {p.name: p.stat().st_ino for p in root.iterdir()} == original
+        assert not (base / '.deploy.lock').exists()
+
+
+def test_reserve_slot_distinguishes_explicit_keep_and_recent_preparation(tmp_path, monkeypatch, capsys):
+    base = fake_installation(tmp_path, monkeypatch)
+    root = base / 'restore-runtimes'
+    candidate = make(root, 'c' * 40, 1)
+    monkeypatch.setattr('sys.argv', ['prune', '--reserve-slot', '--keep-commit', candidate.name])
+    assert retention.main() == 2
+    assert candidate.name + ': explicit keep, recent preparation' in capsys.readouterr().err
+    assert candidate.is_dir()
