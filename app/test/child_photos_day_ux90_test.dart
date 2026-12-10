@@ -58,6 +58,65 @@ Future<GoRouter> showDay(
 
 void main() {
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+  testWidgets('Synthetic interrupted upload waits for an explicit retry', (
+    tester,
+  ) async {
+    final server = d.PreparationServer(pages: [])
+      ..realUploads = true
+      ..failUploadAt = 1;
+    final state = server.state();
+    await state.pendingUploads.receipt('kid', 'retry-receipt', {
+      'child': 'child',
+      'day': 'day',
+      'name': 'Künstliches Testfoto',
+      'stage': 'queued',
+    });
+    final key = await state.pendingUploads.add(
+      'kid',
+      'child',
+      'day',
+      bytes(2),
+      receiptId: 'retry-receipt',
+    );
+    await showDay(tester, state);
+    Future<void> waitFor(bool Function() finished) async {
+      for (var i = 0; i < 180 && !finished(); i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 25)),
+        );
+        await d.settleUi(tester);
+      }
+    }
+
+    await old.tap(tester, 'Fotos abgeben');
+    await waitFor(() => server.uploads == 1);
+    expect(
+      find.text('Nur auf diesem Gerät – noch nicht abgegeben.'),
+      findsOneWidget,
+    );
+    expect(server.pages, isEmpty);
+    expect(server.submissions, 0);
+    expect((await state.pendingUploads.read('kid')).map((r) => r['key']), [
+      key,
+    ]);
+    expect(
+      (await state.pendingUploads.receipts('kid')).single['stage'],
+      'queued',
+    );
+    await tester.pump(const Duration(seconds: 2));
+    expect(server.uploads, 1);
+    await old.tap(tester, 'Fotos abgeben');
+    await waitFor(() => server.submissions == 1);
+    expect(server.uploads, 2);
+    expect(server.submissions, 1);
+    expect(server.pages, hasLength(1));
+    expect(await state.pendingUploads.read('kid'), isEmpty);
+    final receipt = (await state.pendingUploads.receipts('kid')).single;
+    expect(receipt['stage'], 'saved');
+    expect(receipt['material_id'], server.pages.single['id']);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'CK011 removing one local photo keeps its neighbour and other days',
     (tester) async {
