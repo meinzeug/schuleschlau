@@ -293,8 +293,12 @@ zuschneiden und als Entwurf wieder öffnen. Nur der neu hinzugefügte
 Testentwurf wurde entfernt; der vorherige Entwurf blieb erhalten. Kein Foto
 wurde hochgeladen und kein KI-Auftrag ausgelöst. TalkBack startete; der
 ursprüngliche Gerätezustand wurde wiederhergestellt. Die tatsächliche
-TalkBack-Bedienung, die unabhängige Familienprobe, der Handy-Browser und
-der Lernablauf auf echter Hardware bleiben offen.
+TalkBack-Bedienung bleibt offen. Nach einem weiteren Kaltstart öffnete
+„Heftfotos fortsetzen“ die lokale Warteschlange mit dem verbliebenen
+unabgegebenen Entwurf. Die öffentliche Startseite lud in einer isolierten
+Android-WebView auf dem Galaxy mit schmalem Ansichtsbereich. Das belegt
+weder Anmeldung noch Lernablauf im Handy-Browser und ersetzt nicht die
+unabhängige Familienprobe.
 
 ## Was vor einem Ja belegt sein muss
 

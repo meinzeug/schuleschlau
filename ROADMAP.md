@@ -3656,7 +3656,9 @@ Bestandteil des bestehenden Buildvertrags.
   danach wurde die ursprüngliche Schriftgröße wiederhergestellt. Ein künstliches
   Heftfoto ließ sich über Android-Dateien auswählen, lokal zuschneiden und
   erneut als Entwurf öffnen. Nur der neu hinzugefügte Testentwurf wurde
-  entfernt; ein vorheriger Entwurf blieb erhalten. TalkBack ließ sich auf
+  entfernt. Nach einem weiteren Kaltstart ließ sich die lokale Warteschlange
+  mit dem verbliebenen Entwurf über „Heftfotos fortsetzen“ wieder öffnen; der
+  Entwurf blieb unabgegeben. TalkBack ließ sich auf
   dem Gerät starten und wieder ausschalten; Fokus, Navigation und
   Sprachausgabe sind noch nicht geprüft. Ein Kamera-Bild, Upload, Lernzustand,
   Update und Handy-Browser sind damit nicht nachgewiesen.
