@@ -231,7 +231,7 @@ class PrivatePilotCall(Base):
     claimed_at = Column(Integer, nullable=False)
     __table_args__ = (
         CheckConstraint("charged_micros > 0 AND claimed_at > 0", name="ck_private_pilot_call_charge"),
-        CheckConstraint("purpose IN ('notebook_first_read', 'notebook_countercheck')",
+        CheckConstraint("purpose IN ('notebook_first_read', 'notebook_countercheck', 'notebook_package')",
                         name="ck_private_pilot_call_purpose"),
     )
 

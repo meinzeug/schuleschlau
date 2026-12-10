@@ -1,4 +1,4 @@
-"""Actual additive 0072 -> 0075 on an isolated database."""
+"""Actual additive 0072 -> 0076 on an isolated database."""
 import os
 import subprocess
 import sys
@@ -12,6 +12,7 @@ SCRIPT = r"""
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import inspect, select, text
+from sqlalchemy.exc import IntegrityError
 from schulpilot.db import Child, DB, Family, FamilyTrial, PilotTrialStop, PrivatePilotCall, PrivatePilotGrant, User, engine
 from schulpilot.pilot_trial_access import VERSION
 
@@ -82,6 +83,62 @@ with DB.begin() as db:
     assert (call.family_id, call.purpose, call.charged_micros, call.claimed_at) == (
         "a"*32, "notebook_first_read", 50, 102,
     )
+
+    db.add(PrivatePilotCall(job_id="f"*32, family_id="a"*32, purpose="notebook_countercheck",
+                            charged_micros=51, claimed_at=103))
+
+def insert_call(purpose):
+    with DB.begin() as db:
+        db.add(PrivatePilotCall(job_id="1"*32, family_id="a"*32, purpose=purpose,
+                                charged_micros=52, claimed_at=104))
+
+def rejected(purpose):
+    try:
+        insert_call(purpose)
+    except IntegrityError as error:
+        assert "ck_private_pilot_call_purpose" in str(error.orig)
+    else:
+        raise AssertionError(f"Unexpected pilot purpose allowed: {purpose}")
+
+def photo_charges():
+    with DB.begin() as db:
+        return [(call.job_id, call.family_id, call.purpose, call.charged_micros, call.claimed_at)
+                for call in db.scalars(select(PrivatePilotCall).order_by(PrivatePilotCall.job_id))
+                if call.purpose != "notebook_package"]
+
+before = photo_charges()
+assert before == [
+    ("e"*32, "a"*32, "notebook_first_read", 50, 102),
+    ("f"*32, "a"*32, "notebook_countercheck", 51, 103),
+]
+rejected("notebook_package")
+command.upgrade(config, "0076")
+command.upgrade(config, "0076")
+assert photo_charges() == before
+rejected("notebook_coach")
+rejected("unknown")
+command.downgrade(config, "0075")
+assert photo_charges() == before
+rejected("notebook_package")
+command.upgrade(config, "0076")
+insert_call("notebook_package")
+try:
+    command.downgrade(config, "0075")
+except RuntimeError as error:
+    assert str(error) == "Private pilot package charges must not be discarded."
+else:
+    raise AssertionError("Package charges must survive a downgrade attempt")
+with engine.begin() as db:
+    assert db.scalar(text("select version_num from alembic_version")) == "0076"
+    assert db.scalar(text("select charged_micros from private_pilot_calls where purpose='notebook_package'")) == 52
+    [fk] = inspect(db).get_foreign_keys("private_pilot_calls")
+    assert fk["referred_table"] == "private_pilot_grants" and fk["options"]["ondelete"] == "CASCADE"
+    [index] = inspect(db).get_indexes("private_pilot_calls")
+    assert index["name"] == "ix_private_pilot_calls_family_id" and index["column_names"] == ["family_id"]
+assert photo_charges() == before
+with engine.begin() as db:
+    db.execute(text("delete from private_pilot_grants"))
+    assert db.scalar(text("select count(*) from private_pilot_calls")) == 0
 
 
 """
