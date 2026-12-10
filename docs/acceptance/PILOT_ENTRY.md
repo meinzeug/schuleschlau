@@ -259,6 +259,23 @@ Antwort meldete 0,016892 USD. Der anschließende Abgleich bestätigte diesen
 Betrag beim Anbieter, ohne einen neuen Lernauftrag auszulösen. Keine Kontodaten,
 Bildinhalte, Zugangsdaten oder rohen Anbieterantworten gehören in den Bericht.
 
+### Technischer Nachtest vom 10.12.2026
+
+| Stand und Probe | Belegt | Noch offen |
+| --- | --- | --- |
+| 1.38.184: künstliche Heftseite zu Brüchen | Das Foto wurde gespeichert. Die erste Lesung gelang (Kosten laut Anbieterbeleg: 0,001323 USD). Die getrennte Zweitlesung scheiterte. Es entstand keine Lernrunde, kein automatischer Wiederholungsversuch und keine Aufforderung an die Eltern zur Freigabe. | Aus dem alten Fehlerbeleg lässt sich nicht ablesen, ob der 502 als HTTP-Status oder im Antwortinhalt kam. Die Kosten der zweiten Lesung sind unbekannt. |
+| 1.38.185: dieselbe gespeicherte Heftseite erneut geöffnet | Die App erklärt, dass die automatische Prüfung fehlgeschlagen ist und daraus keine Aufgaben entstehen. Die Diagnose neuer Anfragen kann HTTP-Status und Fehler im Antwortinhalt getrennt erfassen. | Das Wiederöffnen ist kein neuer Anbieteraufruf. Die Erklärung belegt nicht, dass die Zweitlesung mit einem neuen Foto gelingt. |
+| Private Mathe-Vorbereitung auf GitHub `main` (`8588a74a`) | Sechs lokale Fälle mit simuliertem Anbieter auf SQLite und PostgreSQL: Genau eine Lernrunde im Erfolgsfall, keine Runde bei Stopp nach der Antwort oder bei abgelaufener Freigabe vor dem Speichern. | Nicht Teil von 1.38.185 und keine Abnahme mit echtem Anbieter oder Freigabe des privaten Pilotzugangs. |
+
+Beim nächsten positiven Live-Test eine neue künstliche Seite verwenden.
+Beide Aufträge müssen dieselbe gespeicherte Fotoversion prüfen; erst danach
+darf die App Aufgaben aus gut belegten Teilen bereitstellen. Erwartet
+werden kein Elternklick, ausdrücklicher Start, korrekte Rückmeldung und
+eine erhaltene Antwort nach Neuladen. Eine teilweise verdeckte Seite wird
+separat geprüft: Sichtbare Fakten dürfen genutzt, verdeckte Angaben nicht
+erraten werden. Die unabhängige Handyprobe und die fachliche Abnahme
+bleiben offen.
+
 ## Was vor einem Ja belegt sein muss
 
 | Bereich | Muss vorliegen | Stand |
