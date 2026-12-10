@@ -364,7 +364,13 @@ def test_standalone_two_separate_saved_reserved_passes_and_idempotent_restart(pi
 def test_child_photo_does_not_need_parent_approval_after_two_reads(pipeline, monkeypatch, second_fails):
     from schulpilot import worker
     from schulpilot.db import Attempt, Child, Family, LearningUnit, PrivatePilotCall, PrivatePilotGrant
-    from schulpilot.private_pilot_package_source import ScopedPackage, package_binding, package_scope, package_source
+    from schulpilot.private_pilot_package_source import (
+        ScopedPackage,
+        _read_pair_scope,
+        package_binding,
+        package_scope,
+        package_source,
+    )
     from schulpilot.private_pilot_photo_scope import PhotoBinding, photo_binding, photo_purpose, photo_scope
 
     child_id = pipeline["child"]["id"]
@@ -450,6 +456,31 @@ def test_child_photo_does_not_need_parent_approval_after_two_reads(pipeline, mon
                     assert package_source(db, child_id, day.json()["id"], material.id, material.revision) is None
                     trial.rollback()
                 assert package_source(db, child_id, day.json()["id"], material.id, material.revision) == bound
+                # Probe before a package job exists: the paired receipts may be
+                # verified independently, without granting or changing anything.
+                family_id = first_kind[0]
+                assert _read_pair_scope(db, family_id, bound, current=1100) is None
+                with db.begin_nested() as trial:
+                    db.get(Family, family_id).commerce_required = True
+                    grant = PrivatePilotGrant(
+                        family_id=family_id, child_id=child_id, owner_user_id=pipeline["parent"]["id"],
+                        starts=1000, ends=1200, call_limit=8, budget_micros=1000, decision_digest="a" * 64,
+                    )
+                    db.add(grant)
+                    db.flush()
+                    db.add(PrivatePilotCall(job_id=first_id, family_id=family_id, purpose="notebook_first_read",
+                                            charged_micros=10, claimed_at=1010))
+                    db.add(PrivatePilotCall(job_id=second_id, family_id=family_id, purpose="notebook_countercheck",
+                                            charged_micros=10, claimed_at=1020))
+                    db.flush()
+                    assert not db.scalar(select(Job.id).where(Job.child_id == child_id, Job.kind == "package"))
+                    assert _read_pair_scope(db, family_id, bound, current=1019) is None
+                    assert _read_pair_scope(db, family_id, bound, current=1020).ends == 1200
+                    grant.stopped_at = 1100
+                    db.flush()
+                    assert _read_pair_scope(db, family_id, bound, current=1100) is None
+                    assert not db.scalar(select(Job.id).where(Job.child_id == child_id, Job.kind == "package"))
+                    trial.rollback()
             assert bool(learning_source(db, material)["content"]) is not second_fails
             assert review.public_status(db, material)["status"] == ("failed" if second_fails else "checked")
             assert db.get(Job, second_id).status == ("failed" if second_fails else "completed")

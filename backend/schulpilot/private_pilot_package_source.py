@@ -148,22 +148,27 @@ class ScopedPackage:
     terms: Scope
 
 
-def package_scope(db, job_id, *, current=None):
-    """Recognize pilot evidence; no reservation, provider call or entitlement."""
-    binding = package_binding(db, job_id)
-    if binding is None:
-        return None
-    stamp = int(now()) if current is None else current
-    source = binding.source
-    terms = current_scope(db, binding.family_id, source.child_id, "notebook_package", current=stamp)
+def _read_pair_scope(db, family_id, source, *, current):
+    """Check only the grant and receipts for an already validated source."""
+    terms = current_scope(db, family_id, source.child_id, "notebook_package", current=current)
     if terms is None:
         return None
     with db.no_autoflush:
         first = db.get(PrivatePilotCall, source.first_job_id, populate_existing=True)
         second = db.get(PrivatePilotCall, source.countercheck_job_id, populate_existing=True)
         for row, purpose in ((first, "notebook_first_read"), (second, "notebook_countercheck")):
-            if row is None or row.family_id != binding.family_id or row.purpose != purpose:
+            if row is None or row.family_id != family_id or row.purpose != purpose:
                 return None
-        if not terms.starts <= first.claimed_at <= second.claimed_at <= stamp < terms.ends:
+        if not terms.starts <= first.claimed_at <= second.claimed_at <= current < terms.ends:
             return None
-    return ScopedPackage(binding, terms)
+    return terms
+
+
+def package_scope(db, job_id, *, current=None):
+    """Recognize pilot evidence; no reservation, provider call or entitlement."""
+    binding = package_binding(db, job_id)
+    if binding is None:
+        return None
+    stamp = int(now()) if current is None else current
+    terms = _read_pair_scope(db, binding.family_id, binding.source, current=stamp)
+    return ScopedPackage(binding, terms) if terms is not None else None
