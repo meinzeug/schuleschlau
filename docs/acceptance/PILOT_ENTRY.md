@@ -304,6 +304,14 @@ Android-WebView auf dem Galaxy mit schmalem Ansichtsbereich. Das belegt
 weder Anmeldung noch Lernablauf im Handy-Browser und ersetzt nicht die
 unabhängige Familienprobe.
 
+In einer separaten, temporären WebView auf demselben Galaxy wurde ein
+Ladefehler bei blockiertem Netzwerkzugriff beobachtet. Nach Aufheben der
+Sperre erschien die öffentliche Seite unter einer separaten Test-URL
+wieder. Der WebView-Cache war deaktiviert; ein HTTP-Status wurde nicht
+erfasst. Die Test-App wurde entfernt. Das WLAN blieb an. Echter
+Netzverlust und ein expliziter Wiederholungsversuch beim Speichern oder
+Hochladen in der nativen App bleiben offen.
+
 ## Was vor einem Ja belegt sein muss
 
 | Bereich | Muss vorliegen | Stand |
