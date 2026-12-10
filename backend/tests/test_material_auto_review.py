@@ -364,6 +364,7 @@ def test_standalone_two_separate_saved_reserved_passes_and_idempotent_restart(pi
 def test_child_photo_does_not_need_parent_approval_after_two_reads(pipeline, monkeypatch, second_fails):
     from schulpilot import worker
     from schulpilot.db import Attempt, Child, LearningUnit
+    from schulpilot.private_pilot_package_source import package_source
     from schulpilot.private_pilot_photo_scope import PhotoBinding, photo_binding, photo_purpose, photo_scope
 
     child_id = pipeline["child"]["id"]
@@ -433,6 +434,22 @@ def test_child_photo_does_not_need_parent_approval_after_two_reads(pipeline, mon
             ]
             assert {digest for _, digest in seen} == {material.image_digest}
             assert material.confirmed is not second_fails and material.confirmation_digest is None
+            bound = package_source(db, child_id, day.json()["id"], material.id, material.revision)
+            if second_fails:
+                assert bound is None
+            else:
+                assert bound is not None
+                assert (bound.first_job_id, bound.countercheck_job_id) == (first_id, second_id)
+                assert bound.image_digest == material.image_digest
+                assert package_source(db, child_id, "0" * 32, material.id, material.revision) is None
+                assert package_source(db, child_id, day.json()["id"], material.id, material.revision - 1) is None
+                check_job = db.get(Job, second_id)
+                with db.begin_nested() as trial:
+                    check_job.payload = {**check_job.payload, "preparation_id": "0" * 32}
+                    db.flush()
+                    assert package_source(db, child_id, day.json()["id"], material.id, material.revision) is None
+                    trial.rollback()
+                assert package_source(db, child_id, day.json()["id"], material.id, material.revision) == bound
             assert bool(learning_source(db, material)["content"]) is not second_fails
             assert review.public_status(db, material)["status"] == ("failed" if second_fails else "checked")
             assert db.get(Job, second_id).status == ("failed" if second_fails else "completed")

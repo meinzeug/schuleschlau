@@ -439,35 +439,45 @@ def block_data(material):
     return result
 
 
-def _auto_conflict_summary_is_local(db, material, blocks):
-    """Recognize only an exactly reproducible automatic merge, never model-supplied warnings."""
-    if (db is None or not material.image_digest
-            or not any(AUTO_CONFLICT_LOCAL in block.get("reading_uncertainties", []) for block in blocks)):
-        return False
+def auto_reading_snapshots(db, material):
+    """Match the current merge and both immutable readings to the same image."""
+    if db is None or not material.image_digest:
+        return None
     auto = db.scalar(select(SourceRevision).where(
         SourceRevision.material_id == material.id, SourceRevision.child_id == material.child_id,
         SourceRevision.revision == material.revision, SourceRevision.cause == "auto_check",
     ).order_by(SourceRevision.sequence.desc()).limit(1))
     if not auto or auto.snapshot != source_snapshot(material) or not isinstance(auto.receipt, dict):
-        return False
+        return None
     receipt = auto.receipt
     if receipt.get("origin") != "automatic_image_countercheck" or receipt.get("check_status") != "checked":
-        return False
+        return None
     first = db.get(SourceRevision, receipt.get("first_snapshot_id"))
     second = db.get(SourceRevision, receipt.get("second_snapshot_id"))
     if not first or not second:
-        return False
+        return None
     for row, cause in ((first, "extraction"), (second, "auto_check_reading"), (auto, "auto_check")):
         if (not isinstance(row.snapshot, dict) or not isinstance(row.receipt, dict)
                 or row.material_id != material.id or row.child_id != material.child_id or row.cause != cause
                 or row.digest != digest({"literal": row.snapshot, "receipt": row.receipt})):
-            return False
+            return None
     if (first.revision != material.revision - 1 or second.revision != first.revision
             or first.digest != receipt.get("first_snapshot_digest")
             or first.receipt.get("job_id") != receipt.get("first_job_id")
             or second.receipt.get("job_id") != receipt.get("job_id")
             or any(row.snapshot.get("image_digest") != material.image_digest for row in (first, second))):
+        return None
+    return first, second, auto
+
+
+def _auto_conflict_summary_is_local(db, material, blocks):
+    """Recognize only an exactly reproducible automatic merge, never model-supplied warnings."""
+    if not any(AUTO_CONFLICT_LOCAL in block.get("reading_uncertainties", []) for block in blocks):
         return False
+    readings = auto_reading_snapshots(db, material)
+    if readings is None:
+        return False
+    first, second, auto = readings
     if any(not isinstance(row.snapshot.get("uncertainties"), list)
            or AUTO_CONFLICT_SUMMARY in row.snapshot["uncertainties"] for row in (first, second)):
         return False
