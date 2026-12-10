@@ -1144,9 +1144,17 @@ def _photo_dispatch_denied():
     )
 
 
+def _package_dispatch_denied():
+    return ProviderError(
+        "Die Vorbereitung für diese Mathe-Runde ist nicht mehr verfügbar. Dein Heft bleibt gespeichert.",
+        code="access_changed",
+        billing_result=Result({}, 0, 0, 0, telemetry={"pre_dispatch": True}, cost_source="cancelled"),
+    )
+
+
 def request_provider(config, function, payload, image_bytes=None, *, synthetic_fixture=False,
                      private_probe=False, extended_fraction_count=None, mixed_source_probe=None,
-                     _private_photo=None):
+                     _private_photo=None, _private_package=None):
     started = time.monotonic()
     billing_result = None
     scene_fixture_request = False
@@ -1156,6 +1164,13 @@ def request_provider(config, function, payload, image_bytes=None, *, synthetic_f
         if (not isinstance(_private_photo, PhotoTransport) or function != "extract"
                 or config.provider != "openrouter" or synthetic_fixture or private_probe or not image_bytes):
             raise _photo_dispatch_denied()
+    if _private_package is not None:
+        from .private_pilot_package_transport import PackageTransport
+
+        if (type(_private_package) is not PackageTransport or function != "package" or config.provider != "openrouter"
+                or _private_photo is not None or synthetic_fixture or private_probe or image_bytes is not None
+                or extended_fraction_count is not None or not _private_package.supports(mixed_source_probe)):
+            raise _package_dispatch_denied()
     if synthetic_fixture:
         from .fixtures import FIXTURE_ID, PACKAGE_FIXTURE_ID, SCENE_FIXTURE_ID, trusted_payload, worksheet
 
@@ -2491,6 +2506,11 @@ def request_provider(config, function, payload, image_bytes=None, *, synthetic_f
             config, image_bytes=image_bytes, quote=preflight, countercheck=has_check,
         ):
             raise _photo_dispatch_denied()
+        if _private_package is not None and not _private_package.permit(
+            config, probe=mixed_source_probe, url=url, body=body,
+            cache_header=headers.get("X-OpenRouter-Cache"), quote=preflight,
+        ):
+            raise _package_dispatch_denied()
         try:
             with httpx.Client(timeout=httpx.Timeout(120, connect=10), follow_redirects=False) as client:
                 response = client.post(url, headers=headers, json=body)
