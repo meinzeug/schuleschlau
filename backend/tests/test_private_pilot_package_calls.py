@@ -98,3 +98,49 @@ def test_new_job_cannot_repeat_package_charge_even_with_unused_capacity(package_
     with DB() as db:
         [row] = db.scalars(select(PrivatePilotCall).where(PrivatePilotCall.purpose == ledger.PURPOSE))
         assert row.charged_micros == 10
+
+
+def test_committed_operator_stop_wins_before_waiting_package_claim(package_calls, monkeypatch):
+    """Use recorded PostgreSQL blocker, not a sleep, to prove the ordering."""
+    from queue import Queue
+    from time import monotonic, sleep
+
+    from schulpilot.db import engine
+    from sqlalchemy import text
+
+    if engine.dialect.name != "postgresql":
+        pytest.skip("Requires real PostgreSQL row locks")
+    family, _ = package_calls
+    contender_pid = Queue(maxsize=1)
+    original_lock = ledger._lock_grant
+
+    def tagged_lock(db, family_id):
+        db.execute(text("SET LOCAL lock_timeout = '10s'"))
+        contender_pid.put(db.scalar(text("SELECT pg_backend_pid()")), timeout=1)
+        return original_lock(db, family_id)
+
+    monkeypatch.setattr(ledger, "_lock_grant", tagged_lock)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with DB.begin() as stopper:
+            stopper_pid = stopper.scalar(text("SELECT pg_backend_pid()"))
+            grant = stopper.get(PrivatePilotGrant, family, with_for_update=True)
+            grant.stopped_at = 1003
+            stopper.flush()
+            waiting = pool.submit(record, package_calls, MATH, 10)
+            pid = contender_pid.get(timeout=5)
+            with engine.connect() as observer:
+                endpoints = (observer.scalar(text("SELECT pg_backend_pid()")), pid, stopper_pid)
+                assert len(set(endpoints)) == 3
+                deadline = monotonic() + 4
+                while not observer.scalar(text("SELECT :stopper = ANY(pg_blocking_pids(:contender))"),
+                                          {"stopper": stopper_pid, "contender": pid}):
+                    assert monotonic() < deadline and not waiting.done(), "claim never waited on the stop transaction"
+                    sleep(0.025)
+        assert waiting.result(timeout=5) is None
+    with DB() as db:
+        assert db.get(PrivatePilotGrant, family).stopped_at == 1003
+        assert db.get(PrivatePilotCall, MATH) is None
+        assert db.get(Job, MATH).status == "running"
+        assert sorted(db.scalars(select(PrivatePilotCall.purpose)).all()) == [
+            "notebook_countercheck", "notebook_first_read"
+        ]
