@@ -1,10 +1,11 @@
 """Private pilot source evidence only: no admission, reservation or provider call."""
 from dataclasses import dataclass
 
-from .db import Child, Job, Material, SchoolDay
+from .db import Child, Job, Material, PrivatePilotCall, SchoolDay, now
 from .material_review import KEY, VERSION
 from .package_partitions import check_plan
 from .private_pilot_photo_scope import _identifier
+from .private_pilot_policy import Scope, current_scope
 from .source_lineage import auto_reading_snapshots, digest, learning_source
 
 
@@ -139,3 +140,30 @@ def package_binding(db, job_id):
                 or not _identifier(origin.get("session_id")) or origin["session_id"] != state.get("session_id")):
             return None
         return PackageBinding(child.family_id, job.id, plan["digest"], source)
+
+
+@dataclass(frozen=True)
+class ScopedPackage:
+    binding: PackageBinding
+    terms: Scope
+
+
+def package_scope(db, job_id, *, current=None):
+    """Recognize pilot evidence; no reservation, provider call or entitlement."""
+    binding = package_binding(db, job_id)
+    if binding is None:
+        return None
+    stamp = int(now()) if current is None else current
+    source = binding.source
+    terms = current_scope(db, binding.family_id, source.child_id, "notebook_package", current=stamp)
+    if terms is None:
+        return None
+    with db.no_autoflush:
+        first = db.get(PrivatePilotCall, source.first_job_id, populate_existing=True)
+        second = db.get(PrivatePilotCall, source.countercheck_job_id, populate_existing=True)
+        for row, purpose in ((first, "notebook_first_read"), (second, "notebook_countercheck")):
+            if row is None or row.family_id != binding.family_id or row.purpose != purpose:
+                return None
+        if not terms.starts <= first.claimed_at <= second.claimed_at <= stamp < terms.ends:
+            return None
+    return ScopedPackage(binding, terms)

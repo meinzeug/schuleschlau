@@ -363,8 +363,8 @@ def test_standalone_two_separate_saved_reserved_passes_and_idempotent_restart(pi
 @pytest.mark.parametrize("second_fails", [False, True])
 def test_child_photo_does_not_need_parent_approval_after_two_reads(pipeline, monkeypatch, second_fails):
     from schulpilot import worker
-    from schulpilot.db import Attempt, Child, LearningUnit
-    from schulpilot.private_pilot_package_source import package_binding, package_source
+    from schulpilot.db import Attempt, Child, Family, LearningUnit, PrivatePilotCall, PrivatePilotGrant
+    from schulpilot.private_pilot_package_source import ScopedPackage, package_binding, package_scope, package_source
     from schulpilot.private_pilot_photo_scope import PhotoBinding, photo_binding, photo_purpose, photo_scope
 
     child_id = pipeline["child"]["id"]
@@ -478,6 +478,38 @@ def test_child_photo_does_not_need_parent_approval_after_two_reads(pipeline, mon
                         assert package_binding(db, active_package.id) is None
                         trial.rollback()
                 assert package_binding(db, active_package.id) == binding
+                assert package_scope(db, active_package.id, current=1100) is None
+                with db.begin_nested() as trial:
+                    db.get(Family, binding.family_id).commerce_required = True
+                    grant = PrivatePilotGrant(
+                        family_id=binding.family_id, child_id=child_id, owner_user_id=pipeline["parent"]["id"],
+                        starts=1000, ends=1200, call_limit=8, budget_micros=1000, decision_digest="a" * 64,
+                    )
+                    db.add(grant)
+                    db.flush()
+                    assert package_scope(db, active_package.id, current=1100) is None
+                    first_call = PrivatePilotCall(job_id=first_id, family_id=binding.family_id,
+                                                  purpose="notebook_first_read", charged_micros=10, claimed_at=1010)
+                    db.add(first_call)
+                    db.flush()
+                    assert package_scope(db, active_package.id, current=1100) is None
+                    second_call = PrivatePilotCall(job_id=second_id, family_id=binding.family_id,
+                                                   purpose="notebook_first_read", charged_micros=10, claimed_at=1020)
+                    db.add(second_call)
+                    db.flush()
+                    assert package_scope(db, active_package.id, current=1100) is None
+                    second_call.purpose = "notebook_countercheck"
+                    db.flush()
+                    assert package_scope(db, active_package.id, current=1019) is None
+                    scoped = package_scope(db, active_package.id, current=1020)
+                    assert isinstance(scoped, ScopedPackage) and scoped.binding == binding
+                    assert scoped.terms.ends == 1200
+                    assert db.get(PrivatePilotCall, active_package.id) is None
+                    assert package_scope(db, active_package.id, current=1200) is None
+                    grant.stopped_at = 1100
+                    db.flush()
+                    assert package_scope(db, active_package.id, current=1100) is None
+                    trial.rollback()
             assert len(seen) == 2  # Evidence retrieval neither reserves nor calls another provider.
 
 
