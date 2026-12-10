@@ -11,6 +11,7 @@ class StudyPathPanel extends StatefulWidget {
   final AppState state;
   final String childId, dayId;
   final bool dense;
+  final bool blockInitialPlanForFailedPhotoChecks;
   final VoidCallback? onChanged;
   const StudyPathPanel(
     this.state,
@@ -18,6 +19,7 @@ class StudyPathPanel extends StatefulWidget {
     this.dayId, {
     super.key,
     this.dense = false,
+    this.blockInitialPlanForFailedPhotoChecks = false,
     this.onChanged,
   });
   @override
@@ -811,7 +813,9 @@ class _StudyPathPanelState extends State<StudyPathPanel>
                 icon: Icon(Icons.view_list_outlined),
                 label: Text('Gespeicherte Runden ansehen'),
               ),
-            if (data != null && data['available'] != true) ...[
+            if (data != null &&
+                data['available'] != true &&
+                !widget.blockInitialPlanForFailedPhotoChecks) ...[
               SizedBox(height: 12),
               Text(
                 editable

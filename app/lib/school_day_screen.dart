@@ -3000,6 +3000,21 @@ class _SchoolDayScreenState extends State<_SchoolDayContext>
       );
     });
     if (day!['stage'] == 'ready' && day!['synthetic'] != true) {
+      final failedPhotoChecks = state.isChild
+          ? pages.where((page) {
+              final check = page['material_review'];
+              return page['confirmed'] != true &&
+                  check is Map &&
+                  check['mode'] == 'automatic' &&
+                  check['status'] == 'failed';
+            }).length
+          : 0;
+      final hasConfirmedText = pages.any((page) {
+        final content = page['content'];
+        return page['confirmed'] == true &&
+            content is String &&
+            content.trim().isNotEmpty;
+      });
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -3010,8 +3025,30 @@ class _SchoolDayScreenState extends State<_SchoolDayContext>
             ),
             const SizedBox(height: 12),
           ],
-          StudyPathPanel(state, widget.childId, day!['id'], onChanged: load),
-          if (hasUnusableNewSources && state.isChild) ...[
+          if (failedPhotoChecks > 0) ...[
+            Semantics(
+              container: true,
+              liveRegion: true,
+              child: Notice(
+                failedPhotoChecks == 1
+                    ? 'Dein Foto ist gespeichert. Die automatische Prüfung ist fehlgeschlagen. Aus dieser Seite entstehen noch keine Aufgaben.'
+                    : 'Deine Fotos sind gespeichert. Die automatische Prüfung ist bei mehreren Seiten fehlgeschlagen. Aus diesen Seiten entstehen noch keine Aufgaben.',
+                warning: true,
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+          StudyPathPanel(
+            state,
+            widget.childId,
+            day!['id'],
+            onChanged: load,
+            blockInitialPlanForFailedPhotoChecks:
+                failedPhotoChecks > 0 && !hasConfirmedText,
+          ),
+          if (hasUnusableNewSources &&
+              state.isChild &&
+              failedPhotoChecks == 0) ...[
             const SizedBox(height: 12),
             const Notice(
               'Deine Fotos sind gespeichert. Deine Eltern können offene Stellen prüfen.',

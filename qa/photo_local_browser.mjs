@@ -498,6 +498,22 @@ try {
       assert.equal(confirmRequests,0);
       assert.equal(startRequests,0);
       await page.screenshot({path:screens+'/double-photo-failed-390.png'});
+      phase='automatic-double-photo-failed-day';
+      await open('/after-school/'+child);
+      const savedWithFailedCheck = /Dein Foto ist gespeichert. Die automatische Prüfung ist fehlgeschlagen/;
+      const dayNotice = page.getByLabel(savedWithFailedCheck).or(page.getByText(savedWithFailedCheck));
+      for (let i=0;i<60 && !(await dayNotice.count());i++) {
+        await page.locator('flt-semantics-placeholder').evaluateAll(nodes=>nodes.forEach(n=>n.click()));
+        await page.waitForTimeout(100);
+      }
+      await reveal(dayNotice);
+      for (const name of ['Lernweg planen','Einheit starten','Jetzt lernen']) {
+        assert.equal(await page.getByRole('button',{name,exact:true}).count(),0);
+      }
+      assert.equal(confirmRequests,0);
+      assert.equal(startRequests,0);
+      assert.equal(prepared.length,1);
+      await page.screenshot({path:screens+'/double-photo-failed-day-390.png'});
     } else if (automaticDouble) {
       phase='automatic-double-photo-ready';
       await expectFile(screens+'/mixed-ready-id');
