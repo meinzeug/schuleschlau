@@ -31,8 +31,18 @@ def photo_route(purpose, prepared, current):
     This is only an identity check. A separate approval must name the returned
     digest; the runtime consent, wire flags, cost, and source checks still apply.
     """
-    if (not isinstance(purpose, str) or purpose not in _TIER
-            or not isinstance(current.routing_policy, dict) or not enabled(current)
+    if not isinstance(purpose, str) or purpose not in _TIER:
+        return None
+    return _fixed_route(purpose, "extract", _TIER[purpose], prepared, current, image=True)
+
+
+def package_route(prepared, current):
+    """Match the first, single-source Math package to one reviewed text route."""
+    return _fixed_route("notebook_package", "package", "luna", prepared, current, image=False)
+
+
+def _fixed_route(purpose, function, tier, prepared, current, *, image):
+    if (not isinstance(current.routing_policy, dict) or not enabled(current)
             or not isinstance(prepared.routing_policy, dict)):
         return None
     if not (current.privacy_approved and current.privacy_evidence
@@ -43,23 +53,24 @@ def photo_route(purpose, prepared, current):
         # Keep the purpose bound to one evaluated route. Never silently reroute
         # a first reading to the model doing the independent second reading.
         actual = selection(prepared)
-        if not isinstance(actual, dict) or actual.get("tier") != _TIER[purpose]:
+        if not isinstance(actual, dict) or actual.get("tier") != tier:
             return None
         current_hash = policy_hash(current.routing_policy)
         if policy_hash(prepared.routing_policy) != current_hash:
             return None
-        canonical = select_route(current, "extract", snapshot={
+        canonical = select_route(current, function, snapshot={
             "policy_hash": current_hash,
-            "tier": _TIER[purpose],
+            "tier": tier,
             "reason": actual["reason"],
         })
         evidence = selection(canonical)
-        validate_ready(canonical, image=True)
+        validate_ready(canonical, image=image)
     except (HTTPException, ValidationError, KeyError, TypeError, ValueError):
         return None
     route = evidence["route"]
     if (actual != evidence or len(route["upstreams"]) != 1
             or not canonical.openrouter_require_zdr or canonical.model.endswith(":free")
+            or (function == "package" and not canonical.structured_capable)
             or type(canonical.reserve_micros) is not int or canonical.reserve_micros <= 0):
         return None
     wire = {key: getattr(canonical, key) for key in _WIRE_FIELDS}
