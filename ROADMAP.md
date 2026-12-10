@@ -3643,7 +3643,7 @@ Bestandteil des bestehenden Buildvertrags.
   bedienen.
 
   **Teilnachweis 10.12.2026:** Auf einem Galaxy A52 5G mit Android 14 wurde
-  die signierte Stable-APK \`1.38.185+340\` frisch installiert. Start und
+  die signierte Stable-APK `1.38.185+340` frisch installiert. Start und
   Anmeldung in der Kinderansicht funktionierten. Nach dem Wechsel zur
   Android-Startseite kam die App im selben Prozess zurück; nach gezieltem
   App-Stopp startete sie kalt neu. Aus dem Heftfotoweg öffnete sich die

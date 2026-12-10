@@ -279,7 +279,7 @@ bleiben offen.
 ### Technische Android-Geräteprobe vom 10.12.2026
 
 Auf einem Galaxy A52 5G mit Android 14 wurde die signierte native App
-\`1.38.185+340\` installiert. Kinderanmeldung, App-Start, Rückkehr aus dem
+`1.38.185+340` installiert. Kinderanmeldung, App-Start, Rückkehr aus dem
 Hintergrund im selben Prozess und gezielter Kaltstart funktionierten.
 Die native Kamera ließ sich ohne Aufnahme öffnen und abbrechen; auch
 der Android-Fotoauswahldialog öffnete sich. Bei dieser Probe wurde kein
