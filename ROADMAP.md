@@ -3642,6 +3642,15 @@ Bestandteil des bestehenden Buildvertrags.
   Barrierefreiheit einschließlich großer Schrift und TalkBack tatsächlich
   bedienen.
 
+  **Teilnachweis 10.12.2026:** Auf einem Galaxy A52 5G mit Android 14 wurde
+  die signierte Stable-APK \`1.38.185+340\` frisch installiert. Start und
+  Anmeldung in der Kinderansicht funktionierten. Nach dem Wechsel zur
+  Android-Startseite kam die App im selben Prozess zurück; nach gezieltem
+  App-Stopp startete sie kalt neu. Aus dem Heftfotoweg öffnete sich die
+  Samsung-Kamera; Abbruch ohne Aufnahme führte zurück zur App. Der native
+  Fotoauswahldialog öffnete sich ebenfalls. Das ist noch kein Nachweis für
+  abgeschlossenen Zuschnitt, Upload, Lernzustand oder weitere Geräte.
+
   **Abnahme:** Gerät/Androidversion, konkrete Abläufe, Beobachtungen, Fehler und Korrekturen dokumentiert und Testdaten regulär bereinigt sind.
 - [x] **P1 – Benachrichtigungen auf Android sichtbar prüfen**
 

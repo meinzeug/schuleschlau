@@ -276,6 +276,17 @@ separat geprüft: Sichtbare Fakten dürfen genutzt, verdeckte Angaben nicht
 erraten werden. Die unabhängige Handyprobe und die fachliche Abnahme
 bleiben offen.
 
+### Technische Android-Geräteprobe vom 10.12.2026
+
+Auf einem Galaxy A52 5G mit Android 14 wurde die signierte native App
+\`1.38.185+340\` installiert. Kinderanmeldung, App-Start, Rückkehr aus dem
+Hintergrund im selben Prozess und gezielter Kaltstart funktionierten.
+Die native Kamera ließ sich ohne Aufnahme öffnen und abbrechen; auch
+der Android-Fotoauswahldialog öffnete sich. Bei dieser Probe wurde kein
+Foto hochgeladen und kein KI-Auftrag ausgelöst. Die unabhängige
+Familienprobe, der Handy-Browser und der Lernablauf auf echter Hardware
+sind damit noch nicht abgenommen.
+
 ## Was vor einem Ja belegt sein muss
 
 | Bereich | Muss vorliegen | Stand |
