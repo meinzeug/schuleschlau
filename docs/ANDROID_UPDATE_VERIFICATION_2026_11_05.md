@@ -29,3 +29,20 @@ Ein weiterer Durchlauf führte die signierte Direct-App von `+250` nach `+251`. 
 Der Release-Nachweis für Commit `977c0d2846536b2b420490758b1d0a64fed8ac11` und Version `1.38.94+249` wurde gegen das gebaute Bundle geprüft. `bundletool validate` und `jarsigner -verify` waren erfolgreich; letzteres meldete die selbstsignierte Zertifikatskette und den fehlenden Zeitstempel. Das Manifest enthält keine Berechtigung `REQUEST_INSTALL_PACKAGES`. Das korrespondierende R8-Mapping weist auf den Play-Update-Manager; das DEX enthält die zugeordnete Klasse mit passender Mapping-ID und nicht die geprüften Direct-Downloadmarker. Das Mapping ist selbst nicht durch den Release-Nachweis signiert; die DEX-Prüfung ist daher ein zusätzlicher, kein eigenständig vollständig attestierter Codepfadbeleg.
 
 Der maschinenlesbare Beleg steht unter [android-play-update-2026-11-05.json](evidence/android-play-update-2026-11-05.json). Es fand kein Play-Upload und keine Play-Zustellung statt; aus dem Bundle ergibt sich kein Nachweis dafür.
+
+## Teilnachweis auf einem physischen Galaxy (10.12.2026)
+
+Auf einem Galaxy A52 5G mit Android 14 lief die signierte Direct-APK
+`1.38.185+340`. Nach einem Kaltstart sowie nach Rückkehr von der
+Android-Startseite in den unveränderten App-Prozess meldete die native
+Aktualisierung jeweils, dass die installierte Version aktuell ist. Das
+öffentliche Stable-Manifest meldete unabhängig davon ebenfalls Version 340.
+Es wurde kein Update installiert. Versionswechsel und Erhalt von Anmeldung
+oder Entwürfen über ein Update bleiben auf dem physischen Gerät ungeprüft.
+
+Für die Geräteprobe eine bereits geplante höhere signierte Direct-Version
+verwenden, das reguläre Android-Installationsfenster bestätigen und danach
+Versionscode und den zuvor dokumentierten künstlichen Testzustand prüfen.
+Kein Downgrade, keine Deinstallation und kein Zurücksetzen der Appdaten
+auf einem bereitgestellten Gerät. Der Emulator-Treiber oben ist dafür
+nicht unverändert geeignet.
