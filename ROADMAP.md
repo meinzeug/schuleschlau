@@ -3686,6 +3686,17 @@ Bestandteil des bestehenden Buildvertrags.
   Nachtest nach Auslieferung steht aus. Die Demo lief ohne Fotoübertragung,
   externe KI oder echte Konten. Der getrennte Firefox wurde entfernt.
 
+  **Direktes Android-Update 11.12.2026:** Auf demselben Galaxy lud der
+  eingebaute Stable-Updater die signierte Version `1.38.186+341` ausgehend
+  von `1.38.185+340`. Die App bestätigte Größe, Prüfsumme, Paketname,
+  Versionscode und Signatur vor der Übergabe an den Android-Installer.
+  Nach der regulären Update-Bestätigung blieb das ursprüngliche
+  Installationsdatum unverändert. Die Kinderansicht öffnete sich ohne
+  erneute Anmeldung. Die vorübergehende Installationsberechtigung nur für
+  SchuleSchlau wurde auf den ursprünglichen Standard zurückgesetzt. Geprüft
+  ist das Update ohne Neuinstallation; kein Abgleich aller lokalen Entwürfe,
+  Lernstände oder Android-Geräte.
+
   **Abnahme:** Gerät/Androidversion, konkrete Abläufe, Beobachtungen, Fehler und Korrekturen dokumentiert und Testdaten regulär bereinigt sind.
 - [x] **P1 – Benachrichtigungen auf Android sichtbar prüfen**
 
