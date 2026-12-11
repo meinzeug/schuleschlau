@@ -370,6 +370,7 @@ def test_child_photo_does_not_need_parent_approval_after_two_reads(pipeline, mon
         package_binding,
         package_scope,
         package_source,
+        pending_package_source,
     )
     from schulpilot.private_pilot_photo_scope import PhotoBinding, photo_binding, photo_purpose, photo_scope
 
@@ -443,8 +444,21 @@ def test_child_photo_does_not_need_parent_approval_after_two_reads(pipeline, mon
             bound = package_source(db, child_id, day.json()["id"], material.id, material.revision)
             if second_fails:
                 assert bound is None
+                assert pending_package_source(db, day.json()["id"]) is None
             else:
                 assert bound is not None
+                day_id = day.json()["id"]
+                assert pending_package_source(db, day_id) == bound
+                assert pending_package_source(db, "0" * 32) is None
+                stored = db.get(SchoolDay, day_id)
+                for changed in ({"job_id": first_id}, {"run_id": "0" * 32}, {"session_id": "0" * 32},
+                                {"sources": []}, {"day_revision": stored.revision + 1}, {"phase": "package"}):
+                    with db.begin_nested() as trial:
+                        stored.preparation = {**stored.preparation, **changed}
+                        db.flush()
+                        assert pending_package_source(db, day_id) is None
+                        trial.rollback()
+                assert pending_package_source(db, day_id) == bound
                 assert (bound.first_job_id, bound.countercheck_job_id) == (first_id, second_id)
                 assert bound.image_digest == material.image_digest
                 assert package_source(db, child_id, "0" * 32, material.id, material.revision) is None
@@ -498,6 +512,7 @@ def test_child_photo_does_not_need_parent_approval_after_two_reads(pipeline, mon
                 assert active_package is None
             else:
                 assert active_package is not None, stored_day.preparation
+                assert pending_package_source(db, day_id) is None
                 binding = package_binding(db, active_package.id)
                 assert binding is not None, stored_day.preparation
                 assert binding.source == bound and binding.family_id == first_kind[0]

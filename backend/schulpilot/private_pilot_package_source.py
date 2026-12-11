@@ -1,6 +1,8 @@
 """Private pilot source evidence only: no admission, reservation or provider call."""
 from dataclasses import dataclass
 
+from sqlalchemy import select
+
 from .db import Child, Job, Material, PrivatePilotCall, SchoolDay, now
 from .material_review import KEY, VERSION
 from .package_partitions import check_plan
@@ -73,6 +75,47 @@ def package_source(db, child_id, day_id, material_id, revision):
                              first_id, second_id, merged.id, digest(safe))
 
 
+def _origin_matches(db, state, child, source):
+    first = db.get(Job, source.first_job_id, populate_existing=True)
+    origin = first.payload.get("auto_review_origin") if first and isinstance(first.payload, dict) else None
+    return bool(isinstance(origin, dict) and state.get("review_origin") == origin
+                and origin.get("user_id") == child.user_id and origin.get("family_id") == child.family_id
+                and _identifier(origin.get("session_id")) and origin["session_id"] == state.get("session_id"))
+
+
+def pending_package_source(db, day_id):
+    """Recognize the single verified Math page before a package exists.
+
+    This is only preliminary evidence: no pilot grant, billing decision, or
+    permission to reserve or send. A coordinator would recheck under locks.
+    """
+    if not _identifier(day_id):
+        return None
+    with db.no_autoflush:
+        day = db.get(SchoolDay, day_id, populate_existing=True)
+        state = day.preparation if day and day.stage == "review" else None
+        if (not isinstance(state, dict) or state.get("status") != "processing"
+                or state.get("phase") != "material_check" or state.get("day_revision") != day.revision
+                or not _identifier(state.get("run_id")) or not _identifier(state.get("job_id"))
+                or state.get("package_plan") is not None):
+            return None
+        child = db.get(Child, day.child_id, populate_existing=True)
+        if not child or state.get("user_id") != child.user_id or state.get("family_id") != child.family_id:
+            return None
+        rows = list(db.execute(select(Material.id, Material.revision)
+                              .where(Material.school_day_id == day.id).limit(2)))
+        if len(rows) != 1:
+            return None
+        material_id, revision = rows[0]
+        if state.get("sources") != [{"id": material_id, "revision": revision}]:
+            return None
+        source = package_source(db, child.id, day.id, material_id, revision)
+        if (source is None or state["run_id"] != source.preparation_id
+                or state["job_id"] != source.countercheck_job_id or not _origin_matches(db, state, child, source)):
+            return None
+        return source
+
+
 @dataclass(frozen=True)
 class PackageBinding:
     family_id: str
@@ -133,11 +176,7 @@ def package_binding(db, job_id):
                 return None
         except (ValueError, KeyError, TypeError, IndexError):
             return None
-        first = db.get(Job, source.first_job_id, populate_existing=True)
-        origin = first.payload["auto_review_origin"]
-        if (not isinstance(state.get("review_origin"), dict) or state["review_origin"] != origin
-                or origin.get("user_id") != child.user_id or origin.get("family_id") != child.family_id
-                or not _identifier(origin.get("session_id")) or origin["session_id"] != state.get("session_id")):
+        if not _origin_matches(db, state, child, source):
             return None
         return PackageBinding(child.family_id, job.id, plan["digest"], source)
 
