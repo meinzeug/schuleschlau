@@ -1,0 +1,244 @@
+import io
+import json
+from dataclasses import asdict, replace
+
+import pytest
+from conftest import HEADERS
+from fastapi.testclient import TestClient
+from PIL import Image
+from schulpilot import school_preparation
+from schulpilot.db import (
+    DB,
+    Child,
+    Family,
+    Installation,
+    Job,
+    Material,
+    PrivatePilotCall,
+    PrivatePilotGrant,
+    ProviderConfig,
+    SchoolDay,
+    Session,
+    Usage,
+    User,
+    now,
+)
+from schulpilot.main import app
+from schulpilot.model_routing import policy_hash, select_route
+from schulpilot.private_pilot_decision import PhotoDecision
+from schulpilot.private_pilot_photo_preflight import (
+    FIRST,
+    SECOND,
+    lock_first_photo_preflight,
+    preview_first_photo,
+    submitted_photo_evidence,
+)
+from schulpilot.private_pilot_route import photo_route
+from sqlalchemy import func, select
+from test_material_auto_review import mode, upload
+from test_model_routing import setup_policy
+
+
+@pytest.mark.parametrize("reason", (
+    "valid", "stopped", "changed_source", "revoked", "changed_provider", "wrong_record",
+    "expired", "second_page", "not_enough_for_both", "already_used", "wrong_bound_photo", "wrong_bound_run",
+    "already_scheduled", "ambiguous_failure", "not_stopped",
+    "ordinary_access_restored", "disabled_child", "changed_policy", "session_expired",
+))
+def test_exact_original_run_can_be_reviewed_after_ordinary_access_stop(household, monkeypatch, tmp_path, reason):
+    owner, child = household
+    family_id = owner["families"][0]["id"]
+    stamp = int(now())
+    setup_policy(family_id)
+    mode()
+    with DB.begin() as db:
+        cfg = db.get(ProviderConfig, 1)
+        cfg.openrouter_free_only = False
+        routes = [photo_route(phase, select_route(cfg, "extract", snapshot={
+            "policy_hash": policy_hash(cfg.routing_policy), "tier": tier, "reason": "synthetic",
+        }), cfg) for phase, tier in ((FIRST, "luna"), (SECOND, "sol"))]
+        assert all(routes)
+        first, second = routes
+        budget = sum(route.reserve_micros for route in routes)
+        if reason == "not_enough_for_both":
+            budget = max(route.reserve_micros for route in routes)
+        db.get(Family, family_id).commerce_required = True
+        ends = stamp-1 if reason == "expired" else stamp+900
+        record = PhotoDecision(family_id, child["id"], owner["id"], stamp-30, ends, 2, budget,
+                               "a"*64, first.digest, second.digest)
+    # Make the real request and preserve its exact ordinary-worker outcome.
+    with TestClient(app, headers=HEADERS) as kid:
+        login = kid.post("/api/auth/login", json={"username": "test-child", "password": "secure-child-pass-123"})
+        assert login.status_code == 200
+        kid.headers["Authorization"] = "Bearer " + login.json()["token"]
+        day_id = kid.post(f"/api/children/{child['id']}/school-day/today").json()["id"]
+        page = upload(dict(api=kid, child=child), day={"id": day_id})
+        if reason == "second_page":
+            image = io.BytesIO()
+            Image.new("RGB", (81, 60), "blue").save(image, "JPEG")
+            extra = kid.post(f"/api/children/{child['id']}/materials?school_day_id={day_id}",
+                             files={"file": ("second-synthetic.jpg", image.getvalue(), "image/jpeg")})
+            assert extra.status_code == 201 and extra.json()["id"] != page["id"], extra.text
+        response = kid.post(f"/api/school-days/{day_id}/prepare", headers={"Idempotency-Key": "scoped-preflight"})
+        assert response.status_code == 202, response.text
+    school_preparation.advance(day_id)
+    with DB() as db:
+        state = db.get(SchoolDay, day_id).preparation
+        assert state["status"] == "blocked" and state["error_code"] == "access_changed"
+        assert state.get("job_id") is None
+        run_id = state["run_id"]
+    with DB.begin() as db:
+        day = db.get(SchoolDay, day_id)
+        material = db.get(Material, page["id"])
+        evidence = submitted_photo_evidence(
+            day.id, day.revision,
+            "b"*32 if reason == "wrong_bound_run" else day.preparation["run_id"],
+            material.id, material.revision,
+            "b"*64 if reason == "wrong_bound_photo" else material.image_digest,
+        )
+        assert evidence
+        record = replace(record, evidence_digest=evidence)
+        db.add(PrivatePilotGrant(family_id=family_id, child_id=child["id"], owner_user_id=owner["id"],
+                                 starts=record.starts, ends=record.ends, call_limit=2, budget_micros=budget,
+                                 decision_digest=record.digest()))
+        db.flush()
+        if reason == "stopped":
+            db.get(PrivatePilotGrant, family_id).stopped_at = stamp
+        elif reason == "changed_source":
+            db.get(Material, page["id"]).revision += 1
+        elif reason == "revoked":
+            state = db.get(SchoolDay, day_id).preparation
+            db.get(Session, state["session_id"]).revoked = True
+        elif reason == "ordinary_access_restored":
+            db.get(Family, family_id).commerce_required = False
+        elif reason == "disabled_child":
+            db.get(User, day.preparation["user_id"]).disabled = True
+        elif reason == "changed_policy":
+            current = day.preparation["review_origin"]
+            day.preparation = day.preparation | {"review_origin": current | {"policy_revision": -1}}
+        elif reason == "session_expired":
+            db.get(Session, day.preparation["session_id"]).expires = stamp - 1
+        elif reason == "already_used":
+            db.add(PrivatePilotCall(job_id="1"*32, family_id=family_id, purpose=FIRST,
+                                    charged_micros=first.reserve_micros, claimed_at=stamp))
+        elif reason == "changed_provider":
+            db.get(ProviderConfig, 1).revision += 1
+        elif reason == "already_scheduled":
+            db.add(Job(id="7"*32, child_id=child["id"], kind="extract", status="failed",
+                       payload={"preparation_id": run_id}, idempotency="previous-test-claim"))
+        elif reason == "ambiguous_failure":
+            day.preparation = day.preparation | {"error_code": "interrupted"}
+        elif reason == "not_stopped":
+            day.preparation = day.preparation | {"status": "processing"}
+    if reason == "wrong_record":
+        record = replace(record, evidence_digest="b"*64)
+    folder = tmp_path / "creds"
+    folder.mkdir(mode=0o700)
+    credential = folder / "schuleschlau-photo-pilot-v1"
+    credential.write_text(json.dumps({"version": 1, **asdict(record)}))
+    credential.chmod(0o400)
+    monkeypatch.setenv("CREDENTIALS_DIRECTORY", str(folder))
+    with DB() as db:
+        is_postgresql = db.bind.dialect.name == "postgresql"
+        proof = preview_first_photo(db, day_id)
+        if reason == "valid":
+            assert proof is not None
+            expected = db.get(Material, page["id"])
+            assert (proof.material_id, proof.revision, proof.image_digest) == (
+                expected.id, expected.revision, expected.image_digest)
+            assert proof.decision == record and (proof.first, proof.second) == (first, second)
+        else:
+            assert proof is None
+        assert db.get(SchoolDay, day_id).preparation["run_id"] == run_id
+        assert db.scalar(select(func.count()).select_from(Usage)) == 0
+        assert db.scalar(select(func.count()).select_from(Job)) == int(reason == "already_scheduled")
+        assert db.scalar(select(func.count()).select_from(PrivatePilotCall)) == int(reason == "already_used")
+        assert not db.new and not db.dirty and not db.deleted
+
+
+    if is_postgresql and reason == "valid":
+        with DB.begin() as writer, DB.begin() as contender:
+            session_id = writer.get(SchoolDay, day_id).preparation["session_id"]
+            assert writer.scalar(select(Session.id).where(Session.id == session_id).with_for_update())
+            assert lock_first_photo_preflight(contender, day_id, family_id) is None
+            # A NOWAIT conflict rolls back the inner savepoint, not the caller's transaction.
+            assert contender.scalar(select(func.count()).select_from(Job)) == 0
+            assert contender.scalar(select(func.count()).select_from(Usage)) == 0
+
+    with DB.begin() as db:
+        assert lock_first_photo_preflight(db, day_id, "0"*32) is None
+        locked = lock_first_photo_preflight(db, day_id, family_id)
+        assert locked == proof
+        assert db.get(SchoolDay, day_id).preparation["run_id"] == run_id
+        assert not db.new and not db.dirty and not db.deleted
+
+        from schulpilot.private_pilot_photo_preflight import draft_first_photo_admission
+
+        assert draft_first_photo_admission(db, "invalid", family_id) is None
+        draft = draft_first_photo_admission(db, day_id, family_id)
+        if reason == "valid":
+            saved = db.get(SchoolDay, day_id).preparation
+            assert draft is not None and draft.proof == proof
+            assert draft.idempotency == f"prepare:{run_id}:extract:{page['id']}"
+            assert draft.payload() == {
+                "material_id": page["id"], "material_revision": proof.revision,
+                "school_day_id": day_id, "preparation_id": run_id, "learning_entry_enabled": False,
+                "auto_review_origin": saved["review_origin"],
+            }
+            draft.payload()["auto_review_origin"]["session_id"] = "tampered"
+            assert draft.payload()["auto_review_origin"] == saved["review_origin"]
+            # Exercise the actual queued-job proof with the candidate shape,
+            # without a durable queue row, a reservation, or credentials on wire.
+            from schulpilot.db import uid
+            from schulpilot.private_pilot_exact_photo import exact_photo_proof
+            from schulpilot.private_pilot_photo_scope import photo_binding
+
+            snapshot = db.get(ProviderConfig, 1)
+            prepared = select_route(snapshot, "extract", snapshot={
+                "policy_hash": policy_hash(snapshot.routing_policy), "tier": "luna", "reason": "synthetic",
+            })
+            test_job_id = uid()
+            with db.begin_nested() as trial:
+                test_day = db.get(SchoolDay, day_id)
+                test_day.preparation = {
+                    **saved, "status": "processing", "job_id": test_job_id, "error_code": None,
+                }
+                candidate = Job(id=test_job_id, child_id=child["id"], kind="extract",
+                                payload=draft.payload(), idempotency=draft.idempotency)
+                db.add(candidate)
+                db.flush()
+                binding = photo_binding(db, test_job_id)
+                assert binding is not None and binding.purpose == FIRST
+                exact = exact_photo_proof(db, test_job_id, prepared, purpose=FIRST, boundary="reservation")
+                assert exact is not None and exact.route == proof.first
+                assert exact_photo_proof(db, test_job_id, prepared, purpose=SECOND,
+                                         boundary="reservation") is None
+                assert exact_photo_proof(db, test_job_id, prepared, purpose=FIRST, boundary="dispatch") is None
+                trial.rollback()
+            assert db.get(Job, test_job_id) is None
+            assert db.get(SchoolDay, day_id).preparation == saved
+        else:
+            assert draft is None
+        assert db.scalar(select(func.count()).select_from(Usage)) == 0
+        assert db.scalar(select(func.count()).select_from(Job)) == int(reason == "already_scheduled")
+        assert not db.new and not db.dirty and not db.deleted
+
+        if reason == "valid" and db.bind.dialect.name == "postgresql":
+            from sqlalchemy.exc import OperationalError
+
+
+            # Every mutable authorization anchor must remain locked until
+            # commit, including for a concurrent administrative writer.
+            for model, predicate in (
+                (PrivatePilotGrant, PrivatePilotGrant.family_id == family_id),
+                (Child, Child.id == child["id"]),
+                (ProviderConfig, ProviderConfig.id == 1),
+                (SchoolDay, SchoolDay.id == day_id),
+                (Material, Material.id == page["id"]),
+                (User, User.id == saved["user_id"]),
+                (Session, Session.id == saved["session_id"]),
+                (Installation, Installation.id == 1),
+            ):
+                with DB() as competing, pytest.raises(OperationalError) as err:
+                    competing.scalar(select(model).where(predicate).with_for_update(nowait=True))
+                assert err.value.orig.sqlstate == "55P03"
