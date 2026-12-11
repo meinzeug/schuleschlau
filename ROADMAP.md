@@ -3670,8 +3670,21 @@ Bestandteil des bestehenden Buildvertrags.
   keine Lernrunde gestartet. Firefox und seine Testdaten wurden entfernt,
   der bestehende Chrome-Browser blieb unberührt. Bei TalkBack wurde der
   Start mit aktiver Berührungserkundung bestätigt und die ursprüngliche
-  Android-Konfiguration danach wiederhergestellt. Fokusreihenfolge,
-  Sprachausgabe und die vollständige Lernrunde im Handy-Browser sind weiter offen.
+  Android-Konfiguration danach wiederhergestellt. Eine spätere Fokusprobe
+  erfasste ein Ereignis aus SchuleSchlau, aber keine bestätigte Fokusreihenfolge
+  oder Sprachausgabe.
+
+  **Handy-Browser-Nachtest 11.12.2026:** Auf dem Galaxy A52 mit Android 14
+  wurde in einem getrennten Firefox 162.0 eine feste Bruch-Demorunde aus
+  der öffentlichen Version `1.38.185` gestartet. Auswahlaufgabe, getrennte
+  Zähler-/Nennereingabe, Zuordnung und Freitext wurden korrekt bewertet.
+  Der Ergebnisbildschirm zeigte vier von vier selbstständig gelöste Aufgaben.
+  Derselbe Rückblick ließ sich aus dem Lernverlauf und nach einem Kaltstart
+  von Firefox wieder öffnen. Der Demo-Kontowechsel erforderte in dieser
+  Live-Version noch den erneuten Aufruf der Übersicht. Die Korrektur ist
+  in der lokalen Anmelde-Browserprüfung in beiden Richtungen belegt; der
+  Nachtest nach Auslieferung steht aus. Die Demo lief ohne Fotoübertragung,
+  externe KI oder echte Konten. Der getrennte Firefox wurde entfernt.
 
   **Abnahme:** Gerät/Androidversion, konkrete Abläufe, Beobachtungen, Fehler und Korrekturen dokumentiert und Testdaten regulär bereinigt sind.
 - [x] **P1 – Benachrichtigungen auf Android sichtbar prüfen**
