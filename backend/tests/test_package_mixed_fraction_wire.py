@@ -32,6 +32,9 @@ def test_only_intro_is_requested_and_arithmetic_is_authoritative():
     "Addiere die Brüche und ziehe das Ergebnis vom Gesamtinhalt des Krugs ab.",
     "Bringe die Brüche auf einen gemeinsamen Nenner.",
     "Subtrahiere den Inhalt vom Fassungsvermögen.",
+    "Zähle die Brüche zusammen und ziehe die Menge vom Fassungsvermögen ab.",
+    "Tausche bei jedem Bruch Zähler und Nenner.",
+    "Schreibe zuerst auf, wie viel Flüssigkeit im Krug verbleibt.",
     "Nein",
 ])
 def test_bad_prose_is_rejected_not_silently_rewritten(intro):
@@ -43,6 +46,19 @@ def test_conversion_intro_can_keep_the_same_denominator():
     text = "Bündele die Teile zu Ganzen. Der Rest behält denselben Nenner."
     [unit] = hydrate(plan(*case()), {"introduction": text})["units"]
     assert unit["explanation"] == text and len(unit["questions"]) == 5
+
+
+def test_provider_choice_and_saved_text_recheck_use_the_same_reviewed_set():
+    value = plan(*case())
+    options = schema()["properties"]["introduction"]["enum"]
+    assert options[0] == INTRO and len(options) == 2
+    for option in options:
+        saved = hydrate(value, {"introduction": option})
+        assert saved["units"][0]["explanation"] == option
+        assert recheck(value, saved) is None
+        saved["units"][0]["explanation"] = "Tausche bei jedem Bruch Zähler und Nenner."
+        with pytest.raises(ValueError, match=INVALID):
+            recheck(value, saved)
 
 
 def test_reject_extra_model_fields_changed_answer_and_early_solution():

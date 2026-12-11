@@ -4,11 +4,9 @@ No requested type, answer, source quote or graphic comes from model output.
 A caller still has to rederive the plan from its current source reservation.
 """
 
-import re
 from copy import deepcopy
 
 from .package_mixed_fraction_plan import REVISION
-from .package_part_output import _HIDDEN_DIRECTION, _MODEL_INSTRUCTIONS, _REPEATED_WORD
 from .package_prepared_graphics import _digest
 from .schemas import PackageOutput
 from .unit_fraction_compositions import RECIPE
@@ -16,36 +14,23 @@ from .unit_fraction_compositions import RECIPE
 INVALID = "Die Erklärung für gemischte Zahlen passt nicht zur vorbereiteten Runde."
 GIVEN_STEP = ("Der Nenner sagt, wie viele Teile ein Ganzes ergeben. "
               "Bündele die ganzen Gruppen und schreibe die übrigen Teile über denselben Nenner.")
-# Letters and common prose punctuation only. No math, JSON, markup, examples
-# with digits or directions to consult another resource before starting.
-_PLAIN = re.compile(r"[A-Za-zÄÖÜäöüßẞ ,.?!;:–-]{25,220}")
-_SPELLED_EXAMPLE = re.compile(
-    r"\b(?:halb(?:e[snr]?)?|drittel|viertel|fünftel|sechstel|siebtel|achtel|neuntel|"
-    r"zehntel|elftel|zwölftel)\b"
-    r"|\b(?:zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf)\b",
-    re.IGNORECASE,
-)
-# The photographed rule is conversion, not multi-step fractions arithmetic.
-# These words signal a different method even when no digits leak through.
-_OTHER_FRACTION_METHOD = re.compile(
-    r"\b(?:addier(?:e|en|t|st)|subtrahier(?:e|en|t|st)|Addition|Subtraktion|"
-    r"ungleichnamig(?:e[snrm]?)?)\b"
-    r"|\bauf\s+(?:einen|den)\s+gemeinsamen\s+Nenner\b",
-    re.IGNORECASE,
+# The provider may choose reviewed wording, but cannot teach a different
+# procedure through free prose. This also protects the plain-text fallback.
+APPROVED_INTRODUCTIONS = (
+    "Bündele die Teile zu Ganzen. Was übrig bleibt, schreibst du als Bruch.",
+    "Bündele die Teile zu Ganzen. Der Rest behält denselben Nenner.",
 )
 RULES = (
-    "Schreibe eine kurze Einführung für ein Kind zum Umwandeln unechter Brüche in gemischte Zahlen. "
-    "Erkläre das Bündeln mit dem Nenner und warum der Rest im Bruch bleibt. Ein oder zwei einfache Sätze. "
-    "Keine Zahlen, kein Zahlenbeispiel, keine konkrete Lösung, keine Regieanweisung und keine Formatierung. "
-    "Bleibe beim Umwandeln. Kein Addieren, Subtrahieren und kein neuer Aufgabentyp. "
+    "Wähle die passendere der vorgegebenen kurzen Erklärungen zum Umwandeln "
+    "unechter Brüche in gemischte Zahlen. Übernimm sie unverändert. "
     'Gib ausschließlich das JSON-Objekt mit dem Schlüssel "introduction" aus. '
-    "Die fünf Fragen und ihre Lösungen stellt der Server bereit."
+    "Die Fragen und ihre Lösungen stellt der Server bereit."
 )
 
 
 def schema():
     return {"type": "object", "properties": {"introduction": {
-        "type": "string", "minLength": 25, "maxLength": 220}},
+        "type": "string", "enum": list(APPROVED_INTRODUCTIONS)}},
         "required": ["introduction"], "additionalProperties": False}
 
 
@@ -57,16 +42,13 @@ def _step(plan, proof_id, text, presentation, *, stage):
 
 
 def hydrate(plan, response):
-    """Build full canonical output from the current plan plus model prose."""
+    """Build full canonical output from the current plan and a reviewed introduction."""
     if (not isinstance(plan, dict) or plan.get("revision") != REVISION
             or plan.get("digest") != _digest({key: value for key, value in plan.items() if key != "digest"})
             or not isinstance(response, dict) or set(response) != {"introduction"}):
         raise ValueError(INVALID)
     intro = response["introduction"]
-    if (not isinstance(intro, str) or intro != intro.strip() or not _PLAIN.fullmatch(intro)
-            or not intro.endswith((".", "!", "?")) or not re.search(r"[A-Za-zÄÖÜäöüß]", intro)
-            or any(pattern.search(intro) for pattern in (_SPELLED_EXAMPLE, _MODEL_INSTRUCTIONS, _HIDDEN_DIRECTION, _REPEATED_WORD,
-                                                      _OTHER_FRACTION_METHOD))):
+    if not isinstance(intro, str) or intro not in APPROVED_INTRODUCTIONS:
         raise ValueError(INVALID)
     hints = (
         "Denk an ein vollständiges Ganzes.",
