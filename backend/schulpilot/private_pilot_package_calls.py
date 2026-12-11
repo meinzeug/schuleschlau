@@ -25,6 +25,18 @@ def _running_scope(db, job_id, stamp):
     return package_scope(db, job_id, current=stamp)
 
 
+def package_quote_available(db, family_id, terms, quote_micros):
+    """Check shared ledger headroom while the caller holds the grant lock."""
+    if type(quote_micros) is not int or not 0 < quote_micros <= 2_147_483_647:
+        return False
+    call = PrivatePilotCall
+    count, charged, packages = db.execute(select(
+        func.count(call.job_id), func.coalesce(func.sum(call.charged_micros), 0),
+        func.count(call.job_id).filter(call.purpose == PURPOSE),
+    ).where(call.family_id == family_id)).one()
+    return not packages and count < terms.call_limit and charged + quote_micros <= terms.budget_micros
+
+
 def claim_package_attempt(family_id, job_id, quote_micros, *, expected_binding):
     """Charge before dispatch; only a separate transport may verify and send."""
     if (not _identifier(family_id) or not _identifier(job_id) or not isinstance(expected_binding, PackageBinding)
@@ -38,14 +50,9 @@ def claim_package_attempt(family_id, job_id, quote_micros, *, expected_binding):
         scoped = _running_scope(db, job_id, stamp)
         if scoped is None or scoped.binding != expected_binding or db.get(PrivatePilotCall, job_id) is not None:
             return None
-        call = PrivatePilotCall
-        count, charged, packages = db.execute(select(
-            func.count(call.job_id), func.coalesce(func.sum(call.charged_micros), 0),
-            func.count(call.job_id).filter(call.purpose == PURPOSE),
-        ).where(call.family_id == family_id)).one()
-        if packages or count >= scoped.terms.call_limit or charged + quote_micros > scoped.terms.budget_micros:
+        if not package_quote_available(db, family_id, scoped.terms, quote_micros):
             return None
-        db.add(call(job_id=job_id, family_id=family_id, purpose=PURPOSE,
+        db.add(PrivatePilotCall(job_id=job_id, family_id=family_id, purpose=PURPOSE,
                     charged_micros=quote_micros, claimed_at=stamp))
     return PackageAttempt(scoped, quote_micros, stamp)
 

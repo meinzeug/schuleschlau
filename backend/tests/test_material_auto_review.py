@@ -364,6 +364,8 @@ def test_standalone_two_separate_saved_reserved_passes_and_idempotent_restart(pi
 def test_child_photo_does_not_need_parent_approval_after_two_reads(pipeline, monkeypatch, second_fails):
     from schulpilot import worker
     from schulpilot.db import Attempt, Child, Family, LearningUnit, PrivatePilotCall, PrivatePilotGrant
+    from schulpilot.private_pilot_package_plan import pending_package_plan
+    from schulpilot.private_pilot_package_preflight import LockedPackageSource, _locked_submitter_is_current
     from schulpilot.private_pilot_package_source import (
         ScopedPackage,
         _read_pair_scope,
@@ -459,6 +461,21 @@ def test_child_photo_does_not_need_parent_approval_after_two_reads(pipeline, mon
                         assert pending_package_source(db, day_id) is None
                         trial.rollback()
                 assert pending_package_source(db, day_id) == bound
+                seed = pending_package_plan(db, bound)
+                assert seed is not None
+                assert seed.source == bound and seed.payload()["package_partition"] == 0
+                assert pending_package_plan(db, None) is None
+                with db.begin_nested() as trial:
+                    stored.preparation = {**stored.preparation, "single_part_contract": False}
+                    db.flush()
+                    assert pending_package_plan(db, bound) is None
+                    trial.rollback()
+                with db.begin_nested() as trial:
+                    stored.preparation = {**stored.preparation, "review_origin": {}}
+                    db.flush()
+                    assert pending_package_plan(db, bound) is None
+                    trial.rollback()
+                assert not db.scalar(select(Job.id).where(Job.child_id == child_id, Job.kind == "package"))
                 assert (bound.first_job_id, bound.countercheck_job_id) == (first_id, second_id)
                 assert bound.image_digest == material.image_digest
                 assert package_source(db, child_id, "0" * 32, material.id, material.revision) is None
@@ -489,7 +506,17 @@ def test_child_photo_does_not_need_parent_approval_after_two_reads(pipeline, mon
                     db.flush()
                     assert not db.scalar(select(Job.id).where(Job.child_id == child_id, Job.kind == "package"))
                     assert _read_pair_scope(db, family_id, bound, current=1019) is None
-                    assert _read_pair_scope(db, family_id, bound, current=1020).ends == 1200
+                    terms = _read_pair_scope(db, family_id, bound, current=1020)
+                    assert terms.ends == 1200
+                    stored_submission = db.get(SchoolDay, day_id)
+                    scope = LockedPackageSource(family_id, bound, terms)
+                    assert _locked_submitter_is_current(db, scope)
+                    session = db.get(Session, stored_submission.preparation["session_id"])
+                    session.revoked = True
+                    db.flush()
+                    assert not _locked_submitter_is_current(db, scope)
+                    session.revoked = False
+                    db.flush()
                     grant.stopped_at = 1100
                     db.flush()
                     assert _read_pair_scope(db, family_id, bound, current=1100) is None
@@ -516,6 +543,9 @@ def test_child_photo_does_not_need_parent_approval_after_two_reads(pipeline, mon
                 binding = package_binding(db, active_package.id)
                 assert binding is not None, stored_day.preparation
                 assert binding.source == bound and binding.family_id == first_kind[0]
+                assert seed.state_patch()["package_plan"] == stored_day.preparation["package_plan"]
+                assert {k: active_package.payload[k] for k in seed.payload()} == seed.payload()
+                assert pending_package_plan(db, bound) is None
                 for changes in ({"package_partition": True}, {"package_partition_sources": []},
                                 {"package_plan_digest": "0" * 64}, {"groups": []}):
                     with db.begin_nested() as trial:

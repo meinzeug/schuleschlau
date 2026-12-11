@@ -191,8 +191,8 @@ def resume_rounds_after_manual_success(db, day, child, job, block):
     _write(day, state, auto_rounds=auto)
 
 
-def authority(db, day, state):
-    """The submitting session/family remains authoritative, also after inference."""
+def _submission_identity(db, day, state):
+    """Revalidate the submitting identity without granting provider access."""
     session = db.get(Session, state.get("session_id")) if state.get("session_id") else None
     user = db.get(User, state.get("user_id")) if state.get("user_id") else None
     if (
@@ -210,7 +210,12 @@ def authority(db, day, state):
     child = child_access(db, Principal(user, session), day.child_id, write=user.role == "parent")
     if child.family_id != state.get("family_id"):
         raise HTTPException(403, "Die Familienberechtigung hat sich geändert. Bitte neu anmelden.")
-    family = db.get(Family, child.family_id)
+    return child, db.get(Family, child.family_id)
+
+
+def authority(db, day, state):
+    """Require the original submitter and ordinary provider access."""
+    child, family = _submission_identity(db, day, state)
     usage_terms(db, family, enforce=True)
     return child, family
 
