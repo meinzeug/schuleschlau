@@ -16,12 +16,15 @@ FIXTURE = b"synthetic notebook image for dispatch only"
 FIRST, SECOND = "notebook_first_read", "notebook_countercheck"
 
 
-@pytest.mark.parametrize("countercheck,purpose,ready,posts", [
-    (False, FIRST, True, 1), (True, SECOND, True, 1), (True, FIRST, True, 0),
-    (False, FIRST, False, 0), (False, None, False, 0),
+@pytest.mark.parametrize("countercheck,purpose,ready,posts,status", [
+    (False, FIRST, True, 1, 200), (True, SECOND, True, 1, 200),
+    (True, FIRST, True, 0, 200), (False, FIRST, False, 0, 200),
+    (False, None, False, 0, 200),
+    (False, FIRST, True, 1, 402), (True, SECOND, True, 1, 402),
+    (False, FIRST, True, 1, 502), (True, SECOND, True, 1, 502),
 ])
 def test_exact_provider_wire_must_obtain_matching_single_use_permission(
-    household, monkeypatch, countercheck, purpose, ready, posts,
+    household, monkeypatch, countercheck, purpose, ready, posts, status,
 ):
     family = household[0]["families"][0]["id"]
     setup_policy(family)
@@ -61,6 +64,12 @@ def test_exact_provider_wire_must_obtain_matching_single_use_permission(
             requested.append(url)
             assert json["store"] is False
             assert json["provider"]["data_collection"] == "deny" and json["provider"]["zdr"] is True
+            if status != 200:
+                retry = {"Retry-After": "1"} if status == 402 else {}
+                metadata = {"limit_source": "openrouter_in_flight_budget"} if status == 402 else {}
+                return httpx.Response(status, headers=retry, json={
+                    "error": {"code": status, "message": "synthetic provider failure", "metadata": metadata},
+                })
             return httpx.Response(200, json={
                 "id": "artificial-wire", "model": json["model"], "provider": "Azure",
                 "usage": {"prompt_tokens": 10, "completion_tokens": 5, "cost": .00001},
@@ -75,6 +84,9 @@ def test_exact_provider_wire_must_obtain_matching_single_use_permission(
     with pytest.raises(providers.ProviderError) as error:
         providers.request_provider(prepared, "extract", payload, FIXTURE, _private_photo=context)
     assert len(requested) == posts and (context.result_ticket is not None) == bool(posts)
+    if status != 200:
+        assert error.value.billing_result.telemetry["error_http_status"] == status
+        assert error.value.code == ("not_configured" if status == 402 else "provider_unavailable")
     if not posts:
         assert error.value.billing_result.cost_micros == 0
         assert error.value.billing_result.telemetry["pre_dispatch"] is True

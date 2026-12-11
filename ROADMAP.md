@@ -3681,10 +3681,12 @@ Bestandteil des bestehenden Buildvertrags.
   Der Ergebnisbildschirm zeigte vier von vier selbstständig gelöste Aufgaben.
   Derselbe Rückblick ließ sich aus dem Lernverlauf und nach einem Kaltstart
   von Firefox wieder öffnen. Der Demo-Kontowechsel erforderte in dieser
-  Live-Version noch den erneuten Aufruf der Übersicht. Die Korrektur ist
-  in der lokalen Anmelde-Browserprüfung in beiden Richtungen belegt; der
-  Nachtest nach Auslieferung steht aus. Die Demo lief ohne Fotoübertragung,
-  externe KI oder echte Konten. Der getrennte Firefox wurde entfernt.
+  Live-Version noch den erneuten Aufruf der Übersicht. Der Nachtest auf
+  demselben Galaxy mit Firefox 162.0 und Live-Version `1.38.186` bestätigte
+  den direkten Wechsel in beide Richtungen mit je einem Tippen, ohne Neuladen
+  oder erneuten Aufruf der Übersicht. Beide Durchläufe nutzten nur die
+  öffentliche Demo ohne Fotoübertragung, externe KI oder echte Konten.
+  Der getrennte Firefox wurde jeweils entfernt.
 
   **Direktes Android-Update 11.12.2026:** Auf demselben Galaxy lud der
   eingebaute Stable-Updater die signierte Version `1.38.186+341` ausgehend
@@ -3696,6 +3698,14 @@ Bestandteil des bestehenden Buildvertrags.
   SchuleSchlau wurde auf den ursprünglichen Standard zurückgesetzt. Geprüft
   ist das Update ohne Neuinstallation; kein Abgleich aller lokalen Entwürfe,
   Lernstände oder Android-Geräte.
+
+  **TalkBack-Teilnachweis 11.12.2026:** Auf dem Galaxy A52 mit
+  `1.38.186+341` und aktivem Samsung TalkBack ließen sich „Heute“ und
+  „Lernen“ über die Android-Schnittstelle für Bedienungshilfen einzeln
+  fokussieren. Für beide meldete Android ein Fokusereignis, und die Probe
+  las den jeweiligen Fokus zurück. Dabei wurde kein Menüpunkt aktiviert.
+  Die vorherigen Einstellungen wurden wiederhergestellt und die Probe
+  entfernt. Wischreihenfolge und tatsächliche Sprachausgabe bleiben offen.
 
   **Abnahme:** Gerät/Androidversion, konkrete Abläufe, Beobachtungen, Fehler und Korrekturen dokumentiert und Testdaten regulär bereinigt sind.
 - [x] **P1 – Benachrichtigungen auf Android sichtbar prüfen**
