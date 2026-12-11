@@ -25,10 +25,19 @@ _SPELLED_EXAMPLE = re.compile(
     r"|\b(?:zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf)\b",
     re.IGNORECASE,
 )
+# The photographed rule is conversion, not multi-step fractions arithmetic.
+# These words signal a different method even when no digits leak through.
+_OTHER_FRACTION_METHOD = re.compile(
+    r"\b(?:addier(?:e|en|t|st)|subtrahier(?:e|en|t|st)|Addition|Subtraktion|"
+    r"ungleichnamig(?:e[snrm]?)?)\b"
+    r"|\bauf\s+(?:einen|den)\s+gemeinsamen\s+Nenner\b",
+    re.IGNORECASE,
+)
 RULES = (
     "Schreibe eine kurze Einführung für ein Kind zum Umwandeln unechter Brüche in gemischte Zahlen. "
     "Erkläre das Bündeln mit dem Nenner und warum der Rest im Bruch bleibt. Ein oder zwei einfache Sätze. "
     "Keine Zahlen, kein Zahlenbeispiel, keine konkrete Lösung, keine Regieanweisung und keine Formatierung. "
+    "Bleibe beim Umwandeln. Kein Addieren, Subtrahieren und kein neuer Aufgabentyp. "
     'Gib ausschließlich das JSON-Objekt mit dem Schlüssel "introduction" aus. '
     "Die fünf Fragen und ihre Lösungen stellt der Server bereit."
 )
@@ -56,7 +65,8 @@ def hydrate(plan, response):
     intro = response["introduction"]
     if (not isinstance(intro, str) or intro != intro.strip() or not _PLAIN.fullmatch(intro)
             or not intro.endswith((".", "!", "?")) or not re.search(r"[A-Za-zÄÖÜäöüß]", intro)
-            or any(pattern.search(intro) for pattern in (_SPELLED_EXAMPLE, _MODEL_INSTRUCTIONS, _HIDDEN_DIRECTION, _REPEATED_WORD))):
+            or any(pattern.search(intro) for pattern in (_SPELLED_EXAMPLE, _MODEL_INSTRUCTIONS, _HIDDEN_DIRECTION, _REPEATED_WORD,
+                                                      _OTHER_FRACTION_METHOD))):
         raise ValueError(INVALID)
     hints = (
         "Denk an ein vollständiges Ganzes.",
