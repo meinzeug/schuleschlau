@@ -3663,6 +3663,16 @@ Bestandteil des bestehenden Buildvertrags.
   Sprachausgabe sind noch nicht geprüft. Ein Kamera-Bild, Upload, Lernzustand,
   Update und Handy-Browser sind damit nicht nachgewiesen.
 
+  **Teilnachweis 11.12.2026:** Auf demselben Galaxy mit Android 14 wurde
+  die öffentliche SchuleSchlau-Seite in einer frisch installierten, getrennten
+  Firefox-Sitzung (162.0, Mozillas vorgesehener Teststart) geladen; die Adresse
+  und der Seiteninhalt waren sichtbar. Es wurde kein Konto angemeldet und
+  keine Lernrunde gestartet. Firefox und seine Testdaten wurden entfernt,
+  der bestehende Chrome-Browser blieb unberührt. Bei TalkBack wurde der
+  Start mit aktiver Berührungserkundung bestätigt und die ursprüngliche
+  Android-Konfiguration danach wiederhergestellt. Fokusreihenfolge,
+  Sprachausgabe und die vollständige Lernrunde im Handy-Browser sind weiter offen.
+
   **Abnahme:** Gerät/Androidversion, konkrete Abläufe, Beobachtungen, Fehler und Korrekturen dokumentiert und Testdaten regulär bereinigt sind.
 - [x] **P1 – Benachrichtigungen auf Android sichtbar prüfen**
 
