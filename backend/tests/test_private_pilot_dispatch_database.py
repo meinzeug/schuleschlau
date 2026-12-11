@@ -97,3 +97,59 @@ def test_dispatch_with_real_accounting_refuses_late_change(candidate, monkeypatc
         assert db.get(Job, JOB).result == ({"artificial": True} if reason == "valid" else None)
         assert db.get(PrivatePilotCall, JOB).charged_micros == first.reserve_micros
         assert db.get(FamilyTrial, family) is None
+
+
+def test_exactly_two_scoped_photo_transports_without_replay(candidate, monkeypatch):  # noqa: F811
+    request, _, _ = candidate
+    family, child = request["family_id"], request["child_id"]
+    setup_policy(family)
+    stamp = int(now())
+    ids = ("b" * 32, "c" * 32, "d" * 32)
+    digest = hashlib.sha256(IMAGE).hexdigest()
+    purposes = (FIRST, SECOND)
+    bindings = {
+        job: PhotoBinding(family, child, phase, "2" * 32, 1, digest)
+        for job, phase in zip(ids, (*purposes, SECOND), strict=True)
+    }
+    with DB.begin() as db:
+        cfg = db.get(ProviderConfig, 1)
+        cfg.openrouter_free_only = False
+        proposed = [
+            select_route(cfg, "extract", snapshot={
+                "policy_hash": policy_hash(cfg.routing_policy), "tier": tier, "reason": "synthetic",
+            }) for tier in ("luna", "sol")
+        ]
+        routes = [photo_route(phase, settings, cfg)
+                  for phase, settings in zip(purposes, proposed, strict=True)]
+        assert all(routes)
+        first, second = routes
+        total = first.reserve_micros + second.reserve_micros
+        decision = PhotoDecision(family, child, request["owner_id"], stamp - 100, stamp + 100,
+                                 2, total, "a" * 64, first.digest, second.digest)
+        db.add(PrivatePilotGrant(family_id=family, child_id=child, owner_user_id=request["owner_id"],
+                                 starts=decision.starts, ends=decision.ends, call_limit=2,
+                                 budget_micros=total, decision_digest=decision.digest()))
+        for job in ids:
+            db.add(Job(id=job, child_id=child, kind="extract", payload={},
+                       status="running", idempotency=f"synthetic-photo-{job}"))
+
+    # Keep route, grants, billing and transport real; only source binding and
+    # network data are synthetic in this accounting-focused test.
+    for module in (calls, dispatch):
+        monkeypatch.setattr(module, "photo_binding", lambda _db, job: bindings.get(job))
+    for index, (job, route, settings) in enumerate(zip(ids[:2], routes, proposed, strict=True)):
+        transport = dispatch.PhotoTransport(family, job, decision)
+        args = {"image_bytes": IMAGE, "countercheck": bool(index),
+                "quote": {"projected_micros": 1, "reserved_micros": route.reserve_micros}}
+        assert transport.permit(settings, **args)
+        assert not transport.permit(settings, **args)
+        assert not dispatch.PhotoTransport(family, job, decision).permit(settings, **args)
+    third = dispatch.PhotoTransport(family, ids[2], decision)
+    assert not third.permit(proposed[1], image_bytes=IMAGE, countercheck=True,
+                            quote={"projected_micros": 1, "reserved_micros": second.reserve_micros})
+    with DB() as db:
+        assert db.get(PrivatePilotCall, ids[2]) is None
+        checks = [db.get(PrivatePilotCall, job) for job in ids[:2]]
+        assert tuple(row.purpose for row in checks) == purposes
+        assert sum(row.charged_micros for row in checks) == total
+        assert db.get(FamilyTrial, family) is None
