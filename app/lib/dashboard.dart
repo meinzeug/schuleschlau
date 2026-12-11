@@ -485,17 +485,41 @@ Widget demoAccess(BuildContext context, AppState state) => Panel(
         secondary: true,
         icon: Icons.switch_account_outlined,
         onPressed: () async {
-          final child = !state.isChild;
+          final credentials = state.demoCredentials;
+          if (!state.isDemo ||
+              credentials == null ||
+              state.authenticationPending) {
+            return;
+          }
+          final role = state.isChild ? 'parent' : 'child';
+          final username = credentials['${role}_username'];
+          final password = credentials['${role}_password'];
+          if (username is! String || password is! String) return;
+
+          // Logout replaces the dashboard with the sign-in page. Keep the
+          // router, not the dashboard context, across that transition.
+          final router = GoRouter.of(context);
+          final origin = router.routeInformationProvider.value.uri;
+          bool onSwitchRoute() {
+            final location = router.routeInformationProvider.value.uri;
+            return location == origin || location.toString() == '/login';
+          }
+
           await state.logout();
-          await state.login(
-            state.demoCredentials![child
-                ? 'child_username'
-                : 'parent_username'],
-            state.demoCredentials![child
-                ? 'child_password'
-                : 'parent_password'],
-          );
-          if (context.mounted) context.go('/app');
+          if (!onSwitchRoute() ||
+              state.user != null ||
+              state.authenticationPending ||
+              !identical(state.demoCredentials, credentials)) {
+            return;
+          }
+          await state.login(username, password);
+          if (onSwitchRoute() &&
+              !state.authenticationPending &&
+              state.isDemo &&
+              state.user?['username'] == username &&
+              state.user?['role'] == role) {
+            router.go('/app');
+          }
         },
       ),
     ],

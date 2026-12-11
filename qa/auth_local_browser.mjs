@@ -44,6 +44,47 @@ try {
     if(await item.inputValue()!==expected) throw new Error('link mismatch');
     assert.equal(await item.evaluate(el=>document.activeElement===el),true);
   }
+  async function demoSwitch() {
+    ctx=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,serviceWorkers:'block'});
+    await restrictBrowserNetwork(ctx,base);
+    page=await ctx.newPage();
+    const response=path=>page.waitForResponse(r=>new URL(r.url()).pathname===path && r.request().method()==='POST');
+    const exactButton=name=>page.getByRole('button',{name,exact:true});
+    const role=async expected=>{
+      const me=await ctx.request.get(base+'/api/auth/me');
+      assert.equal(me.status(),200);
+      const account=await me.json();
+      assert.equal(account.role,expected);
+      if (expected==='child') assert.equal(account.synthetic,true);
+      else assert(account.families.length===1 && account.families[0].synthetic===true);
+    };
+    const touch=async name=>{
+      const target=await reveal(exactButton(name));
+      const box=await target.boundingBox();
+      await page.touchscreen.tap(box.x+box.width/2,box.y+box.height/2);
+    };
+    phase='demo-start';
+    await open('/');
+    const created=response('/api/demo');
+    created.catch(()=>{});
+    await touch('Demo ausprobieren');
+    assert.equal((await created).status(),201);
+    await page.waitForURL(url=>url.pathname==='/app',{timeout:15000});
+    await role('parent');
+    for (const [label,target] of [
+      ['Mit dem eigenen Demo-Kinderkonto lernen','child'],
+      ['Mit dem Demo-Elternkonto anmelden','parent'],
+    ]) {
+      phase='demo-switch-'+target;
+      const loggedIn=response('/api/auth/login');
+      loggedIn.catch(()=>{});
+      await touch(label);
+      assert.equal((await loggedIn).status(),200);
+      await role(target);
+      await page.waitForURL(url=>url.pathname==='/app',{timeout:15000});
+    }
+    await closeRestrictedBrowserContext(ctx); ctx=null;
+  }
   for(const width of [390,1280]) {
     phase='login-'+width;
     ctx=await browser.newContext({viewport:{width,height:844},serviceWorkers:'block'});
@@ -91,13 +132,14 @@ try {
     }
     await closeRestrictedBrowserContext(ctx); ctx=null;
   }
+  await demoSwitch();
   console.log(JSON.stringify({passed:true}));
 } catch (error) {
   console.error('Synthetic auth browser failed at '+phase);
   console.error('Error type: '+error.name);
   if(error.name==='TimeoutError') console.error('Timed out during '+String(error.message).split(':')[0]);
   if(['input mismatch','link mismatch','control unavailable'].includes(error.message)) console.error(error.message);
-  if(page) await page.screenshot({path:screens+'/auth-failure.png'}).catch(()=>{});
+  if(page && !phase.startsWith('demo-')) await page.screenshot({path:screens+'/auth-failure.png'}).catch(()=>{});
   process.exitCode=1;
 } finally {
   if(ctx) await closeRestrictedBrowserContext(ctx);
