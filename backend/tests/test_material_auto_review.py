@@ -360,8 +360,8 @@ def test_standalone_two_separate_saved_reserved_passes_and_idempotent_restart(pi
     assert set(pipeline["calls"][1]) == {"task", "transcription_check"}
 
 
-@pytest.mark.parametrize("second_fails", [False, True])
-def test_child_photo_does_not_need_parent_approval_after_two_reads(pipeline, monkeypatch, second_fails):
+@pytest.mark.parametrize(("second_fails", "package_cap"), [(False, False), (True, False), (False, True)])
+def test_child_photo_does_not_need_parent_approval_after_two_reads(pipeline, monkeypatch, second_fails, package_cap):
     from schulpilot import worker
     from schulpilot.db import Attempt, Child, Family, LearningUnit, PrivatePilotCall, PrivatePilotGrant
     from schulpilot.private_pilot_package_plan import pending_package_plan
@@ -530,6 +530,49 @@ def test_child_photo_does_not_need_parent_approval_after_two_reads(pipeline, mon
             assert {row.job_id for row in db.scalars(select(Usage))} >= {first_id, second_id}
             assert not db.scalar(select(SourceRevision).where(
                 SourceRevision.material_id == material.id, SourceRevision.cause == "confirmation"))
+        if package_cap:
+            day_id = day.json()["id"]
+            with DB.begin() as db:
+                db.get(Family, first_kind[0]).call_limit = 2
+                old_preparation = db.get(SchoolDay, day_id).preparation
+                old_usage = {row.job_id: (row.id, row.status, row.cost_micros)
+                             for row in db.scalars(select(Usage))}
+                assert set(old_usage) == {first_id, second_id}
+            from schulpilot import school_preparation
+
+            original_reserve = school_preparation.reserve
+            staged = []
+
+            def observe_reservation(db, family, child_id, job_id, kind, **kwargs):
+                assert kind == "package"
+                assert db.get(Job, job_id).payload["package_partition"] == 0
+                staged.append(job_id)
+                return original_reserve(db, family, child_id, job_id, kind, **kwargs)
+
+            monkeypatch.setattr(school_preparation, "reserve", observe_reservation)
+            # The real reservation is attempted after a job is staged (not an
+            # earlier read-only refusal). It fails without a published job.
+            advance_day()
+            advance_day()
+            assert len(staged) == 1
+            with DB() as db:
+                saved_day = db.get(SchoolDay, day_id)
+                state = saved_day.preparation
+                assert state["status"] == "blocked"
+                assert state["error_code"] == "quota_exhausted"
+                assert state["job_id"] == second_id and state["run_id"] == old_preparation["run_id"]
+                assert state["sources"] == old_preparation["sources"]
+                assert not state.get("package_plan") and not state.get("package_part_attempts")
+                assert not state.get("auto_rounds")
+                assert {row.job_id: (row.id, row.status, row.cost_micros)
+                        for row in db.scalars(select(Usage))} == old_usage
+                assert not db.scalar(select(Job.id).where(Job.child_id == child_id, Job.kind == "package"))
+                assert db.get(Job, staged[0]) is None
+                assert db.get(Material, page["id"]).confirmed
+                assert not db.scalar(select(LearningUnit.id))
+                assert not db.scalar(select(Attempt.id))
+                assert len(seen) == 2
+            return
         advance_day()
         with DB() as db:
             day_id = day.json()["id"]
