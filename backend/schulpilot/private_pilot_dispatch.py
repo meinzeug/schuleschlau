@@ -1,16 +1,16 @@
 """Conservative, internal authority for the private pilot's two photo phases.
 
-This is not called by current workers. Only after adding the actual call sites
-may a matched decision be used, with full provider/runtime consent still in force.
+The scoped transport still requires the worker's normal provider/runtime
+consent and material safeguards; it does not change commercial admission.
 """
 from dataclasses import dataclass, field
 
-from .db import DB, Job, PrivatePilotGrant, ProviderConfig
+from .db import DB, Job
 from .private_pilot_calls import _Attempt, claim_photo_attempt, lock_photo_result, photo_attempt_ready
-from .private_pilot_decision import PhotoDecision, matches_photo_decision
-from .private_pilot_photo_scope import _identifier, photo_binding
-from .private_pilot_policy import current_scope
-from .private_pilot_route import RouteBinding, photo_route
+from .private_pilot_decision import PhotoDecision
+from .private_pilot_exact_photo import exact_photo_proof
+from .private_pilot_photo_scope import _identifier
+from .private_pilot_route import RouteBinding
 
 
 @dataclass(frozen=True)
@@ -20,14 +20,11 @@ class PhotoDispatch:
     route: RouteBinding
 
 
-def _approved(db, family_id, job_id, prepared, decision):
-    bound = photo_binding(db, job_id)
-    if bound is None or bound.family_id != family_id or current_scope(db, *bound.purpose_key()) is None:
+def _approved(db, family_id, job_id, prepared, decision, purpose):
+    proof = exact_photo_proof(db, job_id, prepared, purpose=purpose, boundary="dispatch")
+    if proof is None or proof.binding.family_id != family_id or proof.decision != decision:
         return None
-    current = db.get(ProviderConfig, 1, populate_existing=True)
-    grant = db.get(PrivatePilotGrant, family_id, populate_existing=True)
-    route = photo_route(bound.purpose, prepared, current) if current else None
-    return (route, bound) if matches_photo_decision(grant, decision, route) else None
+    return proof.route, proof.binding
 
 
 def claim_dispatch(family_id, job_id, prepared, decision, *, image_bytes, quote, expected_purpose):
@@ -43,7 +40,7 @@ def claim_dispatch(family_id, job_id, prepared, decision, *, image_bytes, quote,
             or type(quote.get("reserved_micros")) is not int):
         return None
     with DB() as db:
-        approval = _approved(db, family_id, job_id, prepared, decision)
+        approval = _approved(db, family_id, job_id, prepared, decision, expected_purpose)
     if approval is None:
         return None
     route, bound = approval
@@ -58,22 +55,23 @@ def claim_dispatch(family_id, job_id, prepared, decision, *, image_bytes, quote,
 
 
 def ready_to_send(dispatch, prepared, *, image_bytes):
-    if not isinstance(dispatch, PhotoDispatch):
+    if (not isinstance(dispatch, PhotoDispatch)
+            or not photo_attempt_ready(dispatch.attempt, image_bytes=image_bytes)):
         return False
+    # Keep the protected decision and exact source check last, as close to the
+    # HTTP call as possible. No database lock is kept over a provider call; a
+    # stop during an already-starting request can still incur cost.
     with DB() as db:
-        approval = _approved(db, dispatch.attempt.family_id, dispatch.attempt.job_id, prepared, dispatch.decision)
-    # No database lock is kept over a provider call. This is a linearization
-    # boundary; a stop during an already-starting request can still incur cost.
-    return (approval == (dispatch.route, dispatch.attempt.source)
-            and photo_attempt_ready(dispatch.attempt, image_bytes=image_bytes))
-
+        approval = _approved(db, dispatch.attempt.family_id, dispatch.attempt.job_id, prepared,
+                             dispatch.decision, dispatch.attempt.purpose)
+    return approval == (dispatch.route, dispatch.attempt.source)
 
 def lock_dispatch_result(db, dispatch, prepared):
     """Use from the result write transaction before any other row lock."""
     if not isinstance(dispatch, PhotoDispatch) or not lock_photo_result(db, dispatch.attempt):
         return False
     return _approved(db, dispatch.attempt.family_id, dispatch.attempt.job_id, prepared,
-                     dispatch.decision) == (dispatch.route, dispatch.attempt.source)
+                     dispatch.decision, dispatch.attempt.purpose) == (dispatch.route, dispatch.attempt.source)
 
 
 @dataclass

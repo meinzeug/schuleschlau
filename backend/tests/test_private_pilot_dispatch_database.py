@@ -7,8 +7,10 @@ from schulpilot import private_pilot_calls as calls
 from schulpilot import private_pilot_dispatch as dispatch
 from schulpilot.db import DB, FamilyTrial, Job, PrivatePilotCall, PrivatePilotGrant, ProviderConfig, now
 from schulpilot.model_routing import policy_hash, select_route
-from schulpilot.private_pilot_decision import PhotoDecision
+from schulpilot.private_pilot_decision import PhotoDecision, matches_photo_decision
+from schulpilot.private_pilot_exact_photo import ExactPhotoProof
 from schulpilot.private_pilot_photo_scope import PhotoBinding
+from schulpilot.private_pilot_policy import current_scope
 from schulpilot.private_pilot_route import photo_route
 from test_model_routing import setup_policy
 from test_pilot_trial_preview import candidate  # noqa: F401
@@ -16,6 +18,21 @@ from test_pilot_trial_preview import candidate  # noqa: F401
 IMAGE = b"artificial image"
 JOB = "b" * 32
 FIRST, SECOND = "notebook_first_read", "notebook_countercheck"
+
+
+def _composition_proof(db, job_id, prepared, *, purpose, boundary, bindings, decision):
+    """Use a synthetic lineage binding here; the separate wire test uses real lineage."""
+    assert boundary == "dispatch"
+    job = db.get(Job, job_id, populate_existing=True)
+    source = bindings.get(job_id)
+    if (job is None or job.status != "running" or source is None or source.purpose != purpose
+            or current_scope(db, *source.purpose_key()) is None):
+        return None
+    route = photo_route(purpose, prepared, db.get(ProviderConfig, 1, populate_existing=True))
+    grant = db.get(PrivatePilotGrant, source.family_id, populate_existing=True)
+    if not matches_photo_decision(grant, decision, route):
+        return None
+    return ExactPhotoProof(decision, source, route)
 
 
 @pytest.mark.parametrize("reason", ["operator_stop", "route_revision", "job_cancelled", "valid"])
@@ -47,8 +64,10 @@ def test_dispatch_with_real_accounting_refuses_late_change(candidate, monkeypatc
     binding = PhotoBinding(family, child, FIRST, "2"*32, 1, hashlib.sha256(IMAGE).hexdigest())
     # Earlier source-lineage integration tests exercise the real binding
     # query; this fixture isolates its composition with real grant/accounting.
-    for module in (calls, dispatch):
-        monkeypatch.setattr(module, "photo_binding", lambda _db, job: binding if job == JOB else None)
+    monkeypatch.setattr(calls, "photo_binding", lambda _db, job: binding if job == JOB else None)
+    monkeypatch.setattr(dispatch, "exact_photo_proof", lambda db, job, prepared, **kwargs: _composition_proof(
+        db, job, prepared, bindings={JOB: binding}, decision=decision, **kwargs,
+    ))
     quote = {"projected_micros": 8765, "reserved_micros": first.reserve_micros}
     # The first-read job must not be charged when entered as a countercheck.
     assert dispatch.claim_dispatch(
@@ -135,8 +154,10 @@ def test_exactly_two_scoped_photo_transports_without_replay(candidate, monkeypat
 
     # Keep route, grants, billing and transport real; only source binding and
     # network data are synthetic in this accounting-focused test.
-    for module in (calls, dispatch):
-        monkeypatch.setattr(module, "photo_binding", lambda _db, job: bindings.get(job))
+    monkeypatch.setattr(calls, "photo_binding", lambda _db, job: bindings.get(job))
+    monkeypatch.setattr(dispatch, "exact_photo_proof", lambda db, job, prepared, **kwargs: _composition_proof(
+        db, job, prepared, bindings=bindings, decision=decision, **kwargs,
+    ))
     for index, (job, route, settings) in enumerate(zip(ids[:2], routes, proposed, strict=True)):
         transport = dispatch.PhotoTransport(family, job, decision)
         args = {"image_bytes": IMAGE, "countercheck": bool(index),
