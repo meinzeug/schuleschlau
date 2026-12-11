@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from .db import DB, Job
 from .private_pilot_calls import _Attempt, claim_photo_attempt, lock_photo_result, photo_attempt_ready
 from .private_pilot_decision import PhotoDecision
-from .private_pilot_exact_photo import exact_photo_proof
+from .private_pilot_photo_reservation import approved_photo_reservation
 from .private_pilot_photo_scope import _identifier
 from .private_pilot_route import RouteBinding
 
@@ -21,7 +21,7 @@ class PhotoDispatch:
 
 
 def _approved(db, family_id, job_id, prepared, decision, purpose):
-    proof = exact_photo_proof(db, job_id, prepared, purpose=purpose, boundary="dispatch")
+    proof = approved_photo_reservation(db, job_id, prepared, purpose=purpose, boundary="dispatch")
     if proof is None or proof.binding.family_id != family_id or proof.decision != decision:
         return None
     return proof.route, proof.binding

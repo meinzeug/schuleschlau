@@ -21,7 +21,7 @@ from schulpilot.db import (
     now,
 )
 from schulpilot.material_review import KEY, VERSION, policy
-from schulpilot.model_routing import policy_hash, select_route
+from schulpilot.model_routing import policy_hash, select_route, selection
 from schulpilot.private_pilot_decision import PhotoDecision
 from schulpilot.private_pilot_exact_photo import FIRST, SECOND, exact_photo_proof, submitted_photo_evidence
 from schulpilot.private_pilot_photo_scope import photo_binding
@@ -210,6 +210,14 @@ def test_real_wire_refuses_missing_or_replaced_record_after_claim(exact_photo_sc
     args = {"image_bytes": IMAGE, "quote": {
         "projected_micros": 1, "reserved_micros": first.reserve_micros,
     }, "expected_purpose": FIRST}
+    assert dispatch.claim_dispatch(decision.family_id, WORK, prepared, decision, **args) is None
+    with DB.begin() as db:
+        assert db.get(PrivatePilotCall, WORK) is None
+        db.add(Usage(family_id=decision.family_id, child_id=decision.child_id, job_id=WORK,
+                     provider=prepared.provider, model=prepared.model, config_revision=prepared.revision,
+                     function="extract", reserved_micros=first.reserve_micros, bucket_ids=[],
+                     route_snapshot=selection(prepared),
+                     reservation_key=policy_hash([decision.family_id, decision.child_id, WORK, "extract"])))
     write_record(replace(decision, evidence_digest=WRONG))
     assert dispatch.claim_dispatch(decision.family_id, WORK, prepared, decision, **args) is None
     with DB() as db:

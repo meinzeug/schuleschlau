@@ -5,8 +5,9 @@ from dataclasses import replace
 import pytest
 from schulpilot import private_pilot_calls as calls
 from schulpilot import private_pilot_dispatch as dispatch
-from schulpilot.db import DB, FamilyTrial, Job, PrivatePilotCall, PrivatePilotGrant, ProviderConfig, now
-from schulpilot.model_routing import policy_hash, select_route
+from schulpilot import private_pilot_photo_reservation as reservation
+from schulpilot.db import DB, FamilyTrial, Job, PrivatePilotCall, PrivatePilotGrant, ProviderConfig, Usage, now
+from schulpilot.model_routing import policy_hash, select_route, selection
 from schulpilot.private_pilot_decision import PhotoDecision, matches_photo_decision
 from schulpilot.private_pilot_exact_photo import ExactPhotoProof
 from schulpilot.private_pilot_photo_scope import PhotoBinding
@@ -35,6 +36,13 @@ def _composition_proof(db, job_id, prepared, *, purpose, boundary, bindings, dec
     return ExactPhotoProof(decision, source, route)
 
 
+def _reserve_for_fixture(db, family, child, job, prepared, route):
+    db.add(Usage(family_id=family, child_id=child, job_id=job, provider=prepared.provider,
+                 model=prepared.model, config_revision=prepared.revision, function="extract",
+                 reserved_micros=route.reserve_micros, bucket_ids=[], route_snapshot=selection(prepared),
+                 reservation_key=policy_hash([family, child, job, "extract"])))
+
+
 @pytest.mark.parametrize("reason", ["operator_stop", "route_revision", "job_cancelled", "valid"])
 def test_dispatch_with_real_accounting_refuses_late_change(candidate, monkeypatch, reason):  # noqa: F811
     request, _, _ = candidate
@@ -61,12 +69,13 @@ def test_dispatch_with_real_accounting_refuses_late_change(candidate, monkeypatc
             budget_micros=decision.budget_micros, decision_digest=decision.digest()))
         db.add(Job(id=JOB, child_id=child, kind="extract", payload={},
                    status="running", idempotency="synthetic-pilot-writer"))
+        _reserve_for_fixture(db, family, child, JOB, prepared, first)
     binding = PhotoBinding(family, child, FIRST, "2"*32, 1, hashlib.sha256(IMAGE).hexdigest())
     # Earlier source-lineage integration tests exercise the real binding
     # query; this fixture isolates its composition with real grant/accounting.
     monkeypatch.setattr(calls, "photo_binding", lambda _db, job: binding if job == JOB else None)
-    monkeypatch.setattr(dispatch, "exact_photo_proof", lambda db, job, prepared, **kwargs: _composition_proof(
-        db, job, prepared, bindings={JOB: binding}, decision=decision, **kwargs,
+    monkeypatch.setattr(reservation, "exact_photo_proof", lambda db, job, prepared, *, purpose, boundary, load_record: _composition_proof(
+        db, job, prepared, bindings={JOB: binding}, decision=decision, purpose=purpose, boundary=boundary,
     ))
     quote = {"projected_micros": 8765, "reserved_micros": first.reserve_micros}
     # The first-read job must not be charged when entered as a countercheck.
@@ -151,12 +160,14 @@ def test_exactly_two_scoped_photo_transports_without_replay(candidate, monkeypat
         for job in ids:
             db.add(Job(id=job, child_id=child, kind="extract", payload={},
                        status="running", idempotency=f"synthetic-photo-{job}"))
+        for job, prepared, route in zip(ids, (*proposed, proposed[-1]), (*routes, second), strict=True):
+            _reserve_for_fixture(db, family, child, job, prepared, route)
 
     # Keep route, grants, billing and transport real; only source binding and
     # network data are synthetic in this accounting-focused test.
     monkeypatch.setattr(calls, "photo_binding", lambda _db, job: bindings.get(job))
-    monkeypatch.setattr(dispatch, "exact_photo_proof", lambda db, job, prepared, **kwargs: _composition_proof(
-        db, job, prepared, bindings=bindings, decision=decision, **kwargs,
+    monkeypatch.setattr(reservation, "exact_photo_proof", lambda db, job, prepared, *, purpose, boundary, load_record: _composition_proof(
+        db, job, prepared, bindings=bindings, decision=decision, purpose=purpose, boundary=boundary,
     ))
     for index, (job, route, settings) in enumerate(zip(ids[:2], routes, proposed, strict=True)):
         transport = dispatch.PhotoTransport(family, job, decision)

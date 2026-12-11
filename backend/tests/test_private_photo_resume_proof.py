@@ -24,7 +24,7 @@ from schulpilot.db import (
     now,
 )
 from schulpilot.main import app
-from schulpilot.model_routing import policy_hash, select_route
+from schulpilot.model_routing import policy_hash, select_route, selection
 from schulpilot.private_pilot_decision import PhotoDecision
 from schulpilot.private_pilot_photo_preflight import (
     FIRST,
@@ -214,6 +214,52 @@ def test_exact_original_run_can_be_reviewed_after_ordinary_access_stop(household
                 assert exact_photo_proof(db, test_job_id, prepared, purpose=SECOND,
                                          boundary="reservation") is None
                 assert exact_photo_proof(db, test_job_id, prepared, purpose=FIRST, boundary="dispatch") is None
+
+                from schulpilot.private_pilot_photo_reservation import approved_photo_reservation
+
+                def checked():
+                    return approved_photo_reservation(
+                        db, test_job_id, prepared, purpose=FIRST, boundary="reservation",
+                    )
+
+                assert checked() is None
+                usage = Usage(family_id=family_id, child_id=child["id"], job_id=test_job_id,
+                              provider=prepared.provider, model=prepared.model, config_revision=prepared.revision,
+                              function="extract", reserved_micros=proof.first.reserve_micros, bucket_ids=[],
+                              route_snapshot=selection(prepared),
+                              reservation_key=policy_hash([family_id, child["id"], test_job_id, "extract"]))
+                db.add(usage)
+                db.flush()
+                assert checked() == exact
+                duplicate = Usage(family_id=family_id, child_id=child["id"], job_id=test_job_id,
+                                  provider=prepared.provider, model=prepared.model, config_revision=prepared.revision,
+                                  function="extract", reserved_micros=proof.first.reserve_micros, bucket_ids=[],
+                                  route_snapshot=selection(prepared))
+                db.add(duplicate)
+                db.flush()
+                assert checked() is None
+                db.delete(duplicate)
+                db.flush()
+                assert checked() == exact
+                usage.settlement_version = 1
+                db.flush()
+                assert checked() is None
+                usage.settlement_version = 0
+                usage.status = "failed"
+                db.flush()
+                assert checked() is None
+                usage.status = "reserved"
+                usage.reserved_micros -= 1
+                db.flush()
+                assert checked() is None
+                usage.reserved_micros += 1
+                usage.route_snapshot = {**selection(prepared), "tier": "sol"}
+                db.flush()
+                assert checked() is None
+                usage.route_snapshot = selection(prepared)
+                usage.reservation_key = "0"*64
+                db.flush()
+                assert checked() is None
                 trial.rollback()
             assert db.get(Job, test_job_id) is None
             assert db.get(SchoolDay, day_id).preparation == saved
