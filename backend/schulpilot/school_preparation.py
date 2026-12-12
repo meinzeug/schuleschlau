@@ -245,7 +245,15 @@ def validate_job(db, job):
     state = _state(day)
     if state.get("run_id") != job.payload["preparation_id"] or state.get("job_id") != job.id:
         raise ProviderError("Dieser Vorbereitungsauftrag ist nicht mehr aktuell.")
-    child, family = authority(db, day, state)
+    child, family = _submission_identity(db, day, state)
+    if job.kind == "package":
+        from .private_pilot_package_worker import enforce_package_job_access
+
+        enforce_package_job_access(db, family, job)
+    else:
+        from .private_pilot_first_photo_admission import enforce_photo_job_access
+
+        enforce_photo_job_access(db, family, job)
     _check_sources(db, day, state)
     index = job.payload.get("package_partition")
     if index is not None:
@@ -979,17 +987,40 @@ def _advance(db, day):
 
 
 def advance(day_id):
+    """Keep automatic photo checks recoverable without dispatching from HTTP."""
+    from .private_pilot_photo_tick import PhotoTick, tick_private_photo
+
+    def private_step():
+        with DB.begin() as db:
+            day = db.get(SchoolDay, day_id)
+            before = _state(day) if day is not None else None
+            return before, tick_private_photo(db, day_id) if before else PhotoTick.ORDINARY
+
+    before, private = private_step()
+    if private is not PhotoTick.ORDINARY:
+        return private is PhotoTick.QUEUED
+    changed = _advance_ordinary(day_id, expected=before)
+    if changed == "access_changed":
+        # The exact private reservation requires the durable blocked source
+        # and a fresh transaction; never fall back to ordinary paid access.
+        _, private = private_step()
+        return private is PhotoTick.QUEUED
+    return changed
+
+
+def _advance_ordinary(day_id, *, expected):
     """Recoverable after restart; never retries a failed provider job."""
-    run_id = None
+    before = None
     try:
         with DB.begin() as db:
             day = db.get(SchoolDay, day_id)
             if not day or (day.preparation or {}).get("status") != "processing":
                 return
-            run_id = day.preparation.get("run_id")
             if not db.execute(update(Child).where(Child.id == day.child_id).values(grade=Child.grade)).rowcount:
                 return
             db.refresh(day)
+            if _state(day) != expected:
+                return
             before = _state(day)
             _advance(db, day)
             return before != _state(day)
@@ -1011,12 +1042,14 @@ def advance(day_id):
             db.execute(update(Child).where(Child.id == day.child_id).values(grade=Child.grade))
             db.refresh(day)
             state = _state(day)
-            if state.get("run_id") == run_id and state.get("status") == "processing":
+            if before is not None and state == before and state.get("status") == "processing":
                 from .job_failures import failure_code
 
                 if state.get("package_plan") and not _current_plan(db, day, db.get(Child, day.child_id), state):
                     _clear_parts(state)
-                _write(day, state, status="blocked", error=message[:500], error_code=failure_code(error))
+                code = failure_code(error)
+                _write(day, state, status="blocked", error=message[:500], error_code=code)
+                return "access_changed" if code == "access_changed" else None
 
 
 def advance_one():
@@ -1039,7 +1072,10 @@ def advance_one():
     for _, day_id in rows:
         changed = advance(day_id) or changed
     changed = advance_auto_rounds_one() or changed
-    return changed
+    from .private_pilot_photo_tick import resume_private_photo
+
+    with DB.begin() as db:
+        return resume_private_photo(db) or changed
 
 
 def advance_auto_rounds(day_id):

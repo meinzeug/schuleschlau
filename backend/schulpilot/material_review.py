@@ -83,7 +83,7 @@ def origin(db, principal, child):
     }
 
 
-def authority(db, child_id, value):
+def authority(db, child_id, value, *, photo_job=None, countercheck=False):
     from .commerce import usage_terms
 
     if (
@@ -112,7 +112,14 @@ def authority(db, child_id, value):
     if child.family_id != value.get("family_id"):
         raise ProviderError("Die Familienberechtigung für diese Fotos wurde geändert.")
     family = db.get(Family, child.family_id)
-    usage_terms(db, family, enforce=True)
+    if photo_job is None:
+        usage_terms(db, family, enforce=True)
+    else:
+        from .private_pilot_first_photo_admission import enforce_photo_job_access
+
+        from .private_pilot_exact_photo import FIRST, SECOND
+
+        enforce_photo_job_access(db, family, photo_job, purpose=SECOND if countercheck else FIRST)
     return child, family
 
 
@@ -136,7 +143,7 @@ def validate_first(db, job):
         return
     if job.kind != "extract" or job.payload.get(KEY):
         raise ProviderError("Die automatische Seitenprüfung ist nicht an eine erste Fotoerkennung gebunden.")
-    authority(db, job.child_id, value)
+    authority(db, job.child_id, value, photo_job=job)
     _validate_reprocessed_copy(db, job, value)
     material = db.get(Material, job.payload.get("material_id"))
     if (
@@ -192,7 +199,7 @@ def guard(db, job, *, reserved=True):
         or type(job.payload.get("material_revision")) is not int
     ):
         raise ProviderError("Die zweite Seitenprüfung besitzt keine gültige Herkunft.")
-    child, family = authority(db, job.child_id, value.get("origin"))
+    child, family = authority(db, job.child_id, value.get("origin"), photo_job=job, countercheck=True)
     material = db.get(Material, job.payload.get("material_id"), populate_existing=True)
     first = db.get(Job, value.get("first_job_id"))
     snapshot = db.get(SourceRevision, value.get("snapshot_id"))
@@ -225,8 +232,9 @@ def guard(db, job, *, reserved=True):
         raise ProviderError("Foto oder Abschrift wurden seit der zweiten Prüfanforderung geändert.")
     _validate_reprocessed_copy(db, first, value["origin"])
     if job.payload.get("preparation_id"):
-        from .school_preparation import _check_sources, _state
-        from .school_preparation import authority as day_authority
+        from .private_pilot_exact_photo import SECOND
+        from .private_pilot_first_photo_admission import enforce_photo_job_access
+        from .school_preparation import _check_sources, _state, _submission_identity
 
         day = db.get(SchoolDay, job.payload.get("school_day_id"))
         state = _state(day) if day else {}
@@ -240,7 +248,8 @@ def guard(db, job, *, reserved=True):
             or state.get("status") != "processing"
         ):
             raise ProviderError("Die zweite Seitenprüfung gehört nicht mehr zu dieser Fotoabgabe.")
-        day_authority(db, day, state)
+        _, original_family = _submission_identity(db, day, state)
+        enforce_photo_job_access(db, original_family, job, purpose=SECOND)
         _check_sources(db, day, state)
     if reserved:
         from .model_routing import job_config, policy_hash
@@ -840,6 +849,16 @@ def process(job_id):
 
             lock_sender_after_child(db, actor["user_id"], actor["session_id"])
             material, snapshot, _, family = guard(db, job)
+            private_second_without_tariff = False
+            if private_photo is not None:
+                from .private_pilot_exact_photo import SECOND
+                from .private_pilot_first_photo_admission import checked_staged_photo
+                from .schulbuddy import lock_installation_for_commit, lock_provider_for_commit
+
+                lock_provider_for_commit(db)
+                lock_installation_for_commit(db)
+                material, snapshot, _, family = guard(db, job)
+                private_second_without_tariff = checked_staged_photo(db, job, family.id, purpose=SECOND) is not None
             if not _source_units_unchanged(db, job, locked_units):
                 raise ProviderError("Zu dieser Heftseite ist eine neue Runde hinzugekommen. Bitte die Seite erneut prüfen.")
             current_image = read(material.path)
@@ -913,7 +932,8 @@ def process(job_id):
                 settle(db, usage, result)
                 lock_installation_for_commit(db)
             db.flush()
-            authority(db, job.child_id, job.payload[KEY]["origin"])
+            if not private_second_without_tariff:
+                authority(db, job.child_id, job.payload[KEY]["origin"])
             from .worker import check_extract_publication
 
             check_extract_publication(db, job, bool(material.synthetic and material.fixture_id and family.synthetic))

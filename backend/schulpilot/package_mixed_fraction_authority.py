@@ -16,8 +16,8 @@ from .visual_reference_models import VisualReference
 from .visual_references import digest, with_visual_context
 
 
-def _current(db, job, plan):
-    if (job.kind != "package" or job.status not in {"running", "completed"}
+def _current(db, job, plan, *, queued=False):
+    if (job.kind != "package" or job.status not in ({"queued"} if queued else {"running", "completed"})
             or type(job.payload.get("package_partition")) is not int or job.payload["package_partition"] != 0
             or job.payload.get("package_plan_digest") != plan.get("digest") or len(plan.get("parts", [])) != 1):
         raise ValueError(ERROR)
@@ -61,12 +61,12 @@ def recheck_current(db, job, plan, receipt):
     return recheck(receipt, payload, **authority)
 
 
-def source_probe_current(db, job, plan, *, expected_entry=None):
+def source_probe_current(db, job, plan, *, expected_entry=None, queued=False):
     """Project the only supported source-probe allocation from current DB state."""
     from .package_mixed_fraction_plan import prepare as prepare_probe
     from .package_prepared_graphics import _digest
 
-    payload, authority = _current(db, job, plan)
+    payload, authority = _current(db, job, plan, queued=queued)
     entry = authority.get("learning_entry")
     if expected_entry is not None and expected_entry != entry:
         raise ValueError(ERROR)

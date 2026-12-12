@@ -93,12 +93,8 @@ def _unique_pairs(pairs):
     return result
 
 
-def decode_operator_record(raw, grant):
-    """Match one bounded record from protected operator storage, never request JSON.
-
-    This reads no file, grants no access and never overrides session, source,
-    route or accounting checks. The caller must enforce storage provenance.
-    """
+def _parse_operator_record(raw):
+    """Parse only the versioned format; this does not establish authority."""
     if type(raw) is not bytes or not 0 < len(raw) <= 1024:
         return None
     try:
@@ -114,6 +110,15 @@ def decode_operator_record(raw, grant):
         approval = record_type(**values)
     except (ValueError, RecursionError):
         return None
+    return approval if approval.digest() is not None else None
+
+
+def decode_operator_record(raw, grant):
+    """Match one bounded record from protected operator storage, never request JSON.
+
+    This grants no access and never overrides session, source or cost checks.
+    """
+    approval = _parse_operator_record(raw)
     return approval if _matching_grant(grant, approval) else None
 
 

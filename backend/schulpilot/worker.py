@@ -673,9 +673,14 @@ def _process(job_id):
 
                     raise ProviderError(INVALID, code="invalid_output")
             if not synthetic or fixture:
-                from .commerce import usage_terms
+                if job.kind == "package":
+                    from .private_pilot_package_worker import enforce_package_job_access
 
-                usage_terms(db, family, enforce=True)
+                    enforce_package_job_access(db, family, job)
+                else:
+                    from .private_pilot_first_photo_admission import enforce_photo_job_access
+
+                    enforce_photo_job_access(db, family, job)
             if job.kind == "extract":
                 from .private_pilot_worker import prepare_transport
 
@@ -769,6 +774,21 @@ def _process(job_id):
                 lock_publication_session(db, job)
             validate_submission_authority(db, job)
             validate_first(db, job)
+            private_first_without_tariff = False
+            if private_photo is not None:
+                from .private_pilot_first_photo_admission import checked_staged_first_photo
+                from .schulbuddy import lock_installation_for_commit, lock_provider_for_commit
+
+                # The exact private proof requires running/reserved. Hold the
+                # original publication locks and validate before mutating it.
+                lock_provider_for_commit(db)
+                lock_installation_for_commit(db)
+                validate_job(db, job)
+                validate_first(db, job)
+                check_extract_publication(db, job, fixture)
+                private_first_without_tariff = checked_staged_first_photo(
+                    db, job, db.get(Child, job.child_id).family_id,
+                ) is not None
             from .material_actions import validate_reprocess_job
 
             validate_reprocess_job(db, job)
@@ -1135,8 +1155,9 @@ def _process(job_id):
                         settle(db, usage, result)
                     lock_installation_for_commit(db)
                 db.flush()
-                validate_first(db, job)
-                validate_job(db, job)
+                if not private_first_without_tariff:
+                    validate_first(db, job)
+                    validate_job(db, job)
                 check_extract_publication(db, job, fixture)
             elif usage:
                 settle(db, usage, result)

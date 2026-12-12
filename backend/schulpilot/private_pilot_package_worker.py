@@ -1,6 +1,11 @@
 """Private pilot finishes its single Math package in one result transaction."""
-from .db import Job, PrivatePilotGrant, SchoolDay
+from fastapi import HTTPException
+
+from .commerce import usage_terms
+from .db import Family, Job, PrivatePilotGrant, SchoolDay
 from .private_pilot_credential import operator_record
+from .private_pilot_decision import decode_operator_record
+from .private_pilot_package_admission import checked_staged_package
 from .private_pilot_package_selection import PrivatePackageNotPermitted, select_package
 from .private_pilot_package_transport import PackageTransport
 from .private_pilot_policy import current_scope
@@ -20,6 +25,14 @@ def prepare(db, job_id):
     except PrivatePackageNotPermitted:
         raise unavailable() from None
     return PackageTransport(selected) if selected is not None else None
+
+
+def enforce_package_job_access(db, family, job):
+    try:
+        usage_terms(db, family, enforce=True)
+    except HTTPException as error:
+        if error.status_code != 403 or checked_staged_package(db, family, job, load_record=operator_record) is None:
+            raise
 
 
 def publication_job(db, job_id, prepared, transport, result):
@@ -50,7 +63,12 @@ def lock_result_authority(db, job, prepared, transport, result):
 
 def finish(db, job, transport):
     """Publish instead of committing an intermediate, later-visible result."""
-    from .school_preparation import _advance_parts, _check_sources, _state, authority
+    from .school_preparation import (
+        _advance_parts,
+        _check_sources,
+        _state,
+        _submission_identity,
+    )
     from .schulbuddy import lock_installation_for_commit
 
     selected = transport.selected
@@ -72,8 +90,13 @@ def finish(db, job, transport):
             or state.get("package_publications")):
         raise unavailable()
     lock_installation_for_commit(db)
-    child, family = authority(db, day, state)
+    child, family = _submission_identity(db, day, state)
     if (child.id, family.id) != (bound.source.child_id, bound.family_id):
+        raise unavailable()
+    if not isinstance(family, Family):
+        raise unavailable()
+    grant = db.get(PrivatePilotGrant, bound.family_id, populate_existing=True)
+    if decode_operator_record(operator_record(), grant) != selected.decision:
         raise unavailable()
     _check_sources(db, day, state)
     _advance_parts(db, day, child, family, state, job, arm_rounds=False)
