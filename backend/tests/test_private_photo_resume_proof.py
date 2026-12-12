@@ -176,9 +176,38 @@ def test_exact_original_run_can_be_reviewed_after_ordinary_access_stop(household
 
         assert draft_first_photo_admission(db, "invalid", family_id) is None
         draft = draft_first_photo_admission(db, day_id, family_id)
+        from schulpilot.private_pilot_first_photo_admission import stage_first_photo_admission
+
+        if reason != "valid":
+            assert stage_first_photo_admission(db, day_id, family_id) is None
         if reason == "valid":
             saved = db.get(SchoolDay, day_id).preparation
             assert draft is not None and draft.proof == proof
+            with db.begin_nested() as staged:
+                new_id = stage_first_photo_admission(db, day_id, family_id)
+                assert new_id is not None
+                assert db.get(SchoolDay, day_id).preparation["job_id"] == new_id
+                assert db.get(Job, new_id).payload == draft.payload()
+                assert db.scalar(select(Usage).where(Usage.job_id == new_id)).reserved_micros == proof.first.reserve_micros
+                assert stage_first_photo_admission(db, day_id, family_id) is None
+                staged.rollback()
+            assert db.get(Job, new_id) is None
+            assert db.scalar(select(Usage).where(Usage.job_id == new_id)) is None
+            assert db.get(SchoolDay, day_id).preparation == saved
+            withdrawn_after_staging = False
+
+            def withdraw_when_usage_exists():
+                nonlocal withdrawn_after_staging
+                if db.scalar(select(Usage.id).where(Usage.family_id == family_id)) is not None:
+                    withdrawn_after_staging = True
+                    return None
+                return credential.read_bytes()
+
+            assert stage_first_photo_admission(db, day_id, family_id, load_record=withdraw_when_usage_exists) is None
+            assert withdrawn_after_staging
+            assert db.get(SchoolDay, day_id).preparation == saved
+            assert db.scalar(select(func.count()).select_from(Job)) == 0
+            assert db.scalar(select(func.count()).select_from(Usage)) == 0
             assert draft.idempotency == f"prepare:{run_id}:extract:{page['id']}"
             assert draft.payload() == {
                 "material_id": page["id"], "material_revision": proof.revision,
@@ -288,3 +317,30 @@ def test_exact_original_run_can_be_reviewed_after_ordinary_access_stop(household
                 with DB() as competing, pytest.raises(OperationalError) as err:
                     competing.scalar(select(model).where(predicate).with_for_update(nowait=True))
                 assert err.value.orig.sqlstate == "55P03"
+
+
+    if is_postgresql and reason == "valid":
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Event
+
+        started = Event()
+
+        def competing_admission():
+            with DB.begin() as competing:
+                assert competing.scalar(select(func.count()).select_from(Job)) == 0
+                assert competing.scalar(select(func.count()).select_from(Usage)) == 0
+                started.set()
+                return stage_first_photo_admission(competing, day_id, family_id)
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with DB.begin() as writer:
+                committed_id = stage_first_photo_admission(writer, day_id, family_id)
+                assert committed_id
+                attempt = pool.submit(competing_admission)
+                assert started.wait(5)
+            assert attempt.result(timeout=10) is None
+        with DB() as verify:
+            assert verify.get(SchoolDay, day_id).preparation["job_id"] == committed_id
+            assert verify.scalar(select(func.count()).select_from(Job)) == 1
+            assert verify.scalar(select(func.count()).select_from(Usage)) == 1
+            assert verify.scalar(select(func.count()).select_from(PrivatePilotCall)) == 0
