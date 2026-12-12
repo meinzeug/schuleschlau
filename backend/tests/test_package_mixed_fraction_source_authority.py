@@ -16,7 +16,11 @@ def current_inputs(monkeypatch, *, mode="source_probe", count=5):
     auth = {"day_id": DAY, "day_revision": 3, "source_revisions": {MID: 2}, "reference_digest": "9" * 64,
             "question_count": count, "learning_entry": {"units": [{"group_id": "g1", "subject": "Mathematik",
                 "prefix": "math", "allocation_version": 2, "entry_mode": mode, "probes": []}]}}
-    monkeypatch.setattr(authority, "_current", lambda *_: (value, auth))
+
+    def fake_current(db, job, plan, *, queued=False):
+        return value, auth
+
+    monkeypatch.setattr(authority, "_current", fake_current)
     return value, auth
 
 
