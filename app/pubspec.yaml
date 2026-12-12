@@ -1,7 +1,7 @@
 name: schulpilot
 description: SchuleSchlau – gemeinsam lernen, den Überblick behalten.
 publish_to: none
-version: 1.38.187+342
+version: 1.38.188+343
 environment:
   sdk: '>=3.13.5 <4.0.0'
 dependencies:
