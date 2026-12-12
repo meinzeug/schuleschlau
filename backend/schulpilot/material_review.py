@@ -115,9 +115,8 @@ def authority(db, child_id, value, *, photo_job=None, countercheck=False):
     if photo_job is None:
         usage_terms(db, family, enforce=True)
     else:
-        from .private_pilot_first_photo_admission import enforce_photo_job_access
-
         from .private_pilot_exact_photo import FIRST, SECOND
+        from .private_pilot_first_photo_admission import enforce_photo_job_access
 
         enforce_photo_job_access(db, family, photo_job, purpose=SECOND if countercheck else FIRST)
     return child, family
