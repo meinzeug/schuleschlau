@@ -100,3 +100,32 @@ def test_malformed_policy_or_selection_returns_no_binding(target):
     else:
         request._selected_route = ["malformed"]
     assert photo_route(FIRST, request, cfg) is None
+
+
+@pytest.mark.parametrize(("function", "tier", "purpose"), [
+    ("extract", "luna", FIRST), ("extract", "sol", SECOND), ("package", "luna", "notebook_package"),
+])
+def test_private_reservation_enforces_eur_cap_with_fees_without_changing_normal_route(function, tier, purpose):
+    from schulpilot.ai_accounting import eur_amount
+    from schulpilot.model_routing import selection
+    from schulpilot.private_pilot_route import package_route
+
+    cfg = configs()
+    cfg.reserve_micros = 4_000_000
+    cfg.routing_policy["routes"][tier]["reserve_micros"] = 3_617_499
+    budget = cfg.routing_policy["budget"]
+    budget.update(eur_per_usd="0.924", fee_reserve_bps=800)
+    snapshot = {"policy_hash": policy_hash(cfg.routing_policy), "tier": tier, "reason": "pilot_preflight"}
+    confined = select_route(cfg, function, snapshot=snapshot)
+    normal = select_route(cfg, function, snapshot={**snapshot, "reason": "reserved_route"})
+    get_route = package_route if function == "package" else lambda x, y: photo_route(purpose, x, y)
+    assert normal.reserve_micros == 3_617_499
+    assert eur_amount(normal.reserve_micros, budget, reserve=True) > 3_600_000
+    assert eur_amount(confined.reserve_micros, budget, reserve=True) <= 3_600_000
+    assert eur_amount(confined.reserve_micros + 1, budget, reserve=True) > 3_600_000
+    assert cfg.routing_policy["routes"][tier]["reserve_micros"] == 3_617_499
+    assert (confined.model, confined.max_output_tokens) == (normal.model, normal.max_output_tokens)
+    assert get_route(normal, cfg) is None
+    assert get_route(confined, cfg).reserve_micros == confined.reserve_micros
+    replayed = select_route(cfg, function, snapshot=selection(confined))
+    assert get_route(replayed, cfg) == get_route(confined, cfg)

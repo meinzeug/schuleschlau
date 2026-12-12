@@ -19,6 +19,10 @@ Tarife, Konten, frühere Runden, Elternrechte und allgemeine Anbietereinstellung
 - Ein kurzfristiger Datenbankkonflikt lässt die schon gespeicherte Prüfung
   stehen. Ein gescheiterter Anbieteraufruf wird nicht automatisch wiederholt.
   Ohne nachweislich gültige Freigabe und Kostenreserve wird nichts gesendet.
+  Pro Anfrage begrenzt der private Pfad die Reserve auf höchstens 3,60 Euro
+  einschließlich Wechselkurs und Gebührenpuffer. Die Begrenzung ist Teil der
+  exakten Routenbindung und ändert keine normalen Reservierungen. Die
+  Schätzung vor dem Versand und die tatsächliche Abrechnung bleiben getrennt.
 
 Die automatisierten Tests arbeiten mit künstlichen Fotos und fangen die
 Anbieteranfrage lokal ab. Sie sind kein Nachweis echter Anbieterleistung.

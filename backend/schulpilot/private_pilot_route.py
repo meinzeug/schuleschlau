@@ -4,7 +4,15 @@ from dataclasses import dataclass
 from fastapi import HTTPException
 from pydantic import ValidationError
 
-from .model_routing import enabled, policy_hash, select_route, selection, validate_ready
+from .ai_accounting import eur_amount
+from .model_routing import (
+    PRIVATE_NOTEBOOK_MAX_EUR_MICROS,
+    enabled,
+    policy_hash,
+    select_route,
+    selection,
+    validate_ready,
+)
 
 _TIER = {
     "notebook_first_read": "luna",
@@ -71,7 +79,9 @@ def _fixed_route(purpose, function, tier, prepared, current, *, image):
     if (actual != evidence or len(route["upstreams"]) != 1
             or not canonical.openrouter_require_zdr or canonical.model.endswith(":free")
             or (function == "package" and not canonical.structured_capable)
-            or type(canonical.reserve_micros) is not int or canonical.reserve_micros <= 0):
+            or type(canonical.reserve_micros) is not int or canonical.reserve_micros <= 0
+            or eur_amount(canonical.reserve_micros, evidence["budget"], reserve=True)
+            > PRIVATE_NOTEBOOK_MAX_EUR_MICROS):
         return None
     wire = {key: getattr(canonical, key) for key in _WIRE_FIELDS}
     if any(wire[key] != getattr(prepared, key) for key in _WIRE_FIELDS):

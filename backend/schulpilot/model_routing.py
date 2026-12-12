@@ -2,7 +2,7 @@
 
 import hashlib
 import json
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_FLOOR, Decimal, InvalidOperation
 from typing import Literal
 
 from fastapi import HTTPException
@@ -27,6 +27,8 @@ from .schemas import Strict
 ROUTING_VERSION = "school-2"
 ROUTING_REASONING_EFFORT = "medium"
 PROMPT_VERSION = "school-20261020-4"
+PRIVATE_NOTEBOOK_MAX_EUR_MICROS = 3_600_000
+_PRIVATE_NOTEBOOK_ROUTES = {("extract", "luna"), ("extract", "sol"), ("package", "luna")}
 
 
 class VisionBudget(Strict):
@@ -471,6 +473,15 @@ def select_route(config, function, features=None, snapshot=None):
                    + estimate.output_tokens * route.output_per_million_micros + 999_999) // 1_000_000
         if min(config.reserve_micros, route.reserve_micros) < minimum:
             raise HTTPException(503, "Die Bildkosten müssen vor der Erzeugung aktualisiert werden.")
+    reserve_micros = min(config.reserve_micros, route.reserve_micros)
+    # This reason is created by the protected notebook operator path and
+    # stored in its usage snapshot. Do not change ordinary reservations.
+    if reason == "pilot_preflight" and (function, tier) in _PRIVATE_NOTEBOOK_ROUTES:
+        fee = Decimal(1) + Decimal(policy.budget.fee_reserve_bps) / 10000
+        eur_factor = Decimal(policy.budget.eur_per_usd) * fee
+        capped_usd_micros = int((Decimal(PRIVATE_NOTEBOOK_MAX_EUR_MICROS) / eur_factor)
+                              .to_integral_value(rounding=ROUND_FLOOR))
+        reserve_micros = min(reserve_micros, capped_usd_micros)
     values = {c.name: getattr(config, c.name) for c in ProviderConfig.__table__.columns}
     selection = {
         "tier": tier, "reason": reason, "policy_hash": policy_hash(policy_data),
@@ -485,7 +496,7 @@ def select_route(config, function, features=None, snapshot=None):
         input_per_million_micros=route.input_per_million_micros,
         output_per_million_micros=route.output_per_million_micros,
         max_output_tokens=min(config.max_output_tokens, route.max_output_tokens),
-        reserve_micros=min(config.reserve_micros, route.reserve_micros),
+        reserve_micros=reserve_micros,
     )
     result = ProviderConfig(**values)
     result._selected_route = selection
