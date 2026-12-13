@@ -34,7 +34,7 @@ def prepare(payload, *, day_id, day_revision, source_revisions, reference_digest
             "explanation_steps": [_step(proof, explanation, solution=True)],
         })
     if learning_entry is not None:
-        questions = _respect_entry(learning_entry, group, questions)
+        questions = _respect_entry(learning_entry, group, questions, proofs)
     output = PackageOutput.model_validate({"units": [{
         "group_id": group, "subject": "Mathematik", "topic": "Unechte Brüche als gemischte Zahlen",
         "explanation": introduction, "explanation_steps": [_step(proofs[0], introduction, solution=False)],
@@ -53,7 +53,7 @@ def prepare(payload, *, day_id, day_revision, source_revisions, reference_digest
     return output, marker
 
 
-def _respect_entry(entry, group, questions):
+def _respect_entry(entry, group, questions, proofs):
     from .learning_entry import CORE, _specs
 
     units = entry.get("units", [])
@@ -61,9 +61,23 @@ def _respect_entry(entry, group, questions):
         raise ValueError(ERROR)
     plan = units[0]
     if (plan.get("group_id") != group or plan.get("subject") != "Mathematik"
-            or plan.get("allocation_version") != 2 or plan.get("entry_mode") != "prerequisite_probe"):
+            or plan.get("allocation_version") != 2
+            or plan.get("entry_mode") not in ("prerequisite_probe", "source_probe")):
+        raise ValueError(ERROR)
+    if plan["entry_mode"] == "source_probe" and plan.get("probes") != []:
         raise ValueError(ERROR)
     prior, practice = _specs(plan, 2)
+    if plan["entry_mode"] == "source_probe":
+        # The mobile contract needs a short source-based prerequisite. Use
+        # only the denominator of the first proven equation and keep the
+        # second verified equation as the application task.
+        n, d = proofs[0].numerator, proofs[0].denominator
+        check = {"id": prior["id"], "type": "short",
+                 "prompt": f"Im Beispiel {n}/{d}: Schreibe ein Ganzes als Bruch mit demselben Nenner.",
+                 "options": [], "answer": f"{d}/{d}", "accepted": [],
+                 "hints": ["Bei einem ganzen Stück sind alle gleich großen Teile dabei."],
+                 "explanation": f"Ein Ganzes enthält alle {d} Teile. Deshalb lautet der Bruch {d}/{d}."}
+        return [check, {**questions[1], "id": practice["id"]}]
     if (prior.get("role") != "prior_check" or prior.get("reference_id") != "math.fractions.meaning"
             or prior.get("type") != "short" or practice.get("type") is not None
             or practice.get("role") != "practice" or prior.get("options") or prior.get("accepted")

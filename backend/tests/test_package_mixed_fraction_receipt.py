@@ -91,16 +91,30 @@ def test_browser_contract_preserves_prior_and_adds_one_proven_application():
         recheck(receipt, payload(), **AUTH, learning_entry=different)
 
 
-@pytest.mark.parametrize("unsupported", ["unrelated-probe", "no-probe", "wrong-group"])
+@pytest.mark.parametrize("unsupported", ["unrelated-probe", "unallocated-probe", "wrong-group"])
 def test_other_entry_allocations_do_not_enter_deterministic_fraction_path(unsupported):
     entry = browser_entry()
     [plan] = entry["units"]
     if unsupported == "unrelated-probe":
         plan["probes"][0]["reference_id"] = "math.fractions.components"
-    elif unsupported == "no-probe":
-        plan["probes"] = []
+    elif unsupported == "unallocated-probe":
         plan["entry_mode"] = "source_probe"
     else:
         plan["group_id"] = "g2"
     with pytest.raises(ValueError, match=ERROR):
         prepare(payload(), **AUTH, learning_entry=entry)
+
+def test_browser_source_probe_uses_only_the_two_proven_examples():
+    entry = browser_entry()
+    [plan] = entry["units"]
+    plan.update(entry_mode="source_probe", probes=[])
+    output, marker = prepare(payload(), **AUTH, learning_entry=entry)
+    [unit] = output["units"]
+    prior, practice = unit["questions"]
+    assert (prior["id"], prior["answer"], practice["id"], practice["answer"]) == (
+        "prior_math_1", "4/4", "main_math_1", "1 3/4")
+    assert "9/4" in prior["prompt"] and "7/4" in practice["prompt"]
+    assert prior["explanation_steps"] is None
+    assert practice["explanation_steps"][0]["source_refs"] == ["p1"]
+    assert recheck({"output": output, "marker": marker}, payload(), **AUTH,
+                   learning_entry=entry) == (output, marker)
