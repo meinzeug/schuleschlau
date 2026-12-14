@@ -154,12 +154,30 @@ def test_real_reserve_and_settle_preserve_combined_cap(case, monkeypatch, bounde
                         lambda _, child, jobid: {"transcription_review": jobid != FIRST})
     monkeypatch.setattr(providers, "external_allowed", lambda *args, **kwargs: None)
 
+    if bounded:
+        lot = db.get(CreditPurchase, "synthetic-receipt")
+        lot.consumed_micros = lot.credits_micros
+        db.flush()
+        with pytest.raises(HTTPException, match="Guthabennachweis"):
+            providers.reserve(db, family, CHILD, FIRST, "extract")
+        assert db.scalar(select(holds.c.first_job_id)) is None
+        assert db.scalar(select(Usage.id).where(Usage.job_id == FIRST)) is None
+        lot.consumed_micros = 0
+        db.flush()
     usage_one = providers.reserve(db, family, CHILD, FIRST, "extract")
     first_eur = usage_one.reserved_eur_micros
     assert 0 < first_eur < 30_000 if bounded else first_eur == 1_620_000
     assert usage_one.route_snapshot["tier"] == "luna"
     first.status = "running"
     db.flush()
+    if bounded:
+        lot.consumed_micros = lot.credits_micros
+        db.flush()
+        with pytest.raises(HTTPException, match="Guthabennachweis"):
+            gate.enforce_pair_reservation(db, FAMILY, CHILD, FIRST, cfg, dispatch=True)
+        assert usage_one.cost_micros is None
+        lot.consumed_micros = 0
+        db.flush()
     admission_one = gate.enforce_pair_reservation(db, FAMILY, CHILD, FIRST, cfg, dispatch=True)
     if bounded:
         assert admission_one.dispatch.usd_micros == usage_one.reserved_micros

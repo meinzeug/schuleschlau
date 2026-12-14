@@ -1,10 +1,25 @@
 """Read verified first-photo charges under the caller's existing transaction and fences."""
-from sqlalchemy import select
+from sqlalchemy import func, select
 
-from .db import Usage
+from .db import CreditPurchase, Usage
 from .notebook_photo_pair_guard import hold_fingerprint
 from .notebook_photo_pair_ledger import valid_id
 
+
+def first_photo_credit_coverage(db, reserved_usd_micros):
+    """Check recorded credit headroom, not payment, allocation, or a fee estimate.
+
+    Caller holds the established provider fence. This cannot promise later
+    allocation: other usage can consume credit after the fence is released.
+    The second-phase settled-receipt guard remains authoritative.
+    """
+    if type(reserved_usd_micros) is not int or reserved_usd_micros <= 0:
+        return False
+    available = db.scalar(select(func.coalesce(func.sum(
+        CreditPurchase.credits_micros - CreditPurchase.consumed_micros), 0)).where(
+            CreditPurchase.consumed_micros >= 0,
+            CreditPurchase.consumed_micros < CreditPurchase.credits_micros))
+    return type(available) is int and available >= reserved_usd_micros
 
 def first_photo_charge(db, first_job_id, quote, scope):
     """Return all-in EUR micros, or None if absent, ambiguous, stale or not billed."""

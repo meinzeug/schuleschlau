@@ -10,7 +10,11 @@ from .model_routing import features_for, select_route, selection
 from .notebook_photo_pair_guard import PhotoScope, fits_second_read, hold_fingerprint
 from .notebook_photo_pair_ledger import hold_pair, holds, valid_id
 from .notebook_photo_pair_quote import ordinary_pair_quote
-from .notebook_photo_pair_settlement import claim_second_with_receipt, first_photo_charge
+from .notebook_photo_pair_settlement import (
+    claim_second_with_receipt,
+    first_photo_charge,
+    first_photo_credit_coverage,
+)
 
 PAIR_ADMISSION = "notebook_photo_pair_admission_v1"
 TARIFF_PINS = "notebook_photo_tariff_pins_v1"
@@ -148,6 +152,12 @@ def enforce_pair_reservation(db, family_id, child_id, job_id, provider_config, *
                                          material.image_digest, usd, second)
         return TariffAdmission(usd, ceiling, pins, ticket)
 
+    def require_credit_coverage(quote, book):
+        if book is not None and not first_photo_credit_coverage(db, quote.first_usd_micros):
+            raise HTTPException(
+                409, "Die Foto-Prüfung wurde nicht gestartet. Für die Abrechnung fehlt ein Guthabennachweis."
+            )
+
     if first_phase:
         if dispatch:
             quote, book = price(source=dispatch_use.route_snapshot)
@@ -155,9 +165,13 @@ def enforce_pair_reservation(db, family_id, child_id, job_id, provider_config, *
                     or not 0 < dispatch_use.reserved_eur_micros <= quote.first_eur_micros
                     or dispatch_use.model != dispatch_use.route_snapshot["route"]["model"]):
                 stop()
+            require_credit_coverage(quote, book)
             return admission(quote, book, False)
         quote, book = price(features=features_for(db, child_id, job_id))
-        if not quote or not quote.within_limit or not hold_pair(db.connection(), job_id, quote, scope):
+        if not quote or not quote.within_limit:
+            stop()
+        require_credit_coverage(quote, book)
+        if not hold_pair(db.connection(), job_id, quote, scope):
             stop()
         job.payload = {**payload, PAIR_ADMISSION: True}
         return admission(quote, book, False)
