@@ -1165,10 +1165,17 @@ def _package_dispatch_denied():
 
 def request_provider(config, function, payload, image_bytes=None, *, synthetic_fixture=False,
                      private_probe=False, extended_fraction_count=None, mixed_source_probe=None,
-                     _private_photo=None, _private_package=None):
+                     _private_photo=None, _private_package=None, _photo_tariff=None):
     started = time.monotonic()
     billing_result = None
     scene_fixture_request = False
+    if _photo_tariff is not None:
+        from .photo_tariff_dispatch import PhotoTariffDispatch
+
+        if (type(_photo_tariff) is not PhotoTariffDispatch or function != "extract"
+                or config.provider != "openrouter" or not image_bytes or synthetic_fixture or private_probe
+                or _private_photo is not None or _private_package is not None or mixed_source_probe is not None):
+            raise _photo_dispatch_denied()
     if _private_photo is not None:
         from .private_pilot_dispatch import PhotoTransport
 
@@ -2515,6 +2522,10 @@ def request_provider(config, function, payload, image_bytes=None, *, synthetic_f
             receipt["cost_preflight"] = preflight
         if _private_photo is not None and not _private_photo.permit(
             config, image_bytes=image_bytes, quote=preflight, countercheck=has_check,
+        ):
+            raise _photo_dispatch_denied()
+        if _photo_tariff is not None and not _photo_tariff.permit(
+            config, body=body, url=url, cache_header=headers.get("X-OpenRouter-Cache"), second=has_check,
         ):
             raise _photo_dispatch_denied()
         if _private_package is not None and not _private_package.permit(
