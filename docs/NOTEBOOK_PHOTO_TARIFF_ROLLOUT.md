@@ -39,6 +39,35 @@ darf nicht durch eine Schätzung, eine Nullbuchung oder manuell gesetzten
 Status ausgelöst werden. Ein möglicher künftiger Sicherheitsbetrag muss
 im Ledger separat bleiben und darf die Ist-Buchung nicht ersetzen.
 
+
+### Guthaben ohne PDF nachvollziehen
+
+Für ein vorhandenes Guthabenlos aus derselben Anbieterabrechnung genügen
+nachprüfbare Textangaben: Kennung des Anbieters, gutgeschriebener USD-Betrag,
+separater Gebührenanteil (und gegebenenfalls Steuern oder
+Zahlungsdienstkosten) sowie der belegte bisher verbrauchte Betrag oder
+Restbetrag. Den Kontostand zum selben Stichtag unabhängig abgleichen.
+Eine Bruttozahlung oder eine getrennte Umrechnung von USD in EUR ist
+kein Nachweis über die Gutschrift oder die Aufladegebühr. Bei Unsicherheit
+nicht importieren; insbesondere kein historisches Los über den Endpunkt
+für unbenutztes Guthaben neu anlegen.
+
+Der Teststand prüft vor der ersten Lesung die Abdeckung beider Reserven
+anhand belegter Guthabenlose samt möglicher Gebühren. Nach der ersten
+Lesung prüft er die verbleibende Deckung der Gegenprobe erneut. Der
+bereits bestätigte Ist-Beleg der ersten Lesung bleibt zusätzlich nötig.
+Parallele Verbräuche können die Deckung verändern; der Vorabcheck ist
+kein Versprechen über eine spätere Buchung. Die Karten-Mindestgebühr
+kann den Prozentaufschlag übersteigen: $0,80 auf $5 entsprechen 16 %.
+Den Puffer nicht pauschal als Ist-Gebühr buchen oder eine zu hohe Gebühr
+durch Umetikettieren des Buchungsstatus umgehen.
+
+Für den späteren echten Browsertest im Protokoll nur Foto-Hash, Ergebnis
+beider Lesungen, gebuchte Beträge (Inferenz und Gebührenanteil separat),
+Nachweis für dieselbe Reservierung sowie Starten und Wiederöffnen
+notieren. Keine Zahlungsdaten, Anbieter-Schlüssel oder Bilder von Kindern
+in das Projektprotokoll übernehmen.
+
 ## Aktivieren und Rückweg
 
 1. Freigegebenes Bundle und Migrationsstand, Tarifbereitstellung und die
