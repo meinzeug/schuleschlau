@@ -27,3 +27,15 @@ def test_known_synthetic_facts_are_representation_independent(other):
 ])
 def test_missing_or_conflicting_content_never_counts_as_verified(bad):
     assert not verified_mixed_pair(bad, bad)
+
+
+def test_real_adapter_schema_and_literal_facts_must_both_pass():
+    from photo_mixed_semantic_oracle import verified_adapter_pair
+
+    fields = dict(subject='Mathematik', topic='Gemischte Zahlen', uncertainties=[], homework=[])
+    first = material('9/4 = 2 Ganze und 1 Viertel\n7/4 = 1 Ganzes und 3 Viertel') | fields
+    second = material(r'\(\frac{9}{4}=2\frac{1}{4}\) und \(\frac{7}{4}=1+\frac{3}{4}\)') | fields
+    assert verified_adapter_pair(first, second)
+    assert not verified_adapter_pair(first, second | {'unexpected': 'extra'})
+    assert not verified_adapter_pair(first, second | {'topic': ''})
+    assert not verified_adapter_pair(first, second | {'content': '9/4 = 2 Ganze und 1 Viertel'})

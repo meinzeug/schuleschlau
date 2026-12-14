@@ -32,3 +32,16 @@ def verified_mixed_pair(first, second):
     if first.get('legibility') != 'readable' or second.get('legibility') != 'readable':
         return False
     return mixed_page_facts(first) == mixed_page_facts(second) == _EXPECTED
+
+
+def verified_adapter_pair(first, second):
+    """Check the exact adapter schema before accepting literal fixture facts."""
+    from pydantic import ValidationError
+    from schulpilot.schemas import ExtractionOutput
+
+    try:
+        readings = [ExtractionOutput.model_validate(reading).model_dump(exclude_none=True)
+                    for reading in (first, second)]
+    except ValidationError:
+        return False
+    return verified_mixed_pair(*readings)
