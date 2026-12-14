@@ -63,6 +63,13 @@ def test_child_browser_double_reads_photo_and_reopens_mixed_answer_without_paren
 
 
 @pytest.mark.skipif(os.getenv('PHOTO_BROWSER_MIXED_READY') != '1', reason='Requires isolated mixed-number opt-in')
+def test_child_browser_uses_bounded_photo_pair(household, monkeypatch, tmp_path):
+    _exercise_browser_upload(household, monkeypatch, tmp_path, ['brueche-gemischt.jpg'],
+                             prepare=True, process_photo=True, automatic_double=True, solve_mixed=True,
+                             bounded_pair=True)
+
+
+@pytest.mark.skipif(os.getenv('PHOTO_BROWSER_MIXED_READY') != '1', reason='Requires isolated mixed-number opt-in')
 def test_child_returns_after_closing_browser_during_photo_preparation(household, monkeypatch, tmp_path):
     _exercise_browser_upload(household, monkeypatch, tmp_path, ['brueche-gemischt.jpg'],
                              prepare=True, process_photo=True, automatic_double=True, pending_reopen=True)
@@ -133,7 +140,7 @@ def test_child_notebook_transport_error_offers_photo_entry(household, monkeypatc
 def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepare=False, process_photo=False,
                              parent_api=None, solve_mixed=False, notebook_subject=None, browser_parent=False,
                              stale_source=False, recovery_existing_day=None, preview_draft_return=False,
-                             automatic_double=False, second_fails=False, pending_reopen=False):
+                             automatic_double=False, second_fails=False, pending_reopen=False, bounded_pair=False):
 
     if os.getenv('TEST_DATABASE_URL') or settings.environment != 'test' or make_url(settings.database_url).get_backend_name() != 'sqlite':
         pytest.fail('An isolated SQLite database is required')
@@ -146,7 +153,8 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
     child = household[1]
     if parent_api is not None or automatic_double:
         from schulpilot import worker
-        monkeypatch.setattr(worker, 'settings', replace(settings, mixed_fraction_entry_enabled=True))
+        monkeypatch.setattr(worker, 'settings', replace(settings, mixed_fraction_entry_enabled=True,
+                                                         notebook_photo_pair_budget_enabled=bounded_pair))
     if prepare:
         from test_school_day import allow_synthetic_test_transport
 
@@ -156,6 +164,8 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
         from test_material_auto_review import mode
 
         mode()
+    if bounded_pair:
+        _configure_bounded_test_pair(monkeypatch, child['id'])
 
     def unexpected_provider(*args, **kwargs):
         pytest.fail('A browser-only enqueue test must never process a provider job')
@@ -215,7 +225,7 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
                     observed = json.loads(signal.read_text())
                     if automatic_double:
                         ready = _process_double_browser_photo(observed, child['id'], monkeypatch, unexpected_provider,
-                                                              second_fails=second_fails)
+                                                              second_fails=second_fails, bounded_pair=bounded_pair)
                         if second_fails:
                             assert ready is None
                         else:
@@ -287,6 +297,14 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
                 expected = {'extract': 2, 'package': 1, **({'coach': 1} if solve_mixed else {})}
                 assert Counter(job.kind for job in jobs) == expected
                 assert {row.job_id for row in usage} == {job.id for job in jobs}
+                if bounded_pair:
+                    from schulpilot.notebook_photo_pair_reservation import TARIFF_PINS
+
+                    pair = [row for row in usage if row.function == 'extract']
+                    assert {row.route_snapshot['tier'] for row in pair} == {'luna', 'sol'}
+                    assert pair[0].route_snapshot[TARIFF_PINS] == pair[1].route_snapshot[TARIFF_PINS]
+                    assert 0 < sum(row.reserved_eur_micros for row in pair) < 520_000
+                    assert all(row.charged_eur_micros == 1050 for row in pair)
                 [local] = [row for row in usage if row.function == 'package']
                 assert local.cost_source == 'local' and local.cost_micros == 0
                 [unit] = list(db.scalars(select(LearningUnit)))
@@ -478,7 +496,41 @@ def _write_browser_questions(tmp_path, identifier):
         ]))
 
 
-def _process_double_browser_photo(evidence, child_id, monkeypatch, reject_generation, *, second_fails=False):
+def _configure_bounded_test_pair(monkeypatch, child_id):
+    from datetime import datetime, timezone
+
+    from schulpilot import photo_tariff_snapshot
+    from schulpilot.db import Child, CreditPurchase, Family, ProviderConfig
+    from schulpilot.notebook_photo_pair_ledger import metadata
+    from test_notebook_photo_pair_quote import configuration
+    from test_photo_tariff_snapshot import snapshot
+
+    now = datetime.now(timezone.utc)
+    bounded = configuration(1_500_000, 1_800_000)
+    for route in bounded.routing_policy['routes'].values():
+        route['max_output_tokens'] = 8000
+        route['vision_budget'] = {'model': route['model'], 'upstreams': ['azure'],
+                                  'basis': 'operator_estimate', 'max_side': 3200, 'max_pixels': 16_000_000,
+                                  'image_tokens': 30_000, 'evidence': 'Artificial route profile',
+                                  'approved_at': int(now.timestamp())}
+    bounded.routing_policy['budget'].update(target_eur_micros=5_000_000, warning_eur_micros=6_000_000,
+                                           hard_eur_micros=8_000_000)
+    object.__setattr__(settings, 'notebook_photo_pair_budget_enabled', True)
+    object.__setattr__(settings, 'notebook_photo_tariff_path', '/etc/schuleschlau/photo-tariff.json')
+    monkeypatch.setattr(photo_tariff_snapshot, 'read_snapshot', lambda _path: snapshot(t=now))
+    with DB.begin() as db:
+        metadata.create_all(db.connection())
+        cfg = db.get(ProviderConfig, 1)
+        cfg.provider, cfg.model, cfg.routing_policy = bounded.provider, bounded.model, bounded.routing_policy
+        cfg.openrouter_free_only, cfg.max_output_tokens, cfg.global_limit_micros = False, 8000, 10_000_000
+        cfg.openrouter_require_zdr = True
+        cfg.reserve_micros = bounded.reserve_micros
+        fam = db.get(Family, db.get(Child, child_id).family_id)
+        fam.call_limit, fam.budget_micros = 10, 7_000_000
+        db.add(CreditPurchase(id='browser-test-receipt', credits_micros=1_000_000, fee_micros=50_000))
+
+
+def _process_double_browser_photo(evidence, child_id, monkeypatch, reject_generation, *, second_fails=False, bounded_pair=False):
     from photo_browser_processing_fixture import MIXED_FRACTION_TEXT
     from schulpilot import material_review, worker
     from schulpilot.extraction import TranscriptionOutput
@@ -494,8 +546,13 @@ def _process_double_browser_photo(evidence, child_id, monkeypatch, reject_genera
         image_digest = page.image_digest
     calls = []
 
-    def provider(config, function, payload, pixels=None, *, synthetic_fixture=False):
-        assert config.model == 'synthetic-mock-model' and function == 'extract' and not synthetic_fixture
+    def provider(config, function, payload, pixels=None, *, synthetic_fixture=False, _photo_tariff=None):
+        assert function == 'extract' and not synthetic_fixture
+        if bounded_pair:
+            assert _photo_tariff is not None and _photo_tariff.second is bool(calls)
+            assert config.model == ('openai/gpt-6.1-sol' if calls else 'openai/gpt-6-luna')
+        else:
+            assert _photo_tariff is None and config.model == 'synthetic-mock-model'
         assert pixels and hashlib.sha256(pixels).hexdigest() == image_digest
         calls.append(payload['task'])
         if second_fails and len(calls) == 2:
@@ -504,7 +561,7 @@ def _process_double_browser_photo(evidence, child_id, monkeypatch, reject_genera
             topic='Unechte Brüche als gemischte Zahlen',
             blocks=[dict(kind='paragraph', text=MIXED_FRACTION_TEXT)],
         )).as_material()
-        return Result(output, 10, 20, 0)
+        return Result(output, 10, 20, 1000, cost_source="reported") if bounded_pair else Result(output, 10, 20, 0)
 
     monkeypatch.setattr(worker, 'request_provider', provider)
     monkeypatch.setattr(material_review, 'request_provider', provider)

@@ -179,7 +179,21 @@ def test_real_reserve_and_settle_preserve_combined_cap(case, monkeypatch, bounde
     assert providers.reserve(db, family, CHILD, SECOND, "extract").id == usage_two.id
     assert db.scalar(select(holds.c.second_job_id)) == SECOND
     assert db.scalar(select(UsageBucket.calls).where(UsageBucket.id.like("global:%"))) == 2
-    db.get(Job, SECOND).status = "running"
+    second_job = db.get(Job, SECOND)
+    if bounded:
+        legacy_usd = 1_800_000
+        assert gate.checked_reserved_usd(db, second_job, usage_two, cfg, legacy_usd,
+                                         queued=True) == usage_two.reserved_micros
+        with pytest.raises(HTTPException, match="3,60"):
+            gate.checked_reserved_usd(db, second_job, usage_two, cfg, legacy_usd)
+        captured = usage_two.reserved_micros
+        usage_two.reserved_micros = captured + 1
+        db.flush()
+        with pytest.raises(HTTPException, match="3,60"):
+            gate.checked_reserved_usd(db, second_job, usage_two, cfg, legacy_usd, queued=True)
+        usage_two.reserved_micros = captured
+        db.flush()
+    second_job.status = "running"
     db.flush()
     admission_two = gate.enforce_pair_reservation(db, FAMILY, CHILD, SECOND, cfg, dispatch=True)
     if bounded:

@@ -30,7 +30,21 @@ def stop_if_disabled(*, enabled, job):
         raise HTTPException(409, "Die abgesicherte Foto-Doppelprüfung ist pausiert.")
 
 
-def enforce_pair_reservation(db, family_id, child_id, job_id, provider_config, *, dispatch=False):
+def checked_reserved_usd(db, job, usage, provider_config, legacy_usd, *, queued=False):
+    """Use the committed, revalidated bounded quote, never a Usage value alone."""
+    snapshot = usage.route_snapshot if usage else None
+    if not isinstance(snapshot, dict) or TARIFF_PINS not in snapshot:
+        return legacy_usd
+    stop_if_disabled(enabled=settings.notebook_photo_pair_budget_enabled, job=job)
+    if not settings.notebook_photo_pair_budget_enabled or not (job.payload or {}).get(PAIR_ADMISSION):
+        raise HTTPException(409, "Die abgesicherte Foto-Doppelprüfung ist pausiert.")
+    admission = enforce_pair_reservation(db, usage.family_id, job.child_id, job.id, provider_config, dispatch=True, queued=queued)
+    if not isinstance(admission, TariffAdmission) or admission.dispatch is None:
+        raise HTTPException(409, "Die Foto-Tarifprüfung ist nicht verfügbar.")
+    return admission.usd_micros
+
+
+def enforce_pair_reservation(db, family_id, child_id, job_id, provider_config, *, dispatch=False, queued=False):
     """Call under child/provider locks, before the regular usage buckets are charged.
 
     Returns the phase ceiling in EUR micros or None for unrelated jobs.
@@ -69,7 +83,7 @@ def enforce_pair_reservation(db, family_id, child_id, job_id, provider_config, *
     dispatch_use = None
     if dispatch:
         uses = db.scalars(select(Usage).where(Usage.job_id == job_id).limit(2)).all()
-        if job.status != "running" or len(uses) != 1:
+        if job.status != ("queued" if queued else "running") or len(uses) != 1:
             stop()
         dispatch_use = uses[0]
         if (dispatch_use.family_id != family_id or dispatch_use.child_id != child_id

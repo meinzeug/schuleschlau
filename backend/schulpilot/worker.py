@@ -116,7 +116,7 @@ def lock_extraction_authority(db, job):
     lock_sender_after_child(db, *next(iter(actors)))
 
 
-def check_extract_publication(db, job, fixture):
+def check_extract_publication(db, job, fixture, *, validated_usd=None):
     """Recheck the reserved route and privacy with operator rows locked."""
     from .providers import external_allowed
 
@@ -126,11 +126,16 @@ def check_extract_publication(db, job, fixture):
     db.refresh(base)
     config = job_config(db, job, "extract")
     usage = db.scalar(select(Usage).where(Usage.job_id == job.id))
+    from .notebook_photo_pair_reservation import checked_reserved_usd
+
+    expected_usd = (checked_reserved_usd(db, job, usage, base, config.reserve_micros)
+                    if validated_usd is None else validated_usd)
     if (not usage or usage.child_id != job.child_id or usage.function != "extract"
             or (usage.provider, usage.model, usage.config_revision, usage.reserved_micros)
-            != (config.provider, config.model, config.revision, config.reserve_micros)):
+            != (config.provider, config.model, config.revision, expected_usd)):
         raise ProviderError("Die KI-Einstellung wurde während der Erkennung geändert.")
     external_allowed(config, image=True, synthetic_fixture=fixture, db=db)
+    return expected_usd
 
 
 def claim(db):
@@ -791,6 +796,20 @@ def _process(job_id):
             validate_submission_authority(db, job)
             validate_first(db, job)
             private_first_without_tariff = False
+            bounded_publication_usd = None
+            if photo_tariff is not None:
+                from .schulbuddy import lock_installation_for_commit, lock_provider_for_commit
+
+                # Revalidate the committed pair while the job is running and
+                # still has the original photo revision. These locks are held
+                # for the rest of the publication transaction.
+                lock_provider_for_commit(db)
+                lock_installation_for_commit(db)
+                validate_job(db, job)
+                validate_first(db, job)
+                bounded_publication_usd = check_extract_publication(db, job, fixture)
+                if bounded_publication_usd != photo_tariff.usd_micros:
+                    raise ProviderError("Die Foto-Kostenreservierung wurde während der Erkennung geändert.")
             if private_photo is not None:
                 from .private_pilot_first_photo_admission import checked_staged_first_photo
                 from .schulbuddy import lock_installation_for_commit, lock_provider_for_commit
@@ -1174,7 +1193,7 @@ def _process(job_id):
                 if not private_first_without_tariff:
                     validate_first(db, job)
                     validate_job(db, job)
-                check_extract_publication(db, job, fixture)
+                check_extract_publication(db, job, fixture, validated_usd=bounded_publication_usd)
             elif usage:
                 settle(db, usage, result)
             if private_package is not None:

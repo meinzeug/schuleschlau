@@ -188,7 +188,7 @@ def _existing(db, material):
     )
 
 
-def guard(db, job, *, reserved=True):
+def guard(db, job, *, reserved=True, queued=False):
     value = job.payload.get(KEY)
     if (
         not isinstance(value, dict)
@@ -252,10 +252,14 @@ def guard(db, job, *, reserved=True):
         _check_sources(db, day, state)
     if reserved:
         from .model_routing import job_config, policy_hash
+        from .notebook_photo_pair_reservation import checked_reserved_usd
         from .providers import external_allowed
 
         config = job_config(db, job, "extract")
         usage = db.scalar(select(Usage).where(Usage.job_id == job.id))
+        expected_usd = checked_reserved_usd(
+            db, job, usage, db.get(ProviderConfig, 1, populate_existing=True), config.reserve_micros, queued=queued,
+        )
         if (
             not usage
             or usage.child_id != child.id
@@ -264,7 +268,7 @@ def guard(db, job, *, reserved=True):
             or usage.function != "extract"
             or usage.status != "reserved"
             or usage.settlement_version != 0
-            or usage.reserved_micros != config.reserve_micros
+            or usage.reserved_micros != expected_usd
             or usage.reservation_key != policy_hash([family.id, child.id, job.id, "extract"])
             or usage.provider != config.provider
             or usage.model != config.model
@@ -340,7 +344,7 @@ def queue(db, material, value, *, day=None, state=None):
     )
     # Reservation now holds the operator policy through commit; also recheck
     # the exact automatic-mode revision that was read before reservation.
-    guard(db, job)
+    guard(db, job, queued=True)
     audit(db, value["user_id"], "material.auto_check_requested", job.id)
     return job
 
@@ -865,7 +869,19 @@ def process(job_id):
             from .schulbuddy import lock_sender_after_child
 
             lock_sender_after_child(db, actor["user_id"], actor["session_id"])
-            material, snapshot, _, family = guard(db, job)
+            bounded_publication_usd = None
+            if photo_tariff is not None:
+                from .schulbuddy import lock_installation_for_commit, lock_provider_for_commit
+                from .worker import check_extract_publication
+
+                lock_provider_for_commit(db)
+                lock_installation_for_commit(db)
+                material, snapshot, _, family = guard(db, job)
+                bounded_publication_usd = check_extract_publication(db, job, fixture)
+                if bounded_publication_usd != photo_tariff.usd_micros:
+                    raise ProviderError("Die Foto-Kostenreservierung wurde während der Erkennung geändert.")
+            else:
+                material, snapshot, _, family = guard(db, job)
             private_second_without_tariff = False
             if private_photo is not None:
                 from .private_pilot_exact_photo import SECOND
@@ -953,7 +969,8 @@ def process(job_id):
                 authority(db, job.child_id, job.payload[KEY]["origin"])
             from .worker import check_extract_publication
 
-            check_extract_publication(db, job, bool(material.synthetic and material.fixture_id and family.synthetic))
+            check_extract_publication(db, job, bool(material.synthetic and material.fixture_id and family.synthetic),
+                                      validated_usd=bounded_publication_usd)
             _refresh_day(db, job)
             audit(db, job.payload[KEY]["origin"]["user_id"], "material.auto_check_completed", job.id)
     except Exception as error:
