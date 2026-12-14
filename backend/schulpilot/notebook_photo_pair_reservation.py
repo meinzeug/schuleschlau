@@ -11,9 +11,9 @@ from .notebook_photo_pair_guard import PhotoScope, fits_second_read, hold_finger
 from .notebook_photo_pair_ledger import hold_pair, holds, valid_id
 from .notebook_photo_pair_quote import ordinary_pair_quote
 from .notebook_photo_pair_settlement import (
+    bounded_photo_credit_coverage,
     claim_second_with_receipt,
     first_photo_charge,
-    first_photo_credit_coverage,
 )
 
 PAIR_ADMISSION = "notebook_photo_pair_admission_v1"
@@ -152,10 +152,17 @@ def enforce_pair_reservation(db, family_id, child_id, job_id, provider_config, *
                                          material.image_digest, usd, second)
         return TariffAdmission(usd, ceiling, pins, ticket)
 
-    def require_credit_coverage(quote, book):
-        if book is not None and not first_photo_credit_coverage(db, quote.first_usd_micros):
+    def require_credit_coverage(quote, book, *, second_only=False):
+        if book is None:
+            return
+        from .child_cost_controls import quote_for
+
+        phases = [(quote.second_usd_micros, quote.second_eur_micros)]
+        if not second_only:
+            phases.insert(0, (quote.first_usd_micros, quote.first_eur_micros))
+        if not bounded_photo_credit_coverage(db, phases, quote_for(provider_config)):
             raise HTTPException(
-                409, "Die Foto-Prüfung wurde nicht gestartet. Für die Abrechnung fehlt ein Guthabennachweis."
+                409, "Die Foto-Prüfung wurde nicht gestartet. Der Guthabennachweis deckt die Kostenreserve nicht."
             )
 
     if first_phase:
@@ -192,6 +199,7 @@ def enforce_pair_reservation(db, family_id, child_id, job_id, provider_config, *
     quote, book = price(source=snapshots[0][0])
     if not quote or not quote.within_limit:
         stop()
+    require_credit_coverage(quote, book, second_only=True)
     if dispatch:
         second = select_route(provider_config, "extract", {"transcription_review": True})
         expected_route = selection(second)

@@ -1,25 +1,59 @@
 """Read verified first-photo charges under the caller's existing transaction and fences."""
-from sqlalchemy import func, select
+from fractions import Fraction
+from math import ceil
 
+from sqlalchemy import select
+
+from .child_cost_controls import convert
 from .db import CreditPurchase, Usage
 from .notebook_photo_pair_guard import hold_fingerprint
 from .notebook_photo_pair_ledger import valid_id
 
 
-def first_photo_credit_coverage(db, reserved_usd_micros):
-    """Check recorded credit headroom, not payment, allocation, or a fee estimate.
+def bounded_photo_credit_coverage(db, phases, fx_quote):
+    """Check current verified lots before sending, never promise later allocation.
 
-    Caller holds the established provider fence. This cannot promise later
-    allocation: other usage can consume credit after the fence is released.
-    The second-phase settled-receipt guard remains authoritative.
+    Actual allocation is FIFO. Unrelated usage can advance the FIFO position
+    before settlement, so bound any allocation across the currently open lots.
+    Apply the same separate upward EUR conversions as the accounting ledger.
     """
-    if type(reserved_usd_micros) is not int or reserved_usd_micros <= 0:
+    if not phases or any(type(usd) is not int or usd <= 0 or type(eur) is not int or eur <= 0
+                         for usd, eur in phases):
         return False
-    available = db.scalar(select(func.coalesce(func.sum(
-        CreditPurchase.credits_micros - CreditPurchase.consumed_micros), 0)).where(
-            CreditPurchase.consumed_micros >= 0,
-            CreditPurchase.consumed_micros < CreditPurchase.credits_micros))
-    return type(available) is int and available >= reserved_usd_micros
+    lots = db.execute(select(
+        CreditPurchase.credits_micros, CreditPurchase.consumed_micros,
+        CreditPurchase.fee_micros, CreditPurchase.allocated_fee_micros,
+    ).where(CreditPurchase.consumed_micros < CreditPurchase.credits_micros)
+        .limit(129)).all()
+    if not lots or len(lots) > 128:
+        return False
+    selectable = []
+    for principal, used, fee, allocated in lots:
+        if (not all(type(v) is int for v in (principal, used, fee, allocated))
+                or not 0 <= used < principal or fee < 0 or allocated != fee * used // principal):
+            return False
+        selectable.append((Fraction(fee, principal), principal - used))
+    if sum(remaining for _, remaining in selectable) < sum(usd for usd, _ in phases):
+        return False
+    selectable.sort(reverse=True)
+    fee_lots = sum(rate > 0 for rate, _ in selectable)
+    for usd, ceiling in phases:
+        # Fill highest-rate lots first for the maximal fractional fee. Actual
+        # fee attribution is a difference of floors per lot; each positive
+        # lot can round its share up by less than one USD micro.
+        remaining = usd
+        worst = Fraction()
+        for rate, available in selectable:
+            take = min(available, remaining)
+            worst += take * rate
+            remaining -= take
+            if not remaining:
+                break
+        fee_bound = ceil(worst) + max(0, min(fee_lots, usd) - 1)
+        if convert(usd, fx_quote) + convert(fee_bound, fx_quote) > ceiling:
+            return False
+    return True
+
 
 def first_photo_charge(db, first_job_id, quote, scope):
     """Return all-in EUR micros, or None if absent, ambiguous, stale or not billed."""

@@ -163,6 +163,13 @@ def test_real_reserve_and_settle_preserve_combined_cap(case, monkeypatch, bounde
         assert db.scalar(select(holds.c.first_job_id)) is None
         assert db.scalar(select(Usage.id).where(Usage.job_id == FIRST)) is None
         lot.consumed_micros = 0
+        lot.credits_micros, lot.fee_micros = 5_000_000, 800_000
+        db.flush()
+        with pytest.raises(HTTPException, match="Guthabennachweis"):
+            providers.reserve(db, family, CHILD, FIRST, "extract")
+        assert db.scalar(select(holds.c.first_job_id)) is None
+        assert db.scalar(select(Usage.id).where(Usage.job_id == FIRST)) is None
+        lot.credits_micros, lot.fee_micros = 1_000_000, 50_000
         db.flush()
     usage_one = providers.reserve(db, family, CHILD, FIRST, "extract")
     first_eur = usage_one.reserved_eur_micros
@@ -200,6 +207,15 @@ def test_real_reserve_and_settle_preserve_combined_cap(case, monkeypatch, bounde
     second_job = db.get(Job, SECOND)
     if bounded:
         legacy_usd = 1_800_000
+        # A newly recorded expensive lot can invalidate an already queued leg.
+        expensive = CreditPurchase(id="synthetic-card-minimum", credits_micros=5_000_000, fee_micros=800_000)
+        db.add(expensive)
+        db.flush()
+        with pytest.raises(HTTPException, match="Guthabennachweis"):
+            gate.checked_reserved_usd(db, second_job, usage_two, cfg, legacy_usd, queued=True)
+        assert usage_two.cost_micros is None
+        db.delete(expensive)
+        db.flush()
         assert gate.checked_reserved_usd(db, second_job, usage_two, cfg, legacy_usd,
                                          queued=True) == usage_two.reserved_micros
         with pytest.raises(HTTPException, match="3,60"):
