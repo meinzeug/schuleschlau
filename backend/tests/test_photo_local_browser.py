@@ -70,6 +70,13 @@ def test_child_browser_uses_bounded_photo_pair(household, monkeypatch, tmp_path)
 
 
 @pytest.mark.skipif(os.getenv('PHOTO_BROWSER_MIXED_READY') != '1', reason='Requires isolated mixed-number opt-in')
+def test_child_browser_rejects_changed_bounded_reservation_after_second_read(household, monkeypatch, tmp_path):
+    _exercise_browser_upload(household, monkeypatch, tmp_path, ['brueche-gemischt.jpg'],
+                             prepare=True, process_photo=True, automatic_double=True, second_fails=True,
+                             bounded_pair=True)
+
+
+@pytest.mark.skipif(os.getenv('PHOTO_BROWSER_MIXED_READY') != '1', reason='Requires isolated mixed-number opt-in')
 def test_child_returns_after_closing_browser_during_photo_preparation(household, monkeypatch, tmp_path):
     _exercise_browser_upload(household, monkeypatch, tmp_path, ['brueche-gemischt.jpg'],
                              prepare=True, process_photo=True, automatic_double=True, pending_reopen=True)
@@ -282,6 +289,11 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
                         ('extract', 'completed'): 1, ('extract', 'failed'): 1,
                     }
                     assert Counter(row.function for row in db.scalars(select(Usage))) == {'extract': 2}
+                    if bounded_pair:
+                        reserved = list(db.scalars(select(Usage).where(Usage.function == 'extract')))
+                        assert {row.status for row in reserved} == {'completed', 'failed_billed'}
+                        assert all(row.charged_eur_micros == 1050 for row in reserved)
+                        assert all(row.settlement_version == 1 for row in reserved)
                     assert not list(db.scalars(select(LearningUnit)))
                     assert not list(db.scalars(select(Attempt)))
                     return
@@ -556,7 +568,12 @@ def _process_double_browser_photo(evidence, child_id, monkeypatch, reject_genera
         assert pixels and hashlib.sha256(pixels).hexdigest() == image_digest
         calls.append(payload['task'])
         if second_fails and len(calls) == 2:
-            raise ProviderError('Artificial countercheck failure')
+            if not bounded_pair:
+                raise ProviderError('Artificial countercheck failure')
+            with DB.begin() as db:
+                usage = db.scalar(select(Usage).where(Usage.job_id == second_id))
+                assert usage.status == 'reserved'
+                usage.reserved_micros += 1
         output = TranscriptionOutput.model_validate(transcription(
             topic='Unechte Brüche als gemischte Zahlen',
             blocks=[dict(kind='paragraph', text=MIXED_FRACTION_TEXT)],
@@ -577,6 +594,9 @@ def _process_double_browser_photo(evidence, child_id, monkeypatch, reject_genera
         job = db.get(Job, second_id)
         assert job.payload[material_review.KEY]['first_job_id'] == preparation['job']
     worker.process(second_id)
+    if bounded_pair:
+        worker.process(preparation['job'])
+        worker.process(second_id)
     assert calls == ['transcribe_entire_image_verbatim', 'independent_image_transcription_and_literal_countercheck']
     monkeypatch.setattr(worker, 'request_provider', reject_generation)
     advance(upload['day'])
