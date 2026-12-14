@@ -23,6 +23,8 @@ class Quote:
     second_eur_micros: int
     config_revision: int
     plan_digest: str
+    first_usd_micros: int | None = None
+    second_usd_micros: int | None = None
 
     @property
     def total_eur_micros(self):
@@ -41,7 +43,7 @@ _ORDINARY_FIRST = {
 }
 
 
-def ordinary_pair_quote(config, *, first_features=None, first_snapshot=None):
+def ordinary_pair_quote(config, *, first_features=None, first_snapshot=None, tariff_book=None, now=None):
     """Quote ordinary extraction and the independently routed second reading.
 
     Both quotes are from one configuration, but a caller must still pin this
@@ -73,6 +75,12 @@ def ordinary_pair_quote(config, *, first_features=None, first_snapshot=None):
         prices = []
         tiers = []
         bindings = []
+        usd_prices = []
+        if tariff_book is not None:
+            from .photo_tariff_pair_book import PhotoTariffPairBook
+
+            if type(tariff_book) is not PhotoTariffPairBook:
+                return None
         for route in (first, second):
             validate_ready(route, image=True)
             selected = selection(route)
@@ -80,7 +88,14 @@ def ordinary_pair_quote(config, *, first_features=None, first_snapshot=None):
                     or route.input_per_million_micros is None or route.output_per_million_micros is None
                     or type(route.reserve_micros) is not int or route.reserve_micros <= 0):
                 return None
-            prices.append(eur_amount(route.reserve_micros, selected["budget"], reserve=True))
+            tariff_pin = None
+            if tariff_book is None:
+                usd_prices.append(route.reserve_micros)
+                prices.append(eur_amount(route.reserve_micros, selected["budget"], reserve=True))
+            else:
+                phase, tariff_pin = tariff_book.quote_leg(route, now=now)
+                usd_prices.append(phase.usd_micros)
+                prices.append(phase.eur_micros)
             tiers.append(selected["tier"])
             bindings.append({
                 "tier": selected["tier"],
@@ -89,12 +104,14 @@ def ordinary_pair_quote(config, *, first_features=None, first_snapshot=None):
                 "routing_version": selected["routing_version"],
                 "prompt_version": selected["prompt_version"],
                 "provider": route.provider,
-                "reserve_usd_micros": route.reserve_micros,
+                "reserve_usd_micros": usd_prices[-1],
                 "reserve_eur_micros": prices[-1],
                 "max_output_tokens": route.max_output_tokens,
             })
-        digest = policy_hash({"version": 1, "source": "notebook_photo_pair",
+            if tariff_pin is not None:
+                bindings[-1]["bounded_tariff"] = tariff_pin
+        digest = policy_hash({"version": 1 if tariff_book is None else 2, "source": "notebook_photo_pair",
                               "provider_revision": config.revision, "phases": bindings})
-        return Quote(*tiers, *prices, config.revision, digest)
+        return Quote(*tiers, *prices, config.revision, digest, *(usd_prices if tariff_book is not None else (None, None)))
     except (HTTPException, ValidationError, KeyError, TypeError, ValueError):
         return None
