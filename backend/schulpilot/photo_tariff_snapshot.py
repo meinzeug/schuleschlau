@@ -7,6 +7,9 @@ from datetime import datetime, timezone
 from .photo_tariff_binding import binding, verify_binding
 from .photo_tariff_pair_book import PhotoTariffPairBook, PhotoTariffRecord
 
+TARIFF_DIRECTORY = "/etc/schulpilot"
+TARIFF_FILENAME = "photo-tariff.json"
+TARIFF_PATH = f"{TARIFF_DIRECTORY}/{TARIFF_FILENAME}"
 _MAX_BYTES = 65536
 _MODELS = frozenset({"openai/gpt-6-luna", "openai/gpt-6.1-sol"})
 _FIELDS = {"model_id", "tag", "name", "max_prompt_tokens", "max_completion_tokens", "pricing"}
@@ -50,19 +53,26 @@ def book_from_snapshot(data, *, original_pins=None, now=None):
 
 def read_snapshot(path):
     """Read only a bounded root-owned file, never a link or streaming device."""
-    if not os.path.isabs(path) or not path.startswith("/etc/schuleschlau/") or os.path.normpath(path) != path:
+    if path != TARIFF_PATH:
         raise ValueError("Unapproved photo tariff snapshot path")
-    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | os.O_CLOEXEC)
-    with os.fdopen(fd, "rb") as file:
-        meta = os.fstat(file.fileno())
-        if (not stat.S_ISREG(meta.st_mode) or meta.st_uid != 0
-                or meta.st_mode & (stat.S_IWGRP | stat.S_IWOTH)
-                or not 1 <= meta.st_size <= _MAX_BYTES):
-            raise ValueError("Untrusted photo tariff file")
-        data = file.read(_MAX_BYTES + 1)
-        if len(data) != meta.st_size:
-            raise ValueError("Photo tariff snapshot changed while being read")
-    return data
+    directory = os.open(TARIFF_DIRECTORY, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    try:
+        trusted = os.fstat(directory)
+        if trusted.st_uid != 0 or trusted.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+            raise ValueError("Untrusted photo tariff directory")
+        fd = os.open(TARIFF_FILENAME, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=directory)
+        with os.fdopen(fd, "rb") as file:
+            meta = os.fstat(file.fileno())
+            if (not stat.S_ISREG(meta.st_mode) or meta.st_uid != 0 or meta.st_nlink != 1
+                    or meta.st_mode & (stat.S_IWGRP | stat.S_IWOTH)
+                    or not 1 <= meta.st_size <= _MAX_BYTES):
+                raise ValueError("Untrusted photo tariff file")
+            data = file.read(_MAX_BYTES + 1)
+            if len(data) != meta.st_size:
+                raise ValueError("Photo tariff snapshot changed while being read")
+            return data
+    finally:
+        os.close(directory)
 
 
 def pinned_models(book):

@@ -133,7 +133,7 @@ def test_real_reserve_and_settle_preserve_combined_cap(case, monkeypatch, bounde
 
         at = datetime.now(timezone.utc)
         config_patch = dataclasses.replace(settings, notebook_photo_pair_budget_enabled=True,
-                                           notebook_photo_tariff_path="/etc/schuleschlau/photo-tariff.json")
+                                           notebook_photo_tariff_path="/etc/schulpilot/photo-tariff.json")
         monkeypatch.setattr(gate, "settings", config_patch)
         monkeypatch.setattr(photo_tariff_snapshot, "read_snapshot", lambda _path: snapshot(t=at))
         cfg.max_output_tokens = 8000

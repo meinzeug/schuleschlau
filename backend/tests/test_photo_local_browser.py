@@ -528,7 +528,7 @@ def _configure_bounded_test_pair(monkeypatch, child_id):
     bounded.routing_policy['budget'].update(target_eur_micros=5_000_000, warning_eur_micros=6_000_000,
                                            hard_eur_micros=8_000_000)
     object.__setattr__(settings, 'notebook_photo_pair_budget_enabled', True)
-    object.__setattr__(settings, 'notebook_photo_tariff_path', '/etc/schuleschlau/photo-tariff.json')
+    object.__setattr__(settings, 'notebook_photo_tariff_path', '/etc/schulpilot/photo-tariff.json')
     monkeypatch.setattr(photo_tariff_snapshot, 'read_snapshot', lambda _path: snapshot(t=now))
     with DB.begin() as db:
         metadata.create_all(db.connection())

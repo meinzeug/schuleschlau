@@ -34,7 +34,7 @@ def test_bad_untrusted_or_stale_snapshot_cannot_enable_lower_quote(data):
         book_from_snapshot(data, now=NOW)
 
 
-@pytest.mark.parametrize("path", ["relative", "/tmp/file.json", "/etc/schuleschlau/../file"])
+@pytest.mark.parametrize("path", ["relative", "/tmp/file.json", "/etc/schulpilot/../file"])
 def test_snapshot_path_is_operator_only(path):
     with pytest.raises(ValueError):
         read_snapshot(path)
