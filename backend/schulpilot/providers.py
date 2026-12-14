@@ -928,6 +928,13 @@ def reserve(db, family, child_id, job_id, function, synthetic_fixture=False, *, 
             503,
             "Dokumentierte Preisobergrenzen fehlen. Kosten sind unbekannt; der kostenpflichtige Aufruf bleibt gesperrt.",
         )
+    pair_ceiling = None
+    if (function == "extract" and settings.notebook_photo_pair_budget_enabled
+            and not probe_tier and not operator_evaluation):
+        from .notebook_photo_pair_reservation import enforce_pair_reservation
+
+        pair_ceiling = enforce_pair_reservation(db, family.id, child_id, job_id, base_config)
+
     from .beta import application_for_family, approved
     from .child_cost_controls import BASIS, quote_for, reservation_policy
 
@@ -1009,6 +1016,10 @@ def reserve(db, family, child_id, job_id, function, synthetic_fixture=False, *, 
 
     if not (is_beta and not child_policy and not usage.route_snapshot.get("budget")):
         reserve_child(db, usage, usage.route_snapshot)
+    if pair_ceiling is not None and (type(usage.reserved_eur_micros) is not int
+            or not 0 < usage.reserved_eur_micros <= pair_ceiling):
+        db.rollback()
+        raise HTTPException(409, "Die reservierten Fotokosten passen nicht zur bestätigten Preisobergrenze.")
     from .db import Job
     from .learning_controller import generation_guard
 

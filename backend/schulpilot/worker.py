@@ -685,6 +685,15 @@ def _process(job_id):
                 from .private_pilot_worker import prepare_transport
 
                 private_photo = prepare_transport(db, job.id, countercheck=False)
+                from .notebook_photo_pair_reservation import stop_if_disabled
+
+                stop_if_disabled(enabled=settings.notebook_photo_pair_budget_enabled, job=job)
+                if (settings.notebook_photo_pair_budget_enabled and private_photo is None
+                        and "auto_review_origin" in job.payload):
+                    from .notebook_photo_pair_reservation import enforce_pair_reservation
+
+                    enforce_pair_reservation(db, family.id, child.id, job.id,
+                                             db.get(ProviderConfig, 1, populate_existing=True), dispatch=True)
             # Release the DB transaction before the bounded external request.
             db.rollback()
         groups = payload.get("selected_groups") or []

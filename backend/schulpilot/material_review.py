@@ -13,7 +13,7 @@ from fastapi import HTTPException
 from sqlalchemy import select, update
 from sqlalchemy.exc import OperationalError
 
-from .config import runtime_settings
+from .config import runtime_settings, settings
 from .db import (
     DB,
     Child,
@@ -297,6 +297,9 @@ def queue(db, material, value, *, day=None, state=None):
     if material.confirmed or material.purpose != "notebook":
         raise ProviderError("Diese Seite benötigt keinen automatischen Fotoabgleich.")
     first, snapshot = _first(db, material)
+    from .notebook_photo_pair_reservation import stop_if_disabled
+
+    stop_if_disabled(enabled=settings.notebook_photo_pair_budget_enabled, job=first)
     payload = {
         "material_id": material.id,
         "material_revision": material.revision,
@@ -817,6 +820,14 @@ def process(job_id):
             from .private_pilot_worker import prepare_transport
 
             private_photo = prepare_transport(db, job_id, countercheck=True)
+            from .notebook_photo_pair_reservation import stop_if_disabled
+
+            stop_if_disabled(enabled=settings.notebook_photo_pair_budget_enabled, job=job)
+            if settings.notebook_photo_pair_budget_enabled and private_photo is None:
+                from .notebook_photo_pair_reservation import enforce_pair_reservation
+
+                enforce_pair_reservation(db, child.family_id, child.id, job.id,
+                                         db.get(ProviderConfig, 1, populate_existing=True), dispatch=True)
         sent = True
         request_config = ProviderConfig(**values)
         if route_snapshot:

@@ -1535,3 +1535,220 @@ def test_automatic_review_keeps_other_numbered_reading_beside_repeated_text(pipe
                                    .order_by(SourceRevision.sequence)))
         assert [v.cause for v in versions] == ['extraction', 'auto_check_reading', 'auto_check']
         assert versions[1].snapshot['source_blocks'][1]['text'] == other['text']
+
+
+@pytest.mark.parametrize("scenario", [
+    "two_reads", "no_fee_receipt", "fee_evidence_lost_in_queue",
+    "disabled_before_first_dispatch", "disabled_before_second_queue", "disabled_before_second_dispatch",
+])
+def test_ordinary_photo_api_budget_with_scripted_transport(pipeline, scenario):
+    with_fee_receipt = scenario != "no_fee_receipt"
+    from schulpilot.db import CreditPurchase, Family
+    from schulpilot.notebook_photo_pair_ledger import holds, metadata
+    from test_model_routing import policy
+
+    object.__setattr__(settings, "notebook_photo_pair_budget_enabled", True)
+    with DB.begin() as db:
+        metadata.create_all(db.connection())
+        cfg = db.get(ProviderConfig, 1)
+        cfg.provider, cfg.model = "openrouter", "openai/gpt-6.1-sol"
+        cfg.routing_policy = policy()
+        cfg.reserve_micros = 100000
+        cfg.production_block_reason = ""
+        family = db.get(Family, pipeline["parent"]["families"][0]["id"])
+        family.budget_micros = 1_000_000
+        if with_fee_receipt:
+            db.add(CreditPurchase(id="scripted-photo-receipt", credits_micros=1000000, fee_micros=50000))
+
+    page = upload(pipeline)
+    if scenario == "disabled_before_first_dispatch":
+        response = pipeline["api"].post(
+            f"/api/materials/{page['id']}/extract", headers={"Idempotency-Key": "first-" + page["id"]}
+        )
+        assert response.status_code == 202, response.text
+        first_id = response.json()["id"]
+        with DB() as db:
+            assert claim(db) == first_id
+        object.__setattr__(settings, "notebook_photo_pair_budget_enabled", False)
+        process(first_id)
+        with DB() as db:
+            first_use = db.scalar(select(Usage).where(Usage.job_id == first_id))
+            assert db.get(Job, first_id).status == "failed"
+            assert first_use.status == "failed_not_sent" and first_use.cost_micros == 0
+            assert not db.get(Material, page["id"]).confirmed
+        assert not pipeline["calls"]
+        return
+    first_id = first(pipeline, page)
+    with DB() as db:
+        first_use = db.scalar(select(Usage).where(Usage.job_id == first_id))
+        assert first_use.reserved_eur_micros > 0
+        assert first_use.cost_source == "reported"
+        assert (first_use.charged_eur_micros is not None) == with_fee_receipt
+        assert db.scalar(select(holds.c.first_job_id).where(holds.c.material_id == page["id"])) == first_id
+
+    if scenario == "disabled_before_second_queue":
+        object.__setattr__(settings, "notebook_photo_pair_budget_enabled", False)
+        review.advance_one()
+        with DB() as db:
+            assert db.get(Job, first_id).result["material_check_done"] == "blocked"
+            assert db.scalar(select(holds.c.second_job_id).where(holds.c.first_job_id == first_id)) is None
+            assert not db.get(Material, page["id"]).confirmed
+        assert len(pipeline["calls"]) == 1
+    elif scenario in {"fee_evidence_lost_in_queue", "disabled_before_second_dispatch"}:
+        review.advance_one()
+        with DB() as db:
+            second_id = db.scalar(select(holds.c.second_job_id).where(holds.c.first_job_id == first_id))
+            assert second_id and claim(db) == second_id
+        if scenario == "disabled_before_second_dispatch":
+            object.__setattr__(settings, "notebook_photo_pair_budget_enabled", False)
+        else:
+            with DB.begin() as db:
+                first_use = db.scalar(select(Usage).where(Usage.job_id == first_id))
+                first_use.charged_eur_micros = None
+        process(second_id)
+        with DB() as db:
+            second_use = db.scalar(select(Usage).where(Usage.job_id == second_id))
+            assert db.get(Job, second_id).status == "failed"
+            assert second_use.cost_micros == 0
+            assert second_use.status == "failed_not_sent"
+            assert second_use.cost_source == "cancelled"
+            assert not db.get(Material, page["id"]).confirmed
+        assert len(pipeline["calls"]) == 1
+    elif with_fee_receipt:
+        second_id = check(pipeline)
+        with DB() as db:
+            charges = list(db.scalars(select(Usage).where(Usage.job_id.in_([first_id, second_id]))))
+            assert len(charges) == 2
+            assert 0 < sum(u.reserved_eur_micros for u in charges) <= 3_600_000
+            assert 0 < sum(u.charged_eur_micros for u in charges) <= 3_600_000
+            assert db.get(Material, page["id"]).confirmed
+            assert db.scalar(select(holds.c.second_job_id).where(holds.c.first_job_id == first_id)) == second_id
+        assert len(pipeline["calls"]) == 2
+    else:
+        review.advance_one()
+        with DB() as db:
+            assert db.get(Job, first_id).result["material_check_done"] == "blocked"
+            assert db.scalar(select(holds.c.second_job_id).where(holds.c.first_job_id == first_id)) is None
+            assert not db.get(Material, page["id"]).confirmed
+        assert len(pipeline["calls"]) == 1
+
+
+@pytest.mark.parametrize("open_round", [False, True])
+def test_child_school_day_uses_ordinary_photo_pair_budget(pipeline, monkeypatch, open_round):
+    from schulpilot.db import CreditPurchase, Family
+    from schulpilot.notebook_photo_pair_ledger import holds, metadata
+    from schulpilot.private_pilot_photo_scope import photo_scope
+    from test_model_routing import policy
+
+    object.__setattr__(settings, "notebook_photo_pair_budget_enabled", True)
+    child_id = pipeline["child"]["id"]
+    with DB.begin() as db:
+        metadata.create_all(db.connection())
+        cfg = db.get(ProviderConfig, 1)
+        cfg.provider, cfg.model = "openrouter", "openai/gpt-6.1-sol"
+        cfg.routing_policy = policy()
+        cfg.reserve_micros = 100000
+        cfg.production_block_reason = ""
+        family = db.get(Family, pipeline["parent"]["families"][0]["id"])
+        family.budget_micros = 1_000_000
+        db.add(CreditPurchase(id="scripted-child-school-day-receipt", credits_micros=1000000, fee_micros=50000))
+
+    if open_round:
+        from test_visual_references import SOURCE as first_literal
+
+        second_literal = "Ein Bruch 1/3 beschreibt 1 von 3 gleich großen Teilen."
+        pipeline["outputs"][:] = [reading(f"{first_literal} {second_literal}", topic="Brüche")]
+
+    with TestClient(app, headers=HEADERS) as kid:
+        login = kid.post("/api/auth/login", json={"username": "test-child", "password": "secure-child-pass-123"})
+        assert login.status_code == 200
+        kid.headers["Authorization"] = "Bearer " + login.json()["token"]
+        day = kid.post(f"/api/children/{child_id}/school-day/today")
+        assert day.status_code == 201
+        page = upload({**pipeline, "api": kid}, day.json())
+        response = kid.post(
+            f"/api/school-days/{day.json()['id']}/prepare", headers={"Idempotency-Key": "child-ordinary-pair-budget"}
+        )
+        assert response.status_code == 202, response.text
+        first_id = response.json()["preparation"]["job"]["id"]
+        with DB() as db:
+            assert claim(db) == first_id
+            assert photo_scope(db, first_id) is None
+        process(first_id)
+        with DB() as db:
+            assert not db.get(Material, page["id"]).confirmed
+            assert db.scalar(select(holds.c.first_job_id).where(holds.c.material_id == page["id"])) == first_id
+        advance_day()
+        with DB() as db:
+            second_id = claim(db)
+            assert second_id and photo_scope(db, second_id) is None
+            assert db.scalar(select(holds.c.second_job_id).where(holds.c.first_job_id == first_id)) == second_id
+        process(second_id)
+        with DB() as db:
+            material = db.get(Material, page["id"])
+            assert material.confirmed and material.confirmation_digest is None
+            assert learning_source(db, material)["content"]
+            charges = list(db.scalars(select(Usage).where(Usage.job_id.in_([first_id, second_id]))))
+            assert len(charges) == 2
+            assert 0 < sum(u.reserved_eur_micros for u in charges) <= 3_600_000
+            assert 0 < sum(u.charged_eur_micros for u in charges) <= 3_600_000
+        assert [x["task"] for x in pipeline["calls"]] == [
+            "transcribe_entire_image_verbatim", "independent_image_transcription_and_literal_countercheck",
+        ]
+        if open_round:
+            from schulpilot import worker
+            from test_visual_references import question as fraction_question
+            from test_visual_references import step as fraction_step
+
+            package_calls = []
+
+            def package_provider(config, function, payload, pixels=None, **kwargs):
+                assert function == "package" and not pixels
+                assert len(payload["selected_groups"]) == 1
+                assert len(payload["materials"]) == 1
+                assert all(x in payload["materials"][0]["content"] for x in (first_literal, second_literal))
+                package_calls.append(function)
+                group = payload["selected_groups"][0]
+                assert group.get("round_question_count", 2) == 2
+                first_question = fraction_question()
+                second_step = fraction_step("solution")
+                second_step["text"] = second_literal
+                block = second_step["presentation"]["blocks"][0]
+                block.update(title="1/3", source_excerpt=second_literal, numbers=[1, 3])
+                second_question = {
+                    **first_question, "id": "q2", "prompt": "Welcher Bruch beschreibt 1 von 3 Teilen?",
+                    "answer": "1/3", "explanation": second_literal, "explanation_steps": [second_step],
+                }
+                unit = {
+                    "group_id": group["id"], "subject": group["subject"], "topic": "Brüche",
+                    "explanation": first_literal, "explanation_steps": [fraction_step()],
+                    "questions": [first_question, second_question],
+                }
+                return Result({"units": [unit]}, 50, 100, 19, cost_source="reported")
+
+            monkeypatch.setattr(worker, "request_provider", package_provider)
+            for _ in range(3):
+                advance_day()
+                with DB() as db:
+                    job_id = claim(db)
+                    if job_id:
+                        assert db.get(Job, job_id).kind == "package"
+                if job_id:
+                    process(job_id)
+            view = kid.get(f"/api/school-days/{day.json()['id']}")
+            assert view.status_code == 200, view.text
+            assert view.json()["stage"] == "ready", view.json()["preparation"]
+            unit, = view.json()["units"]
+            assert unit["source_material_ids"] == [page["id"]]
+            assert len(package_calls) == 1
+            url = f"/api/units/{unit['id']}"
+            assert kid.post(url + "/start").status_code == 200
+            q = kid.get(url).json()["questions"][0]
+            assert "answer" not in q
+            outcome = kid.post(url + f"/questions/{q['id']}/answer", json={"answer": "1/2"})
+            assert outcome.status_code == 200, outcome.text
+            assert outcome.json()["outcome"] == "correct"
+            reopened = kid.get(url)
+            assert reopened.status_code == 200 and reopened.json()["id"] == unit["id"]
+            attempt = reopened.json()["questions"][0]["attempts"][0]
+            assert attempt["answer"] == "1/2"

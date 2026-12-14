@@ -1,0 +1,126 @@
+"""Checked connection between normal photo jobs and transactional pair holds."""
+from fastapi import HTTPException
+from sqlalchemy import select
+
+from .db import Job, Material, Usage
+from .model_routing import features_for, select_route, selection
+from .notebook_photo_pair_guard import PhotoScope, fits_second_read, hold_fingerprint
+from .notebook_photo_pair_ledger import hold_pair, holds, valid_id
+from .notebook_photo_pair_quote import ordinary_pair_quote
+from .notebook_photo_pair_settlement import claim_second_with_receipt, first_photo_charge
+
+PAIR_ADMISSION = "notebook_photo_pair_admission_v1"
+
+
+def stop_if_disabled(*, enabled, job):
+    """Turning off intake must not send an admitted photo down the old path."""
+    if not enabled and PAIR_ADMISSION in (job.payload or {}):
+        raise HTTPException(409, "Die abgesicherte Foto-Doppelprüfung ist pausiert.")
+
+
+def enforce_pair_reservation(db, family_id, child_id, job_id, provider_config, *, dispatch=False):
+    """Call under child/provider locks, before the regular usage buckets are charged.
+
+    Returns the phase ceiling in EUR micros or None for unrelated jobs.
+    The calling reservation owns the transaction and must roll it back if
+    any later rate-limit, authority or accounting check fails. For dispatch
+    use read-only verification of the committed Usage and pair hold instead.
+    """
+    job = db.get(Job, job_id)
+    payload = (job.payload or {}) if job else {}
+    first_phase = "auto_review_origin" in payload
+    second_phase = "material_check" in payload
+    if not first_phase and not second_phase:
+        return None
+
+    def stop():
+        raise HTTPException(409, "Die beiden Foto-Lesungen sind nicht sicher innerhalb von 3,60 € reservierbar.")
+
+    if (provider_config is None or first_phase == second_phase
+            or job.kind != "extract" or job.child_id != child_id):
+        stop()
+    binding = payload.get("auto_review_origin") if first_phase else payload.get("material_check")
+    authority = binding if first_phase else binding.get("origin") if isinstance(binding, dict) else None
+    if not isinstance(authority, dict) or authority.get("family_id") != family_id:
+        stop()
+    material_id = payload.get("material_id")
+    if not valid_id(material_id):
+        stop()
+    material = db.get(Material, material_id, populate_existing=True)
+    if (not material or material.child_id != child_id or material.purpose != "notebook"
+            or material.confirmed or material.revision != payload.get("material_revision")):
+        stop()
+    scope = PhotoScope(family_id, child_id, material.id, material.revision, material.image_digest)
+    if scope.digest() is None:
+        stop()
+
+    dispatch_use = None
+    if dispatch:
+        uses = db.scalars(select(Usage).where(Usage.job_id == job_id).limit(2)).all()
+        if job.status != "running" or len(uses) != 1:
+            stop()
+        dispatch_use = uses[0]
+        if (dispatch_use.family_id != family_id or dispatch_use.child_id != child_id
+                or dispatch_use.function != "extract" or dispatch_use.status != "reserved"
+                or dispatch_use.settlement_version != 0
+                or dispatch_use.config_revision != provider_config.revision
+                or type(dispatch_use.reserved_eur_micros) is not int
+                or not isinstance(dispatch_use.route_snapshot, dict)):
+            stop()
+
+    def committed(first_id, second_id, quote):
+        hold = db.execute(select(holds.c.fingerprint, holds.c.second_job_id).where(
+            holds.c.first_job_id == first_id,
+            holds.c.family_id == family_id, holds.c.child_id == child_id,
+            holds.c.material_id == scope.material_id, holds.c.material_revision == scope.material_revision,
+            holds.c.first_eur_micros == quote.first_eur_micros,
+            holds.c.second_eur_micros == quote.second_eur_micros,
+        )).one_or_none()
+        return (hold is not None and hold[0] == hold_fingerprint(quote, scope)
+                and hold[1] == second_id)
+
+    if first_phase:
+        if dispatch:
+            quote = ordinary_pair_quote(provider_config, first_snapshot=dispatch_use.route_snapshot)
+            if (not quote or not quote.within_limit or not committed(job_id, None, quote)
+                    or not 0 < dispatch_use.reserved_eur_micros <= quote.first_eur_micros
+                    or dispatch_use.model != dispatch_use.route_snapshot["route"]["model"]):
+                stop()
+            return quote.first_eur_micros
+        quote = ordinary_pair_quote(provider_config, first_features=features_for(db, child_id, job_id))
+        if not quote or not quote.within_limit or not hold_pair(db.connection(), job_id, quote, scope):
+            stop()
+        job.payload = {**payload, PAIR_ADMISSION: True}
+        return quote.first_eur_micros
+
+    first_id = binding.get("first_job_id")
+    if not valid_id(first_id) or binding.get("image_digest") != material.image_digest:
+        stop()
+    first = db.get(Job, first_id, populate_existing=True)
+    first_payload = (first.payload or {}) if first else {}
+    if (not first or first.child_id != child_id or first.kind != "extract" or first.status != "completed"
+            or first_payload.get("material_id") != material.id
+            or first_payload.get("material_revision") != material.revision
+            or first_payload.get("auto_review_origin") != authority or "material_check" in first_payload):
+        stop()
+    snapshots = db.execute(select(Usage.route_snapshot).where(Usage.job_id == first_id).limit(2)).all()
+    if len(snapshots) != 1:
+        stop()
+    quote = ordinary_pair_quote(provider_config, first_snapshot=snapshots[0][0])
+    if not quote or not quote.within_limit:
+        stop()
+    if dispatch:
+        second = select_route(provider_config, "extract", {"transcription_review": True})
+        expected_route = selection(second)
+        if (not committed(first_id, job_id, quote)
+                or not 0 < dispatch_use.reserved_eur_micros <= quote.second_eur_micros
+                or dispatch_use.model != second.model
+                or any(dispatch_use.route_snapshot.get(k) != v for k, v in expected_route.items())
+                or not fits_second_read(quote, scope, hold_fingerprint(quote, scope),
+                                         settled_first_eur_micros=first_photo_charge(db, first_id, quote, scope))):
+            stop()
+    elif not claim_second_with_receipt(db, first_id, job_id, quote, scope):
+        stop()
+    if not dispatch:
+        job.payload = {**payload, PAIR_ADMISSION: True}
+    return quote.second_eur_micros

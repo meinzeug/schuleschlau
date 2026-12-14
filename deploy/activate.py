@@ -56,6 +56,11 @@ except ImportError:
         verify_photo_definition,
     )
 
+try:
+    from photo_pair_recovery import verify_target as verify_photo_pair_target
+except ImportError:
+    from deploy.photo_pair_recovery import verify_target as verify_photo_pair_target
+
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("release_id")
 parser.add_argument("--rollback-compatible", action="store_true")
@@ -330,6 +335,22 @@ try:
                 raise RuntimeError("Active release changed during preparation")
             if previous:
                 require_stopped_writers(run=subprocess.run)
+            if (previous and previous != release
+                    and (previous / "backend/schulpilot/notebook_photo_pair_recovery.py").is_file()
+                    and not (release / "backend/schulpilot/notebook_photo_pair_recovery.py").is_file()):
+                import shlex
+
+                recovery_environment = {"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"}
+                for line in Path("/etc/schulpilot/environment").read_text().splitlines():
+                    if line.strip() and not line.lstrip().startswith("#"):
+                        key, value = line.split("=", 1)
+                        # Avoid passing unrelated deployment or provider secrets.
+                        if key in {"DATABASE_URL", "MASTER_KEY"}:
+                            recovery_environment[key] = " ".join(shlex.split(value)) if value else ""
+                if not all(recovery_environment.get(key) for key in ("DATABASE_URL", "MASTER_KEY")):
+                    raise RuntimeError("Legacy photo recovery lacks checked application settings")
+                verify_photo_pair_target(previous, release, recovery_environment,
+                                         require_stopped=require_stopped_writers)
             checkpoint(lambda: publish_pointer(current, release))
             for name in UNIT_NAMES:
                 source = release / "deploy" / name
