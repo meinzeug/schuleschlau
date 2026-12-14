@@ -250,6 +250,7 @@ def _process(job_id):
     mixed_entry = None
     mixed_source_probe = None
     private_photo = None
+    photo_tariff = None
     private_package = None
     try:
         with DB() as db:
@@ -690,10 +691,15 @@ def _process(job_id):
                 stop_if_disabled(enabled=settings.notebook_photo_pair_budget_enabled, job=job)
                 if (settings.notebook_photo_pair_budget_enabled and private_photo is None
                         and "auto_review_origin" in job.payload):
-                    from .notebook_photo_pair_reservation import enforce_pair_reservation
+                    from .notebook_photo_pair_reservation import TariffAdmission, enforce_pair_reservation
 
-                    enforce_pair_reservation(db, family.id, child.id, job.id,
-                                             db.get(ProviderConfig, 1, populate_existing=True), dispatch=True)
+                    admitted = enforce_pair_reservation(db, family.id, child.id, job.id,
+                                                        db.get(ProviderConfig, 1, populate_existing=True), dispatch=True)
+                    if isinstance(admitted, TariffAdmission):
+                        if admitted.dispatch is None:
+                            raise ProviderError("Die Foto-Tarifprüfung ist nicht verfügbar.")
+                        photo_tariff = admitted.dispatch
+                        config_values["reserve_micros"] = admitted.usd_micros
             # Release the DB transaction before the bounded external request.
             db.rollback()
         groups = payload.get("selected_groups") or []
@@ -744,6 +750,7 @@ def _process(job_id):
                 request_config, function, payload, image_bytes, synthetic_fixture=fixture_value,
                 **({"mixed_source_probe": mixed_source_probe["wire"]} if mixed_source_probe else {}),
                 **({"_private_photo": private_photo} if private_photo is not None else {}),
+                **({"_photo_tariff": photo_tariff} if photo_tariff is not None else {}),
                 **({"_private_package": private_package} if private_package is not None else {}),
             )
             data = result.data

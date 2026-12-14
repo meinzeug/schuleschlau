@@ -799,6 +799,7 @@ def process(job_id):
     result = None
     sent = False
     image = None
+    photo_tariff = None
     try:
         with DB() as db:
             job = db.get(Job, job_id)
@@ -824,16 +825,22 @@ def process(job_id):
 
             stop_if_disabled(enabled=settings.notebook_photo_pair_budget_enabled, job=job)
             if settings.notebook_photo_pair_budget_enabled and private_photo is None:
-                from .notebook_photo_pair_reservation import enforce_pair_reservation
+                from .notebook_photo_pair_reservation import TariffAdmission, enforce_pair_reservation
 
-                enforce_pair_reservation(db, child.family_id, child.id, job.id,
-                                         db.get(ProviderConfig, 1, populate_existing=True), dispatch=True)
+                admitted = enforce_pair_reservation(db, child.family_id, child.id, job.id,
+                                                    db.get(ProviderConfig, 1, populate_existing=True), dispatch=True)
+                if isinstance(admitted, TariffAdmission):
+                    if admitted.dispatch is None:
+                        raise ProviderError("Die Foto-Tarifprüfung ist nicht verfügbar.")
+                    photo_tariff = admitted.dispatch
+                    values["reserve_micros"] = admitted.usd_micros
         sent = True
         request_config = ProviderConfig(**values)
         if route_snapshot:
             request_config._selected_route = route_snapshot
         result = request_provider(request_config, "extract", payload, image, synthetic_fixture=fixture,
-                                  **({"_private_photo": private_photo} if private_photo is not None else {}))
+                                  **({"_private_photo": private_photo} if private_photo is not None else {}),
+                                  **({"_photo_tariff": photo_tariff} if photo_tariff is not None else {}))
         from .extraction import validate_material
 
         data = validate_material(result.data, image)

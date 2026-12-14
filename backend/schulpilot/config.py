@@ -49,6 +49,7 @@ class Settings:
     physics_circuit_entry_enabled: bool = os.getenv("PHYSICS_CIRCUIT_ENTRY_ENABLED", "false") == "true"
     mixed_fraction_entry_enabled: bool = os.getenv("MIXED_FRACTION_ENTRY_ENABLED", "false") == "true"
     notebook_photo_pair_budget_enabled: bool = os.getenv("NOTEBOOK_PHOTO_PAIR_BUDGET_ENABLED", "false") == "true"
+    notebook_photo_tariff_path: str = os.getenv("NOTEBOOK_PHOTO_TARIFF_PATH", "")
     extended_fraction_practice_enabled: bool = os.getenv("EXTENDED_FRACTION_PRACTICE_ENABLED", "false") == "true"
     operator_name: str = os.getenv("OPERATOR_NAME", "")
     operator_address: str = os.getenv("OPERATOR_ADDRESS", "")

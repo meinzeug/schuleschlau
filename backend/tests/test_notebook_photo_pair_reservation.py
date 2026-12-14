@@ -105,7 +105,10 @@ def test_manual_job_preserves_existing_reservation_path(case):
     assert db.scalar(select(holds.c.first_job_id)) is None
 
 
-def test_real_reserve_and_settle_preserve_combined_cap(case, monkeypatch):
+@pytest.mark.parametrize("bounded", [False, True])
+def test_real_reserve_and_settle_preserve_combined_cap(case, monkeypatch, bounded):
+    import dataclasses
+
     from schulpilot import model_routing, providers
     from schulpilot.config import settings
     from schulpilot.db import Child, CreditPurchase, Family, Installation, UsageBucket, User
@@ -122,6 +125,23 @@ def test_real_reserve_and_settle_preserve_combined_cap(case, monkeypatch):
     b = dict(cfg.routing_policy["budget"], target_eur_micros=5_000_000,
              warning_eur_micros=6_000_000, hard_eur_micros=8_000_000)
     cfg.routing_policy = {**cfg.routing_policy, "budget": b}
+    if bounded:
+        from datetime import datetime, timezone
+
+        from schulpilot import photo_tariff_snapshot
+        from test_photo_tariff_snapshot import snapshot
+
+        at = datetime.now(timezone.utc)
+        config_patch = dataclasses.replace(settings, notebook_photo_pair_budget_enabled=True,
+                                           notebook_photo_tariff_path="/etc/schuleschlau/photo-tariff.json")
+        monkeypatch.setattr(gate, "settings", config_patch)
+        monkeypatch.setattr(photo_tariff_snapshot, "read_snapshot", lambda _path: snapshot(t=at))
+        cfg.max_output_tokens = 8000
+        for route in cfg.routing_policy["routes"].values():
+            route["max_output_tokens"] = 8000
+            route["vision_budget"] = {"model": route["model"], "upstreams": ["azure"],
+                "basis": "operator_estimate", "max_side": 3200, "max_pixels": 16_000_000,
+                "image_tokens": 30_000, "evidence": "Bounded artificial route profile", "approved_at": int(at.timestamp())}
     db.add(cfg)
     db.add(CreditPurchase(id="synthetic-receipt", credits_micros=1000000, fee_micros=50000))
     db.commit()
@@ -135,11 +155,16 @@ def test_real_reserve_and_settle_preserve_combined_cap(case, monkeypatch):
     monkeypatch.setattr(providers, "external_allowed", lambda *args, **kwargs: None)
 
     usage_one = providers.reserve(db, family, CHILD, FIRST, "extract")
-    assert usage_one.reserved_eur_micros == 1_620_000
+    first_eur = usage_one.reserved_eur_micros
+    assert 0 < first_eur < 30_000 if bounded else first_eur == 1_620_000
     assert usage_one.route_snapshot["tier"] == "luna"
     first.status = "running"
     db.flush()
-    assert gate.enforce_pair_reservation(db, FAMILY, CHILD, FIRST, cfg, dispatch=True) == 1_620_000
+    admission_one = gate.enforce_pair_reservation(db, FAMILY, CHILD, FIRST, cfg, dispatch=True)
+    if bounded:
+        assert admission_one.dispatch.usd_micros == usage_one.reserved_micros
+    else:
+        assert admission_one == 1_620_000
     first.status = "completed"
     providers.settle(db, usage_one, providers.Result({}, 30, 25, 1000, cost_source="reported"))
     db.commit()
@@ -148,15 +173,23 @@ def test_real_reserve_and_settle_preserve_combined_cap(case, monkeypatch):
     db.flush()
     usage_two = providers.reserve(db, family, CHILD, SECOND, "extract")
     assert usage_two.route_snapshot["tier"] == "sol"
-    assert usage_two.reserved_eur_micros == 1_944_000
+    second_eur = usage_two.reserved_eur_micros
+    assert 430_000 < second_eur < 520_000 if bounded else second_eur == 1_944_000
     assert usage_one.reserved_eur_micros + usage_two.reserved_eur_micros <= 3_600_000
     assert providers.reserve(db, family, CHILD, SECOND, "extract").id == usage_two.id
     assert db.scalar(select(holds.c.second_job_id)) == SECOND
     assert db.scalar(select(UsageBucket.calls).where(UsageBucket.id.like("global:%"))) == 2
     db.get(Job, SECOND).status = "running"
     db.flush()
-    assert gate.enforce_pair_reservation(db, FAMILY, CHILD, SECOND, cfg, dispatch=True) == 1_944_000
-    usage_one.charged_eur_micros = 1_620_001
+    admission_two = gate.enforce_pair_reservation(db, FAMILY, CHILD, SECOND, cfg, dispatch=True)
+    if bounded:
+        assert admission_two.dispatch.usd_micros == usage_two.reserved_micros
+        assert admission_two.pins == admission_one.pins
+        assert admission_two.dispatch.second
+        assert usage_one.reserved_eur_micros + usage_two.reserved_eur_micros < 520_000
+    else:
+        assert admission_two == 1_944_000
+    usage_one.charged_eur_micros = first_eur + 1
     db.flush()
     with pytest.raises(HTTPException, match="3,60"):
         gate.enforce_pair_reservation(db, FAMILY, CHILD, SECOND, cfg, dispatch=True)

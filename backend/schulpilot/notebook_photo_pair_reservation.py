@@ -1,7 +1,10 @@
 """Checked connection between normal photo jobs and transactional pair holds."""
+from dataclasses import dataclass
+
 from fastapi import HTTPException
 from sqlalchemy import select
 
+from .config import settings
 from .db import Job, Material, Usage
 from .model_routing import features_for, select_route, selection
 from .notebook_photo_pair_guard import PhotoScope, fits_second_read, hold_fingerprint
@@ -10,6 +13,15 @@ from .notebook_photo_pair_quote import ordinary_pair_quote
 from .notebook_photo_pair_settlement import claim_second_with_receipt, first_photo_charge
 
 PAIR_ADMISSION = "notebook_photo_pair_admission_v1"
+TARIFF_PINS = "notebook_photo_tariff_pins_v1"
+
+
+@dataclass(frozen=True)
+class TariffAdmission:
+    usd_micros: int
+    eur_micros: int
+    pins: dict
+    dispatch: object = None
 
 
 def stop_if_disabled(*, enabled, job):
@@ -79,19 +91,62 @@ def enforce_pair_reservation(db, family_id, child_id, job_id, provider_config, *
         return (hold is not None and hold[0] == hold_fingerprint(quote, scope)
                 and hold[1] == second_id)
 
+    def price(*, source=None, features=None):
+        from .photo_tariff_snapshot import book_from_snapshot, read_snapshot
+
+        pins = source.get(TARIFF_PINS) if isinstance(source, dict) else None
+        path = settings.notebook_photo_tariff_path
+        if not path:
+            if pins is not None:
+                stop()
+            book = None
+        else:
+            if source is not None and not isinstance(pins, dict):
+                # Never re-price an in-flight legacy reservation.
+                stop()
+            try:
+                book = book_from_snapshot(read_snapshot(path), original_pins=pins)
+            except (OSError, ValueError, TypeError, KeyError, AttributeError):
+                stop()
+        return ordinary_pair_quote(provider_config, first_features=features, first_snapshot=source, tariff_book=book), book
+
+    def admission(quote, book, second):
+        ceiling = quote.second_eur_micros if second else quote.first_eur_micros
+        if book is None:
+            return ceiling
+        import json
+
+        from .photo_tariff_dispatch import PhotoTariffDispatch
+        from .photo_tariff_snapshot import pinned_models
+
+        usd = quote.second_usd_micros if second else quote.first_usd_micros
+        pins = pinned_models(book)
+        ticket = None
+        if dispatch:
+            if dispatch_use.reserved_micros != usd or dispatch_use.route_snapshot.get(TARIFF_PINS) != pins:
+                stop()
+            records = [r for r in book.records
+                       if json.loads(r.endpoint_json)["model_id"] == dispatch_use.model]
+            if len(records) != 1:
+                stop()
+            record = records[0]
+            ticket = PhotoTariffDispatch(record.endpoint_json, record.pin_json, record.observed_at,
+                                         material.image_digest, usd, second)
+        return TariffAdmission(usd, ceiling, pins, ticket)
+
     if first_phase:
         if dispatch:
-            quote = ordinary_pair_quote(provider_config, first_snapshot=dispatch_use.route_snapshot)
+            quote, book = price(source=dispatch_use.route_snapshot)
             if (not quote or not quote.within_limit or not committed(job_id, None, quote)
                     or not 0 < dispatch_use.reserved_eur_micros <= quote.first_eur_micros
                     or dispatch_use.model != dispatch_use.route_snapshot["route"]["model"]):
                 stop()
-            return quote.first_eur_micros
-        quote = ordinary_pair_quote(provider_config, first_features=features_for(db, child_id, job_id))
+            return admission(quote, book, False)
+        quote, book = price(features=features_for(db, child_id, job_id))
         if not quote or not quote.within_limit or not hold_pair(db.connection(), job_id, quote, scope):
             stop()
         job.payload = {**payload, PAIR_ADMISSION: True}
-        return quote.first_eur_micros
+        return admission(quote, book, False)
 
     first_id = binding.get("first_job_id")
     if not valid_id(first_id) or binding.get("image_digest") != material.image_digest:
@@ -106,7 +161,7 @@ def enforce_pair_reservation(db, family_id, child_id, job_id, provider_config, *
     snapshots = db.execute(select(Usage.route_snapshot).where(Usage.job_id == first_id).limit(2)).all()
     if len(snapshots) != 1:
         stop()
-    quote = ordinary_pair_quote(provider_config, first_snapshot=snapshots[0][0])
+    quote, book = price(source=snapshots[0][0])
     if not quote or not quote.within_limit:
         stop()
     if dispatch:
@@ -123,4 +178,4 @@ def enforce_pair_reservation(db, family_id, child_id, job_id, provider_config, *
         stop()
     if not dispatch:
         job.payload = {**payload, PAIR_ADMISSION: True}
-    return quote.second_eur_micros
+    return admission(quote, book, True)

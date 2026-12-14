@@ -929,11 +929,16 @@ def reserve(db, family, child_id, job_id, function, synthetic_fixture=False, *, 
             "Dokumentierte Preisobergrenzen fehlen. Kosten sind unbekannt; der kostenpflichtige Aufruf bleibt gesperrt.",
         )
     pair_ceiling = None
+    tariff_pins = None
     if (function == "extract" and settings.notebook_photo_pair_budget_enabled
             and not probe_tier and not operator_evaluation):
-        from .notebook_photo_pair_reservation import enforce_pair_reservation
+        from .notebook_photo_pair_reservation import TariffAdmission, enforce_pair_reservation
 
         pair_ceiling = enforce_pair_reservation(db, family.id, child_id, job_id, base_config)
+        if isinstance(pair_ceiling, TariffAdmission):
+            tariff_pins = pair_ceiling.pins
+            config.reserve_micros = pair_ceiling.usd_micros
+            pair_ceiling = pair_ceiling.eur_micros
 
     from .beta import application_for_family, approved
     from .child_cost_controls import BASIS, quote_for, reservation_policy
@@ -1008,6 +1013,10 @@ def reserve(db, family, child_id, job_id, function, synthetic_fixture=False, *, 
         from .schulbuddy_provider import budget_snapshot
 
         usage.route_snapshot = budget_snapshot(base_config, config)
+    if tariff_pins is not None:
+        from .notebook_photo_pair_reservation import TARIFF_PINS
+
+        usage.route_snapshot = {**usage.route_snapshot, TARIFF_PINS: tariff_pins}
     if child_policy:
         usage.route_snapshot = {**usage.route_snapshot, "child_cost_control": child_policy}
     if is_beta:
