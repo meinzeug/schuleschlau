@@ -3,11 +3,11 @@ import pytest
 from schulpilot.photo_tariff_envelope import projected_notebook_wire_cost, upper_list_price_eur_micros
 
 AZURE_LUNA = {"max_prompt_tokens": 922000, "max_completion_tokens": 128000, "pricing": {
-    "prompt": "0.0000001", "completion": "0.0000005", "input_cache_write": "0.000000125",
+    "image": "0", "request": "0", "prompt": "0.0000001", "completion": "0.0000005", "input_cache_write": "0.000000125",
     "web_search": "0.01", "overrides": [{"min_prompt_tokens": 272000, "prompt": "0.0000002",
                                         "input_cache_write": "0.00000025", "completion": "0.00000075"}]}}
 FLEX_SOL = {"max_prompt_tokens": 922000, "max_completion_tokens": 128000, "pricing": {
-    "prompt": "0.000001", "completion": "0.000005", "input_cache_write": "0.00000125",
+    "image": "0", "request": "0", "prompt": "0.000001", "completion": "0.000005", "input_cache_write": "0.00000125",
     "overrides": [{"min_prompt_tokens": 272000, "prompt": "0.000002",
                    "input_cache_write": "0.0000025", "completion": "0.0000075"}]}}
 
@@ -27,7 +27,7 @@ def test_unaccounted_pricing_fails_closed(extra):
         upper_list_price_eur_micros(endpoint, output_cap=8000, eur_per_usd="0.924215", fee_buffer_bps=800)
 
 AZURE_SOL = {**FLEX_SOL, "pricing": {
-    "prompt": "0.000002", "completion": "0.00001", "input_cache_write": "0.0000025",
+    "image": "0", "request": "0", "prompt": "0.000002", "completion": "0.00001", "input_cache_write": "0.0000025",
     "overrides": [{"min_prompt_tokens": 272000, "prompt": "0.000004",
                    "input_cache_write": "0.000005", "completion": "0.000015"}]}}
 
@@ -44,3 +44,11 @@ def test_unknown_or_large_photo_request_cannot_use_the_lower_estimate(text, allo
     with pytest.raises(ValueError):
         projected_notebook_wire_cost(AZURE_SOL, text_bytes=text, image_allowance=allowance,
                                      output_cap=8000, eur_per_usd="0.924215", fee_buffer_bps=800)
+
+@pytest.mark.parametrize("missing", ["image", "request"])
+def test_missing_fee_is_not_equivalent_to_explicit_zero(missing):
+    pricing = {k: v for k, v in AZURE_SOL["pricing"].items() if k != missing}
+    with pytest.raises(ValueError, match="fees must be explicit"):
+        projected_notebook_wire_cost({**AZURE_SOL, "pricing": pricing}, text_bytes=3200,
+                                     image_allowance=5000, output_cap=8000,
+                                     eur_per_usd="0.924215", fee_buffer_bps=800)

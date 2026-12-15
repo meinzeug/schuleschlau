@@ -32,6 +32,8 @@ def upper_list_price_eur_micros(endpoint, *, output_cap, eur_per_usd, fee_buffer
         raise ValueError("Missing or unusable endpoint bounds")
     if set(top) - set(_TOKEN_PRICE) - _AUX - _KNOWN_ZERO:
         raise ValueError("Unknown tariff component")
+    if not {"image", "request"} <= top.keys():
+        raise ValueError("Image and request fees must be explicit")
     if any(_cost(top.get(k, 0)) != 0 for k in _KNOWN_ZERO):
         raise ValueError("Unexpected separate media or request pricing")
     if not all(k in top for k in ("prompt", "completion")):
