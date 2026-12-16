@@ -15,7 +15,7 @@ from sqlalchemy import delete, or_, select, text, update
 from sqlalchemy.exc import OperationalError
 
 from . import schemas as s
-from .config import settings
+from .config import local_mixed_fraction_enabled, settings
 from .db import (
     DB,
     Activity,
@@ -633,7 +633,7 @@ def _process(job_id):
                 plan = _state(db.get(SchoolDay, job.payload["school_day_id"])).get("package_plan") or {}
                 if len(plan.get("parts", [])) == 1:
                     circuit_entry = entry_plan(payload, novelty_prompts)
-            if (settings.mixed_fraction_entry_enabled and function == "package" and not synthetic
+            if (local_mixed_fraction_enabled(settings, job.child_id) and function == "package" and not synthetic
                     and private_package is None
                     and payload.get("package_partition") == 0 and not previous):
                 from .package_mixed_fraction_authority import prepare_current

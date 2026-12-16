@@ -55,14 +55,19 @@ def package_without_graphics(payload):
     }]}, 10, 20, 0)
 
 
-@pytest.mark.parametrize("mode", ["confirmation-only", "unproven-lesson-rejected", "local-lesson-ready"])
+@pytest.mark.parametrize("mode", ["confirmation-only", "unproven-lesson-rejected", "local-lesson-ready", "scoped-qa-allowed", "scoped-other-child-denied"])
 def test_parent_confirms_exact_saved_fraction_photo_before_child_can_plan(api, household, monkeypatch, mode):
     plan = mode != "confirmation-only"
-    local = mode == "local-lesson-ready"
-    if local:
+    local = mode in ("local-lesson-ready", "scoped-qa-allowed")
+    child = household[1]["id"]
+    if mode.startswith("scoped-"):
+        scope = child if mode == "scoped-qa-allowed" else "0" * 32
+        assert (scope == child) is local
+        monkeypatch.setattr(worker, "settings", replace(worker.settings, mixed_fraction_entry_enabled=False,
+                                                      mixed_fraction_entry_qa_child_id=scope))
+    elif local:
         monkeypatch.setattr(worker, "settings", replace(worker.settings, mixed_fraction_entry_enabled=True))
     allow_synthetic_test_transport()
-    child = household[1]["id"]
     photo = FIXTURE.read_bytes()
     assert hashlib.sha256(photo).hexdigest() == FIXTURE_SHA
 

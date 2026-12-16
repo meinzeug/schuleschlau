@@ -1,5 +1,6 @@
 import json
 import os
+import re
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -48,6 +49,7 @@ class Settings:
     extended_physics_auto_study_enabled: bool = os.getenv("EXTENDED_PHYSICS_AUTO_STUDY_ENABLED", "false") == "true"
     physics_circuit_entry_enabled: bool = os.getenv("PHYSICS_CIRCUIT_ENTRY_ENABLED", "false") == "true"
     mixed_fraction_entry_enabled: bool = os.getenv("MIXED_FRACTION_ENTRY_ENABLED", "false") == "true"
+    mixed_fraction_entry_qa_child_id: str = os.getenv("MIXED_FRACTION_ENTRY_QA_CHILD_ID", "")
     notebook_photo_pair_budget_enabled: bool = os.getenv("NOTEBOOK_PHOTO_PAIR_BUDGET_ENABLED", "false") == "true"
     notebook_photo_tariff_path: str = os.getenv("NOTEBOOK_PHOTO_TARIFF_PATH", "")
     extended_fraction_practice_enabled: bool = os.getenv("EXTENDED_FRACTION_PRACTICE_ENABLED", "false") == "true"
@@ -140,3 +142,12 @@ def runtime_settings(db=None, *, fresh=False):
         return settings
     values = json.loads(decrypt(encrypted))
     return replace(settings, **{k: v for k, v in values.items() if k in RUNTIME_FIELDS})
+
+
+def local_mixed_fraction_enabled(settings: Settings, child_id: str) -> bool:
+    """Optional exact-child opt-in; all source authority checks remain mandatory."""
+    scope = settings.mixed_fraction_entry_qa_child_id
+    return settings.mixed_fraction_entry_enabled or (
+        isinstance(scope, str) and re.fullmatch(r"[a-f0-9]{32}", scope) is not None
+        and child_id == scope
+    )
