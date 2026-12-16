@@ -955,7 +955,7 @@ def test_extract_publication_rejects_a_mismatched_reserved_amount(monkeypatch):
     config = SimpleNamespace(provider="openrouter", model="artificial", revision=3, reserve_micros=250000)
     job = SimpleNamespace(id="test-job", child_id="test-child")
     usage = SimpleNamespace(child_id=job.child_id, function="extract", provider=config.provider,
-                            model=config.model, config_revision=config.revision, reserved_micros=17)
+                            model=config.model, config_revision=config.revision, reserved_micros=17, route_snapshot={})
 
     class FakeDB:
         def get(self, *_args):
