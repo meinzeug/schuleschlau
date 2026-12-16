@@ -54,11 +54,53 @@ void main() {
       );
       await parts.openParts(tester, server);
       expect(find.textContaining('Aufgaben oder Grafiken'), findsOneWidget);
-      expect(find.textContaining('Seiten und Runden bleiben erhalten'), findsOneWidget);
+      expect(
+        find.textContaining('Seiten und Runden bleiben erhalten'),
+        findsOneWidget,
+      );
       expect(find.text('Lesen fortsetzen'), findsNothing);
       expect(server.submissions, 0);
     },
   );
+
+  for (final (label, current, expected) in [
+    ('restored', {'retry_blocker': null}, true),
+    (
+      'still blocked',
+      {
+        'retry_blocker': {'code': 'access_changed', 'message': 'Zugang fehlt.'},
+      },
+      false,
+    ),
+    ('legacy response without a live decision', <String, Object?>{}, false),
+  ]) {
+    testWidgets('A historic access failure can retry only when $label', (
+      tester,
+    ) async {
+      final server = background.PreparationServer(
+        stage: 'review',
+        preparation: {
+          'status': 'blocked',
+          'phase': 'extract',
+          'error_code': 'access_changed',
+          'error': 'Der KI-Lernzugang war nicht freigeschaltet.',
+          'can_retry': true,
+          'retry_kind': 'extract',
+          ...current,
+        },
+      );
+      await parts.openParts(tester, server);
+      expect(
+        find.text('Lesen fortsetzen'),
+        expected ? findsOneWidget : findsNothing,
+      );
+      expect(server.submissions, 0);
+      if (expected) {
+        await background.tapText(tester, 'Lesen fortsetzen');
+        expect(server.submissions, 1);
+      }
+    });
+  }
 
   testWidgets(
     'A server retry refusal never offers another transcription request',

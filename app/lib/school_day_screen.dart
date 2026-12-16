@@ -1736,10 +1736,18 @@ class _SchoolDayScreenState extends State<_SchoolDayContext>
       'access_changed',
       'not_configured',
     }.contains(code);
+    // The historic failure is not proof of today's access. The server
+    // emits an explicit null blocker only after evaluating this retry.
+    final photoAccessRestored =
+        isExtract &&
+        code == 'access_changed' &&
+        preparation?['retry_kind'] == 'extract' &&
+        preparation?.containsKey('retry_blocker') == true &&
+        blocker == null;
     final canRetry =
         preparation?['can_retry'] == true &&
         blocker == null &&
-        (sourcesChanged || !accessBlocked);
+        (sourcesChanged || !accessBlocked || photoAccessRestored);
     final technicalFailure =
         !sourcesChanged &&
         isTechnicalPreparationFailure(
