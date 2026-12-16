@@ -1,3 +1,3 @@
 """SCHULPILOT API."""
 
-__version__ = "1.38.190"
+__version__ = "1.38.191"
