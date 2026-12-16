@@ -111,6 +111,8 @@ class LocalRunnerSafety(unittest.TestCase):
             ("test_photo_local_browser", "test_child_browser_double_reads_photo_and_reopens_mixed_answer_without_parent"),
             ("test_photo_local_browser", "test_child_returns_after_closing_browser_during_photo_preparation"),
             ("test_photo_local_browser", "test_child_browser_keeps_failed_countercheck_safe_and_offers_new_photo"),
+            ("test_photo_local_browser", "test_child_browser_uses_bounded_photo_pair"),
+            ("test_photo_local_browser", "test_child_browser_rejects_changed_bounded_reservation_after_second_read"),
             ("test_photo_mixed_answer_browser", "test_browser_mixed_notation_value_feedback_and_saved_graphic"),
             ("test_homework_clarify_local_browser", "test_child_clarifies_homework_and_reopens_saved_task_in_mobile_browser"),
             ("test_parent_multichild_acceptance", "test_parent_reads_multiple_children_facts_without_creating_learning_or_provider_calls"),
@@ -136,9 +138,11 @@ class LocalRunnerSafety(unittest.TestCase):
         photo_double = ("test_photo_local_browser", "test_child_browser_double_reads_photo_and_reopens_mixed_answer_without_parent")
         photo_double_failure = ("test_photo_local_browser", "test_child_browser_keeps_failed_countercheck_safe_and_offers_new_photo")
         photo_mixed = ("test_photo_local_browser", "test_browser_confirmed_mixed_photo_becomes_ready_without_start")
+        bounded_photo = ("test_photo_local_browser", "test_child_browser_uses_bounded_photo_pair")
+        changed_reservation = ("test_photo_local_browser", "test_child_browser_rejects_changed_bounded_reservation_after_second_read")
         with tempfile.TemporaryDirectory() as scratch:
             path = Path(scratch) / "results.xml"
-            for defect in (None, "missing", "missing_automatic", "missing_biology", "missing_biology_auto", "missing_transfer", "skipped_transfer", "missing_circuit", "missing_circuit_auto", "missing_distinct_photo", "skipped_distinct_photo", "missing_photo_prepare", "skipped_photo_prepare", "missing_photo_review", "skipped_photo_review", "missing_notebook_photo_entry", "skipped_notebook_photo_entry", "missing_recovery", "skipped_recovery", "missing_parent_photo_review", "skipped_parent_photo_review", "missing_photo_mixed", "skipped_photo_mixed", "missing_photo_mixed_solve", "skipped_photo_mixed_solve", "missing_photo_double", "skipped_photo_double", "missing_photo_double_failure", "skipped_photo_double_failure", "duplicate", "skipped", "failure", "error", "unexpected"):
+            for defect in (None, "missing", "missing_automatic", "missing_biology", "missing_biology_auto", "missing_transfer", "skipped_transfer", "missing_circuit", "missing_circuit_auto", "missing_distinct_photo", "skipped_distinct_photo", "missing_photo_prepare", "skipped_photo_prepare", "missing_photo_review", "skipped_photo_review", "missing_notebook_photo_entry", "skipped_notebook_photo_entry", "missing_recovery", "skipped_recovery", "missing_parent_photo_review", "skipped_parent_photo_review", "missing_photo_mixed", "skipped_photo_mixed", "missing_photo_mixed_solve", "skipped_photo_mixed_solve", "missing_photo_double", "skipped_photo_double", "missing_bounded_photo", "missing_changed_reservation", "missing_photo_double_failure", "skipped_photo_double_failure", "duplicate", "skipped", "failure", "error", "unexpected"):
                 with self.subTest(defect=defect):
                     root = ElementTree.Element("testsuites")
                     suite = ElementTree.SubElement(root, "testsuite")
@@ -157,6 +161,8 @@ class LocalRunnerSafety(unittest.TestCase):
                                 or defect == "missing_recovery" and (group, name) == recovery
                                 or defect == "missing_parent_photo_review" and (group, name) == parent_photo_review
                                 or defect == "missing_photo_mixed" and (group, name) == photo_mixed
+                                or defect == "missing_bounded_photo" and (group, name) == bounded_photo
+                                or defect == "missing_changed_reservation" and (group, name) == changed_reservation
                                 or defect == "missing_photo_double" and (group, name) == photo_double
                                 or defect == "missing_photo_double_failure" and (group, name) == photo_double_failure
                                 or defect == "missing_photo_mixed_solve" and (group, name) == photo_mixed_solve):
