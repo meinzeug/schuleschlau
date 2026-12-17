@@ -144,10 +144,12 @@ def runtime_settings(db=None, *, fresh=False):
     return replace(settings, **{k: v for k, v in values.items() if k in RUNTIME_FIELDS})
 
 
+def local_mixed_fraction_qa_scoped(settings: Settings, child_id: str) -> bool:
+    """Return whether this exact test account requires the local QA route."""
+    scope = settings.mixed_fraction_entry_qa_child_id
+    return isinstance(scope, str) and re.fullmatch(r"[a-f0-9]{32}", scope) is not None and child_id == scope
+
+
 def local_mixed_fraction_enabled(settings: Settings, child_id: str) -> bool:
     """Optional exact-child opt-in; all source authority checks remain mandatory."""
-    scope = settings.mixed_fraction_entry_qa_child_id
-    return settings.mixed_fraction_entry_enabled or (
-        isinstance(scope, str) and re.fullmatch(r"[a-f0-9]{32}", scope) is not None
-        and child_id == scope
-    )
+    return settings.mixed_fraction_entry_enabled or local_mixed_fraction_qa_scoped(settings, child_id)

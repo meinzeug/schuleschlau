@@ -15,7 +15,7 @@ from sqlalchemy import delete, or_, select, text, update
 from sqlalchemy.exc import OperationalError
 
 from . import schemas as s
-from .config import local_mixed_fraction_enabled, settings
+from .config import local_mixed_fraction_enabled, local_mixed_fraction_qa_scoped, settings
 from .db import (
     DB,
     Activity,
@@ -646,6 +646,12 @@ def _process(job_id):
                 except ValueError as error:
                     if error.args != (MIXED_ERROR,):
                         raise
+            if (function == "package" and not synthetic
+                    and local_mixed_fraction_qa_scoped(settings, job.child_id) and mixed_entry is None):
+                # The exact QA account may only exercise the source-bound local path.
+                # Any ineligible/rejected recipe fails here, before external dispatch.
+                raise ProviderError("Die lokale QA-Teilrunde konnte nicht sicher erstellt werden.",
+                                    code="invalid_output")
             if (function == "package" and not synthetic and not fixture
                     and config_values["provider"] == "openrouter" and payload.get("package_partition") == 0
                     and len(payload["selected_groups"]) == 1 and payload["selected_groups"][0].get("subject") == "Mathematik"

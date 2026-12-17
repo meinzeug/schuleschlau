@@ -55,14 +55,13 @@ def package_without_graphics(payload):
     }]}, 10, 20, 0)
 
 
-@pytest.mark.parametrize("mode", ["confirmation-only", "unproven-lesson-rejected", "local-lesson-ready", "scoped-qa-allowed", "scoped-other-child-denied"])
+@pytest.mark.parametrize("mode", ["confirmation-only", "unproven-lesson-rejected", "local-lesson-ready", "scoped-qa-allowed", "scoped-other-child-denied", "scoped-invalid-no-provider"])
 def test_parent_confirms_exact_saved_fraction_photo_before_child_can_plan(api, household, monkeypatch, mode):
     plan = mode != "confirmation-only"
     local = mode in ("local-lesson-ready", "scoped-qa-allowed")
     child = household[1]["id"]
     if mode.startswith("scoped-"):
-        scope = child if mode == "scoped-qa-allowed" else "0" * 32
-        assert (scope == child) is local
+        scope = child if mode in ("scoped-qa-allowed", "scoped-invalid-no-provider") else "0" * 32
         monkeypatch.setattr(worker, "settings", replace(worker.settings, mixed_fraction_entry_enabled=False,
                                                       mixed_fraction_entry_qa_child_id=scope))
     elif local:
@@ -178,9 +177,16 @@ def test_parent_confirms_exact_saved_fraction_photo_before_child_can_plan(api, h
                 assert projection(db, unit)["explanation_visual_reason"] == "source_changed"
                 assert not question_projection(db, unit, first, closed=True)
                 db.rollback()
+            if mode == "scoped-invalid-no-provider":
+                from schulpilot import package_mixed_fraction_authority
+
+                def reject_source(*args, **kwargs):
+                    raise ValueError(ERROR)
+
+                monkeypatch.setattr(package_mixed_fraction_authority, "prepare_current", reject_source)
             worker.process(package_id)
             advance(day)
-            assert calls == (0 if local else 1)
+            assert calls == (0 if local or mode == "scoped-invalid-no-provider" else 1)
             reopened = kid.get(f"/api/school-days/{day}").json()
             if local:
                 assert reopened["preparation"]["status"] == "ready", reopened["preparation"]
@@ -217,7 +223,10 @@ def test_parent_confirms_exact_saved_fraction_photo_before_child_can_plan(api, h
             if plan:
                 rejected = db.get(Job, package_id)
                 assert rejected.error_code == "invalid_output"
-                assert rejected.error == "Die Grafik der Teilrunde konnte nicht sicher geprüft werden."
+                if mode == "scoped-invalid-no-provider":
+                    assert rejected.error == "Die lokale QA-Teilrunde konnte nicht sicher erstellt werden."
+                else:
+                    assert rejected.error == "Die Grafik der Teilrunde konnte nicht sicher geprüft werden."
             assert not list(db.scalars(select(LearningUnit)))
             assert not list(db.scalars(select(UnitSource)))
         assert not list(db.scalars(select(Attempt)))
