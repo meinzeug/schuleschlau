@@ -13,3 +13,20 @@ Freischaltung erzeugt 30 Tage ab tatsächlichem Start, bei Verlängerung desselb
 Unbezahlte Bestellungen können Eltern stornieren. Bei bezahltem Widerruf führt der Betreiber die Rücküberweisung selbst durch. Erst die tatsächlich gebuchte vollständige Erstattung dokumentieren; die App sperrt dann die betreffende Laufzeit und löst keine Überweisung aus. Zahlungsbelege bleiben acht Jahre nach Ende des Buchungsjahres erhalten, bei Kontolöschung ohne Familien-/Benutzerzuordnung und ohne Kinderinhalte. Stornierte unbezahlte Bestellungen werden nach 90 Tagen bereinigt. Familienexport enthält die eigenen Bestellinformationen.
 
 Die vorbereiteten Bedingungen ersetzen keine Prüfung der konkreten Betreiber- und Steuersituation. Eine App-Einrichtung ist kein Nachweis dafür, dass diese realen Angaben bereits vollständig hinterlegt sind.
+
+
+## Isolierter Checkout mit Spielgeld
+
+Mit dem lokal gebauten Web-Bundle, Chrome und bereits installierten QA-Node-Abhängigkeiten:
+
+```sh
+SHOP_LOCAL_BROWSER=1 WEB_DIR=/absoluter/pfad/zum/web-build \
+  PYTHONPATH=backend python -m pytest -q backend/tests/test_shop_play_money_browser.py
+```
+
+Der Browser öffnet nur einen lokalen Testserver mit einer frischen SQLite-Datenbank. Ein künstliches
+Elternkonto legt eine Bestellung an. Eine absichtlich falsche Testbuchung wird abgelehnt; erst der
+korrekte simulierte Zahlungseingang schaltet 30 Tage frei. Doppelte Zahlungszuordnung bleibt gesperrt,
+der Status ist nach erneutem Öffnen sichtbar. Keine echten Bank-, PayPal- oder Mailvorgänge; kein
+öffentlicher Shop und kein Produktivnachweis. Die vom Test gespeicherten Bilder enthalten nur
+künstliche Daten.
