@@ -33,6 +33,7 @@ from schulpilot.db import (
     Usage,
 )
 from schulpilot.main import app
+from schulpilot.providers import request_provider as original_package_provider
 from schulpilot.source_lineage_models import SourceImageReceipt, SourceRevision
 from sqlalchemy import select
 from sqlalchemy.engine import make_url
@@ -60,6 +61,44 @@ def test_browser_photo_submission_queues_its_exact_school_day(household, monkeyp
 def test_child_browser_double_reads_photo_and_reopens_mixed_answer_without_parent(household, monkeypatch, tmp_path):
     _exercise_browser_upload(household, monkeypatch, tmp_path, ['brueche-gemischt.jpg'],
                              prepare=True, process_photo=True, automatic_double=True, solve_mixed=True)
+
+
+@pytest.mark.skipif(os.getenv('PHOTO_BROWSER_MIXED_READY') != '1', reason='Requires isolated mixed-number opt-in')
+def test_double_checked_photo_practices_five_tasks_with_minimal_text_transport(household, monkeypatch, tmp_path):
+    import httpx
+    from schulpilot import providers
+    from schulpilot.package_mixed_fraction_wire import schema
+    from test_package_mixed_fraction_wire import INTRO
+
+    calls = []
+    real_client = httpx.Client
+
+    def handle(request):
+        assert request.url.scheme == "https"
+        assert request.url.host == "openrouter.ai"
+        assert request.url.path == "/api/v1/chat/completions"
+        body = json.loads(request.content)
+        assert not calls and body["max_tokens"] <= 1500
+        assert body["response_format"]["json_schema"]["schema"] == schema()
+        context = json.loads(body["messages"][1]["content"][0]["text"])
+        assert context == {"thema": "Gemischte Zahlen", "stufe": "Grundlagen",
+                           "methode": "Ganze bündeln und den Rest als Bruch schreiben"}
+        assert "9/4" not in request.content.decode() and "7/4" not in request.content.decode()
+        assert "image_url" not in request.content.decode()
+        assert body["provider"]["allow_fallbacks"] is False
+        assert body["provider"]["only"] == ["azure"]
+        assert body["provider"]["data_collection"] == "deny" and body["provider"]["zdr"] is True
+        assert request.headers.get("X-OpenRouter-Cache") == "false"
+        calls.append(body["model"])
+        return httpx.Response(200, json={
+            "choices": [{"finish_reason": "stop", "message": {"content": json.dumps({"introduction": INTRO})}}],
+            "usage": {"prompt_tokens": 112, "completion_tokens": 20, "cost": 0.000123},
+        })
+
+    monkeypatch.setattr(providers.httpx, "Client", lambda **kw: real_client(transport=httpx.MockTransport(handle)))
+    _exercise_browser_upload(household, monkeypatch, tmp_path, ['brueche-gemischt.jpg'],
+                             prepare=True, process_photo=True, automatic_double=True, mixed_five=True)
+    assert len(calls) == 1
 
 
 @pytest.mark.skipif(os.getenv('PHOTO_BROWSER_MIXED_READY') != '1', reason='Requires isolated mixed-number opt-in')
@@ -147,7 +186,8 @@ def test_child_notebook_transport_error_offers_photo_entry(household, monkeypatc
 def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepare=False, process_photo=False,
                              parent_api=None, solve_mixed=False, notebook_subject=None, browser_parent=False,
                              stale_source=False, recovery_existing_day=None, preview_draft_return=False,
-                             automatic_double=False, second_fails=False, pending_reopen=False, bounded_pair=False):
+                             automatic_double=False, second_fails=False, pending_reopen=False, bounded_pair=False,
+                             mixed_five=False):
 
     if os.getenv('TEST_DATABASE_URL') or settings.environment != 'test' or make_url(settings.database_url).get_backend_name() != 'sqlite':
         pytest.fail('An isolated SQLite database is required')
@@ -232,7 +272,8 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
                     observed = json.loads(signal.read_text())
                     if automatic_double:
                         ready = _process_double_browser_photo(observed, child['id'], monkeypatch, unexpected_provider,
-                                                              second_fails=second_fails, bounded_pair=bounded_pair)
+                                                              second_fails=second_fails, bounded_pair=bounded_pair,
+                                                              mixed_five=mixed_five)
                         if second_fails:
                             assert ready is None
                         else:
@@ -318,11 +359,17 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
                     assert 0 < sum(row.reserved_eur_micros for row in pair) < 520_000
                     assert all(row.charged_eur_micros == 1050 for row in pair)
                 [local] = [row for row in usage if row.function == 'package']
-                assert local.cost_source == 'local' and local.cost_micros == 0
-                [unit] = list(db.scalars(select(LearningUnit)))
-                [source] = list(db.scalars(select(UnitSource)))
+                if mixed_five:
+                    assert local.provider == 'openrouter' and local.cost_micros == 123
+                else:
+                    assert local.cost_source == 'local' and local.cost_micros == 0
+                [unit] = list(db.scalars(select(LearningUnit).where(LearningUnit.school_day_id == page.school_day_id)))
+                [source] = list(db.scalars(select(UnitSource).where(UnitSource.unit_id == unit.id)))
                 assert (source.unit_id, source.material_id, source.revision) == (unit.id, page.id, page.revision)
                 assert unit.id == evidence['readyUnit']
+                if mixed_five:
+                    assert len(unit.questions) == 5 and unit.provider == 'openrouter'
+                    assert [unit.questions[i]['answer'] for i in (2, 3)] == ['2 1/4', '1 3/4']
                 if solve_mixed:
                     assert unit.status == 'completed'
                     attempts = list(db.scalars(select(Attempt).where(Attempt.unit_id == unit.id)))
@@ -337,7 +384,7 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
                     assert not list(db.scalars(select(Attempt)))
                 else:
                     assert unit.status == 'not_started' and unit.active_seconds == 0
-                    assert not list(db.scalars(select(Attempt)))
+                    assert not list(db.scalars(select(Attempt).where(Attempt.unit_id == unit.id)))
             return
         if recovery_existing_day is not None:
             assert evidence['abortedReads'] >= 1
@@ -542,7 +589,8 @@ def _configure_bounded_test_pair(monkeypatch, child_id):
         db.add(CreditPurchase(id='browser-test-receipt', credits_micros=1_000_000, fee_micros=50_000))
 
 
-def _process_double_browser_photo(evidence, child_id, monkeypatch, reject_generation, *, second_fails=False, bounded_pair=False):
+def _process_double_browser_photo(evidence, child_id, monkeypatch, reject_generation, *, second_fails=False,
+                                  bounded_pair=False, mixed_five=False):
     from photo_browser_processing_fixture import MIXED_FRACTION_TEXT
     from schulpilot import material_review, worker
     from schulpilot.extraction import TranscriptionOutput
@@ -598,7 +646,11 @@ def _process_double_browser_photo(evidence, child_id, monkeypatch, reject_genera
         worker.process(preparation['job'])
         worker.process(second_id)
     assert calls == ['transcribe_entire_image_verbatim', 'independent_image_transcription_and_literal_countercheck']
-    monkeypatch.setattr(worker, 'request_provider', reject_generation)
+    if mixed_five:
+        _seed_mixed_fraction_prior_recall(child_id)
+        monkeypatch.setattr(worker, 'request_provider', original_package_provider)
+    else:
+        monkeypatch.setattr(worker, 'request_provider', reject_generation)
     advance(upload['day'])
     with DB() as db:
         day = db.get(SchoolDay, upload['day'])
@@ -610,6 +662,52 @@ def _process_double_browser_photo(evidence, child_id, monkeypatch, reject_genera
         assert day.preparation['phase'] == 'package', day.preparation
         identifier = day.preparation['job_id']
     return _process_browser_mixed_package({'day': upload['day'], 'job': identifier}, upload)
+
+
+
+def _seed_mixed_fraction_prior_recall(child_id):
+    """Create consistent, explicitly artificial spaced-review evidence."""
+    from schulpilot import competences
+    from schulpilot.db import Child, now
+    from schulpilot.subject_registry import identity
+    from test_model_routing import setup_policy
+
+    with DB.begin() as db:
+        child = db.get(Child, child_id)
+        family_id = child.family_id
+        child.preferences = {**child.preferences, 'subject_question_counts': {identity('mathematik'): 5}}
+    setup_policy(family_id)
+    stamp = int(now())
+    with DB.begin() as db:
+        prior = Material(child_id=child_id, subject='Mathematik', subject_id=identity('mathematik'),
+            title='Künstliches älteres Heft', topic='Bruchgrundlagen',
+            content='Ein Bruch bezeichnet einen Teil eines Ganzen. Zähler und Nenner bestimmen den Anteil.',
+            confirmed=True, status='confirmed')
+        db.add(prior)
+        db.flush()
+        for days, numerator, denominator in ((8, 2, 5), (4, 3, 7), (1, 4, 9)):
+            for key, prompt, answer in (
+                ('meaning', f'Welcher Bruch bezeichnet {numerator} von {denominator} gleichen Teilen?', f'{numerator}/{denominator}'),
+                ('components', f'Wie heißt der Nenner von {numerator}/{denominator}?', str(denominator)),
+            ):
+                question={'id':'recall','type':'short','prompt':prompt,'answer':answer,
+                    'options':[],'accepted':[],'hints':['Betrachte den Bruch.'],'explanation':prior.content}
+                unit=LearningUnit(child_id=child_id, material_id=prior.id, subject='Mathematik',
+                    topic=prior.topic, explanation=prior.content, questions=[question],
+                    status='completed', round_kind='spaced_review', provider='synthetic-fixture',
+                    created=stamp - days * 86400-60, completed=stamp - days * 86400+30)
+                db.add(unit)
+                db.flush()
+                db.add(UnitSource(unit_id=unit.id, material_id=prior.id, revision=prior.revision))
+                db.add(QuestionCompetence(unit_id=unit.id, question_id='recall', child_id=child_id,
+                    competence_id='math.fractions.'+key, catalog_version=competences.VERSION, role='recall',
+                    question_digest=competences.question_digest(question),
+                    source_refs=[competences.source_ref(db, prior)], reference_ids=[]))
+                db.add(Attempt(unit_id=unit.id, question_id='recall', answer=answer,
+                    outcome='correct', assisted=False, created=stamp - days * 86400))
+        db.flush()
+        states={r['id']:r['confidence'] for r in competences.evidence(db, child_id)}
+        assert all(states.get(k)=='repeated_recall' for k in ('math.fractions.meaning','math.fractions.components')), states
 
 
 def _browser_signal(path, browser):
@@ -660,7 +758,7 @@ def _process_browser_mixed_package(receipt, upload):
     worker.process(receipt['job'])
     advance(upload['day'])
     with DB() as db:
-        [unit] = list(db.scalars(select(LearningUnit)))
+        [unit] = list(db.scalars(select(LearningUnit).where(LearningUnit.school_day_id == upload['day'])))
         assert unit.status == 'not_started'
         return unit.id
 
