@@ -109,6 +109,7 @@ class LocalRunnerSafety(unittest.TestCase):
             ("test_photo_local_browser", "test_browser_stale_source_waits_for_explicit_retry"),
             ("test_photo_local_browser", "test_browser_confirmed_mixed_photo_becomes_ready_without_start"),
             ("test_photo_local_browser", "test_child_browser_double_reads_photo_and_reopens_mixed_answer_without_parent"),
+            ("test_photo_local_browser", "test_double_checked_photo_practices_five_tasks_with_minimal_text_transport"),
             ("test_photo_local_browser", "test_child_returns_after_closing_browser_during_photo_preparation"),
             ("test_photo_local_browser", "test_child_browser_keeps_failed_countercheck_safe_and_offers_new_photo"),
             ("test_photo_local_browser", "test_child_browser_uses_bounded_photo_pair"),
@@ -136,13 +137,14 @@ class LocalRunnerSafety(unittest.TestCase):
         parent_photo_review = ("test_photo_local_browser", "test_parent_browser_review_keeps_examples_out_of_homework")
         photo_mixed_solve = ("test_photo_mixed_answer_browser", "test_browser_mixed_notation_value_feedback_and_saved_graphic")
         photo_double = ("test_photo_local_browser", "test_child_browser_double_reads_photo_and_reopens_mixed_answer_without_parent")
+        photo_minimal_intro = ("test_photo_local_browser", "test_double_checked_photo_practices_five_tasks_with_minimal_text_transport")
         photo_double_failure = ("test_photo_local_browser", "test_child_browser_keeps_failed_countercheck_safe_and_offers_new_photo")
         photo_mixed = ("test_photo_local_browser", "test_browser_confirmed_mixed_photo_becomes_ready_without_start")
         bounded_photo = ("test_photo_local_browser", "test_child_browser_uses_bounded_photo_pair")
         changed_reservation = ("test_photo_local_browser", "test_child_browser_rejects_changed_bounded_reservation_after_second_read")
         with tempfile.TemporaryDirectory() as scratch:
             path = Path(scratch) / "results.xml"
-            for defect in (None, "missing", "missing_automatic", "missing_biology", "missing_biology_auto", "missing_transfer", "skipped_transfer", "missing_circuit", "missing_circuit_auto", "missing_distinct_photo", "skipped_distinct_photo", "missing_photo_prepare", "skipped_photo_prepare", "missing_photo_review", "skipped_photo_review", "missing_notebook_photo_entry", "skipped_notebook_photo_entry", "missing_recovery", "skipped_recovery", "missing_parent_photo_review", "skipped_parent_photo_review", "missing_photo_mixed", "skipped_photo_mixed", "missing_photo_mixed_solve", "skipped_photo_mixed_solve", "missing_photo_double", "skipped_photo_double", "missing_bounded_photo", "missing_changed_reservation", "missing_photo_double_failure", "skipped_photo_double_failure", "duplicate", "skipped", "failure", "error", "unexpected"):
+            for defect in (None, "missing", "missing_automatic", "missing_biology", "missing_biology_auto", "missing_transfer", "skipped_transfer", "missing_circuit", "missing_circuit_auto", "missing_distinct_photo", "skipped_distinct_photo", "missing_photo_prepare", "skipped_photo_prepare", "missing_photo_review", "skipped_photo_review", "missing_notebook_photo_entry", "skipped_notebook_photo_entry", "missing_recovery", "skipped_recovery", "missing_parent_photo_review", "skipped_parent_photo_review", "missing_photo_mixed", "skipped_photo_mixed", "missing_photo_mixed_solve", "skipped_photo_mixed_solve", "missing_photo_double", "skipped_photo_double", "missing_photo_minimal_intro", "skipped_photo_minimal_intro", "missing_bounded_photo", "missing_changed_reservation", "missing_photo_double_failure", "skipped_photo_double_failure", "duplicate", "skipped", "failure", "error", "unexpected"):
                 with self.subTest(defect=defect):
                     root = ElementTree.Element("testsuites")
                     suite = ElementTree.SubElement(root, "testsuite")
@@ -164,6 +166,7 @@ class LocalRunnerSafety(unittest.TestCase):
                                 or defect == "missing_bounded_photo" and (group, name) == bounded_photo
                                 or defect == "missing_changed_reservation" and (group, name) == changed_reservation
                                 or defect == "missing_photo_double" and (group, name) == photo_double
+                                or defect == "missing_photo_minimal_intro" and (group, name) == photo_minimal_intro
                                 or defect == "missing_photo_double_failure" and (group, name) == photo_double_failure
                                 or defect == "missing_photo_mixed_solve" and (group, name) == photo_mixed_solve):
                             continue
@@ -177,6 +180,7 @@ class LocalRunnerSafety(unittest.TestCase):
                                 or defect == "skipped_parent_photo_review" and (group, name) == parent_photo_review
                                 or defect == "skipped_photo_mixed" and (group, name) == photo_mixed
                                 or defect == "skipped_photo_double" and (group, name) == photo_double
+                                or defect == "skipped_photo_minimal_intro" and (group, name) == photo_minimal_intro
                                 or defect == "skipped_photo_double_failure" and (group, name) == photo_double_failure
                                 or defect == "skipped_photo_mixed_solve" and (group, name) == photo_mixed_solve):
                             ElementTree.SubElement(case, "skipped")
