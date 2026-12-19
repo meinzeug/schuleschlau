@@ -24,6 +24,8 @@ from sqlalchemy import select
 from sqlalchemy.engine import make_url
 from test_notebook_practice import notebook as notebook
 from test_providers import configured
+from test_study_path import stage_transport as stage_transport
+from test_study_path import study as study
 
 ROOT = Path(__file__).resolve().parents[2]
 NAMES = ("arbeitsblatt", "hefter", "arbeitsheft", "buchseite", "klassenarbeit")
@@ -290,6 +292,98 @@ def test_automatic_notebook_round_becomes_openable_in_child_browser(notebook, mo
                 job = db.get(Job, job_id)
                 assert job.status == "completed" and job.result == {"unit_id": notebook.old_id}
                 assert list(db.scalars(select(Attempt.answer))) == ["Eigene künstliche Altantwort"]
+    finally:
+        server.should_exit = True
+        thread.join(timeout=10)
+        sock.close()
+        assert not thread.is_alive()
+
+
+@pytest.mark.skipif(os.environ.get("NOTEBOOK_LOCAL_BROWSER") != "1", reason="Requires isolated browser opt-in")
+def test_two_automatically_prepared_school_stages_in_child_browser(api, study, stage_transport, monkeypatch):
+    from schulpilot.school_preparation import advance_one
+    from test_study_path import arm_automatic_rounds, finish, path
+
+    assert settings.environment == "test" and make_url(settings.database_url).get_backend_name() == "sqlite"
+    assert settings.web_dir and (Path(settings.web_dir) / "main.dart.js").is_file()
+    from schulpilot.db import Child, Subject
+
+    with DB.begin() as db:
+        subject_id = db.scalar(select(Subject.id).where(Subject.title == "Geschichte", Subject.owner_family_id.is_(None)))
+        assert subject_id
+        for material_id in study["materials"]:
+            material = db.get(Material, material_id)
+            material.subject, material.subject_id = "Geschichte", subject_id
+        child = db.get(Child, study["child"]["id"])
+        prefs, revision = dict(child.preferences), child.preferences_revision
+    saved = api.put(f"/api/children/{study['child']['id']}/preferences",
+                    json={**prefs, "subject_question_counts": {subject_id: 5}},
+                    headers={"If-Match": str(revision)})
+    assert saved.status_code == 200 and saved.json()["subject_question_counts"] == {subject_id: 5}
+    arm_automatic_rounds(study)
+    ids = []
+    for _ in range(2):
+        assert advance_one()
+        job_id = finish()
+        with DB() as db:
+            job = db.get(Job, job_id)
+            assert job.kind == "study_block" and job.payload["automatic_study_stage"] is True
+            ids.append((job.payload["block_id"], job.result["unit_id"]))
+        assert advance_one()
+    plan = study["client"].get(path(study))
+    assert plan.status_code == 200 and len(stage_transport["calls"]) == 2
+    blocks = {b["id"]: b for b in plan.json()["blocks"]}
+    stages = [{"block": b, "unit": unit, "title": blocks[b]["title"]} for b, unit in ids]
+    assert len({stage["title"] for stage in stages}) == 2
+
+    def snapshot():
+        with DB() as db:
+            return (
+                sorted((j.id, j.status) for j in db.scalars(select(Job))),
+                sorted(u.id for u in db.scalars(select(Usage))),
+                sorted((u.id, u.status, u.active_seconds) for u in db.scalars(select(LearningUnit))),
+                sorted((a.unit_id, a.question_id, a.answer) for a in db.scalars(select(Attempt))),
+            )
+
+    with DB.begin() as db:
+        old = LearningUnit(child_id=study["child"]["id"], material_id=study["materials"][0],
+                           status="completed", completed=int(now()), provider="synthetic", synthetic=True,
+                           active_seconds=87, **sample_unit())
+        db.add(old)
+        db.flush()
+        db.add(Attempt(unit_id=old.id, question_id="sum", answer="Altantwort", outcome="correct", assisted=False))
+    baseline = snapshot()
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    sock.listen(128)
+    base = f"http://127.0.0.1:{sock.getsockname()[1]}"
+    monkeypatch.setattr(main, "settings", replace(settings, public_url=base))
+    server = uvicorn.Server(uvicorn.Config(app, log_level="error", lifespan="off"))
+    thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+    thread.start()
+    try:
+        for _ in range(100):
+            if server.started:
+                break
+            time.sleep(0.05)
+        assert server.started
+        node = shutil.which("node")
+        assert node is not None
+        result = subprocess.run(
+            [node, "qa/notebook_local_browser.mjs"],
+            input=json.dumps({
+                "base": base,
+                "parent": "parent@example.org",
+                "parent_password": "secure-parent-pass-123",
+                "child_password": "secure-child-pass-123",
+                "schoolStages": {"child": study["child"]["id"], "day": study["day_id"], "stages": stages},
+            }),
+            text=True, capture_output=True, timeout=160,
+            env={"PATH": str(Path(node).parent) + ":/usr/bin:/bin", "LANG": "C.UTF-8",
+                 "TMPDIR": os.environ.get("TMPDIR", "/tmp")},
+        )
+        assert result.returncode == 0, result.stderr[-4000:]
+        assert len(stage_transport["calls"]) == 2 and snapshot() == baseline
     finally:
         server.should_exit = True
         thread.join(timeout=10)
