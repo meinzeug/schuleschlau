@@ -76,12 +76,24 @@ def test_actual_part_adapter_uses_two_questions_one_graphic_step_and_rejects_ove
         assert body["provider"]["only"] == [upstream] and body["provider"]["allow_fallbacks"] is False
         assert body["provider"]["zdr"] is True and body["provider"]["data_collection"] == "deny"
         assert body["response_format"]["json_schema"]["strict"] is True
+        slots_owned_by_server = model == "openai/gpt-6-luna"
+        assert output.binding.transient_question_slots is slots_owned_by_server
+        assert ("Question slots do not accept IDs" in body["messages"][0]["content"]) is slots_owned_by_server
         if fault == "reasoning_length":
             return httpx.Response(200, json={"choices": [{"finish_reason": "length", "message": {"content": ""}}],
                 "usage": {"prompt_tokens": 12644, "completion_tokens": 8000,
                     "completion_tokens_details": {"reasoning_tokens": 8000}, "cost": 0.005265}})
+        wire = output.wire(data)
+        if not fault and slots_owned_by_server:
+            b = output.binding
+            units = wire[b.aliases["units"]]
+            unit = units["v0"] if isinstance(units, dict) else units[0]
+            rows = unit[b.aliases["questions"]]
+            assert list(rows) == ["v0", "v1"]
+            assert all(b.aliases["id"] not in q for q in rows.values())
+            assert [q["id"] for q in b.decode(wire)["units"][0]["questions"]] == ["q1", "q2"]
         return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": {
-            "content": json.dumps(output.wire(data), ensure_ascii=False)}}],
+            "content": json.dumps(wire, ensure_ascii=False)}}],
             "usage": {"prompt_tokens": 100, "completion_tokens": 2000, "cost": 0.0202}})
 
     monkeypatch.setattr(providers.httpx, "Client", lambda **kw: real_client(transport=httpx.MockTransport(handler)))
@@ -110,6 +122,7 @@ def test_actual_part_adapter_uses_two_questions_one_graphic_step_and_rejects_ove
     else:
         result = providers.request_provider(value, "package", payload)
         assert len(result.data["units"]) == 1 and len(result.data["units"][0]["questions"]) == 2
+        assert [q["id"] for q in result.data["units"][0]["questions"]] == ["q1", "q2"]
         assert result.cost_micros == 20200
         assert package_part_output.enabled(payload)  # index zero is a real part.
     assert len(calls) == 1

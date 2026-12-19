@@ -126,12 +126,40 @@ def shared_schema(schema):
     return result if len(_json(result)) < len(_json(schema)) else schema
 
 
+class BoundQuestionIds(ValueError):
+    """The request uses meaningful or otherwise non-transient question IDs."""
+
+
+def _without_transient_id(node, definitions):
+    """Return the same question schema without a proven unbound local ID."""
+    if '$ref' in node:
+        if set(node) != {'$ref'}:
+            raise ValueError('Question reference has additional constraints.')
+        return _without_transient_id(definitions[node['$ref'].removeprefix('#/$defs/')], definitions)
+    if 'anyOf' in node:
+        return {**node, 'anyOf': [_without_transient_id(branch, definitions) for branch in node['anyOf']]}
+    props = node.get('properties', {})
+    ident = props.get('id', {})
+    if '$ref' in ident and set(ident) == {'$ref'}:
+        ident = definitions[ident['$ref'].removeprefix('#/$defs/')]
+    if (node.get('type') != 'object' or 'id' not in node.get('required', ()) or
+            not {'prompt', 'answer', 'type'} <= set(props) or ident.get('type') != 'string' or
+            set(ident) - {'type', 'pattern', 'minLength', 'maxLength', 'description'} or
+            ('pattern' in ident and ident['pattern'] != r'^[A-Za-z0-9_-]+$') or
+            ('minLength' in ident and ident['minLength'] > 2) or
+            ('maxLength' in ident and ident['maxLength'] < 2)):
+        raise BoundQuestionIds('Question IDs are not proven to be transient.')
+    return {**node, 'properties': {key: value for key, value in props.items() if key != 'id'},
+            'required': [key for key in node['required'] if key != 'id']}
+
+
 @dataclass(frozen=True)
 class Binding:
     canonical_schema: dict
     wire_schema: dict
     aliases: dict
     constants: dict
+    transient_question_slots: bool = False
 
     @property
     def rules(self):
@@ -142,7 +170,9 @@ class Binding:
                 "reconstructed by the server; never output their aliases. " + ARRAY_REVISION +
                 ": Some exact-length lists are objects with required keys v0, v1, etc. "
                 "Fill each key once in order, exactly as specified by its schema. "
-                "No compressed data or executable code.")
+                "No compressed data or executable code."
+                + (" Question slots do not accept IDs; the server assigns q1, q2, etc. in slot order."
+                   if self.transient_question_slots else ""))
 
     def encode(self, canonical):
         """Synthetic adapters/tests can emit the exact newly requested format."""
@@ -153,7 +183,7 @@ class Binding:
         _json(wire)
         return self._walk(self.canonical_schema, wire, encoding=False)
 
-    def _walk(self, node, value, *, encoding, depth=0):
+    def _walk(self, node, value, *, encoding, depth=0, question_slots=False):
         if depth > 80:
             raise ValueError("Pakettransport überschreitet die zulässige Strukturtiefe.")
         if "$ref" in node:
@@ -163,7 +193,7 @@ class Binding:
             target = self.canonical_schema.get("$defs", {}).get(ref[len("#/$defs/"):])
             if not isinstance(target, dict):
                 raise ValueError("Unbekannte Paket-Schemareferenz.")
-            return self._walk(target, value, encoding=encoding, depth=depth + 1)
+            return self._walk(target, value, encoding=encoding, depth=depth + 1, question_slots=question_slots)
         if "anyOf" in node:
             results = []
             for branch in node["anyOf"]:
@@ -180,6 +210,23 @@ class Binding:
             raise ValueError("Nicht unterstützte Paket-Schemaform.")
         expected = node.get("type")
         fixed_size = _fixed_array_size(node)
+        if question_slots:
+            if fixed_size is None:
+                raise ValueError('Transient question slots require a fixed question count.')
+            keys = [f'v{index}' for index in range(fixed_size)]
+            item = _without_transient_id(node['items'], self.canonical_schema.get('$defs', {}))
+            if encoding:
+                if (not isinstance(value, list) or len(value) != fixed_size or any(
+                        not isinstance(row, dict) or row.get('id') != f'q{index + 1}'
+                        for index, row in enumerate(value))):
+                    raise ValueError('Canonical question IDs must follow their fixed slots.')
+                return {key: self._walk(item, {k: v for k, v in row.items() if k != 'id'},
+                                        encoding=True, depth=depth + 1)
+                        for key, row in zip(keys, value, strict=True)}
+            if not isinstance(value, dict) or set(value) != set(keys):
+                raise ValueError('Transient question slots have missing or unexpected entries.')
+            return [{**self._walk(item, value[key], encoding=False, depth=depth + 1), 'id': f'q{index + 1}'}
+                    for index, key in enumerate(keys)]
         if fixed_size is not None:
             keys = ["v" + str(index) for index in range(fixed_size)]
             if encoding:
@@ -226,7 +273,8 @@ class Binding:
                         raise ValueError("Pflichtfeld fehlt im Pakettransport.")
                     continue
                 result[self.aliases[name] if encoding else name] = self._walk(
-                    child, value[key], encoding=encoding, depth=depth + 1)
+                    child, value[key], encoding=encoding, depth=depth + 1,
+                    question_slots=self.transient_question_slots and name == "questions")
             return result
         if expected == "array":
             return [self._walk(node.get("items", {}), item, encoding=encoding, depth=depth + 1) for item in value]
@@ -235,9 +283,11 @@ class Binding:
         return copy.deepcopy(value)
 
 
-def bind(schema, *, question_order=None):
+def bind(schema, *, question_order=None, transient_question_slots=False):
     """Bind aliases/constants to the FINAL request schema, never caller data."""
     _json(schema)  # Also rejects Python cycles/non-finite schema values.
+    if question_order is not None and transient_question_slots:
+        raise ValueError("Fixed question IDs cannot be replaced by transient slots.")
     original = copy.deepcopy(schema)
     nodes = list(_nodes(original))
     unsupported = {"oneOf", "allOf", "if", "then", "else", "dependentRequired", "dependentSchemas",
@@ -308,7 +358,9 @@ def bind(schema, *, question_order=None):
         if fixed_size is not None:
             keys = ["v" + str(index) for index in range(fixed_size)]
             items = [node['items']] * fixed_size
-            if question_slots:
+            if question_slots and transient_question_slots:
+                items = [_without_transient_id(node["items"], definitions)] * fixed_size
+            elif question_slots:
                 if fixed_size != len(question_order):
                     raise ValueError("Ungültige Reihenfolge der geplanten Paketaufgaben.")
                 items = [select_question(node['items'], ident) for ident in question_order]
@@ -321,7 +373,8 @@ def bind(schema, *, question_order=None):
             raise ValueError("Ungültige Reihenfolge der geplanten Paketaufgaben.")
         result = copy.deepcopy(node)
         if "properties" in node:
-            result["properties"] = {aliases[name]: project(child, question_slots=name == 'questions' and question_order is not None)
+            result["properties"] = {aliases[name]: project(child, question_slots=name == 'questions' and (question_order is not None
+                                                                                                 or transient_question_slots))
                                     for name, child in node["properties"].items()
                                     if name not in constants}
             if "required" in node:
@@ -337,4 +390,4 @@ def bind(schema, *, question_order=None):
                 result[key] = [project(child) for child in node[key]]
         return result
 
-    return Binding(original, shared_schema(project(original)), aliases, constants)
+    return Binding(original, shared_schema(project(original)), aliases, constants, transient_question_slots)

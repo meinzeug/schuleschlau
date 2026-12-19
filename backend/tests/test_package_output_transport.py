@@ -330,3 +330,36 @@ def test_shared_fragments_preserve_schema_closure_ranges_and_enum_order():
         bad = copy.deepcopy(good)
         bad['panel0'][key] = value
         assert not original.is_valid(bad) and not compact.is_valid(bad)
+
+
+def test_ordinary_photo_package_uses_local_slots_not_model_ids():
+    data, _, schema = fixture()
+    for node in transport._nodes(schema):
+        fields = node.get('properties', {})
+        if 'questions' in fields:
+            fields['questions'].update(minItems=3, maxItems=3)
+    binding = transport.bind(schema, transient_question_slots=True)
+    units_key, questions_key, id_key = (binding.aliases[k] for k in ('units', 'questions', 'id'))
+    wire = binding.encode(data)
+    unit = wire[units_key][0]
+    assert list(unit[questions_key]) == ['v0', 'v1', 'v2']
+    assert all(id_key not in row for row in unit[questions_key].values())
+    assert binding.decode(wire) == data
+    assert PackageOutput.model_validate(binding.decode(wire)).model_dump(mode='json') == data
+    wire[units_key][0][questions_key]['v1'][id_key] = 'q1'
+    with pytest.raises(ValueError):
+        binding.decode(wire)
+
+
+def test_transient_slots_do_not_remove_source_bound_ids():
+    _, _, schema = fixture()
+    for node in transport._nodes(schema):
+        fields = node.get('properties', {})
+        if 'questions' in fields:
+            fields['questions'].update(minItems=3, maxItems=3)
+        if {'id', 'prompt', 'answer'} <= set(fields):
+            fields['id'] = {'type': 'string', 'enum': ['bound_question']}
+    with pytest.raises(transport.BoundQuestionIds):
+        transport.bind(schema, transient_question_slots=True)
+    with pytest.raises(ValueError):
+        transport.bind(schema, question_order=['q1', 'q2', 'q3'], transient_question_slots=True)
