@@ -88,6 +88,39 @@ async function pageAction(label) {
   }
   return page.getByRole('button',{name:label,exact:true});
 }
+async function checkSchoolStages() {
+  const {child,day,stages}=input.schoolStages;
+  for (const id of [child,day,...stages.map(x=>x.unit)]) assert(/^[a-f0-9]{32}$/.test(id));
+  assert.equal(stages.length,2);
+  assert.notEqual(stages[0].unit,stages[1].unit);
+  phase='school-stages';
+  await login('test-child',390);
+  const target='/after-school/'+child+'?day='+day;
+  const path='/school-days/'+day+'/study-path';
+  for (const stage of stages) {
+    await open(target);
+    const plan=await api(path);
+    const saved=plan.blocks.find(b=>b.id===stage.block);
+    assert.equal(saved.unit_id,stage.unit);
+    assert.equal(saved.status,'ready');
+    assert.equal(saved.question_count,5);
+    await tap(page.getByText('Alle Lernschritte',{exact:true}));
+    const stageButton = page.getByRole('button',{name:stage.title+' Bereit',exact:true});
+    await stageButton.waitFor({timeout:30000});
+    await tap(stageButton);
+    await page.waitForURL(input.base+'/unit/'+stage.unit,{timeout:30000});
+    await open('/unit/'+stage.unit);
+    const unit=await api('/units/'+stage.unit);
+    assert.equal(unit.id,stage.unit);
+    assert.equal(unit.questions.length,5);
+  }
+  assert(!mutations.some(x=>x.path.includes('/blocks/') || x.path.endsWith('/prepare') || x.path.endsWith('/start')),
+    JSON.stringify(mutations));
+  assert.deepEqual(serverErrors,[]);
+  assert.deepEqual(pageErrors,[]);
+  process.stdout.write('Two automatically prepared school stages opened in the child browser\n');
+}
+
 async function checkAutomatic() {
   const {state, child, source, job}=input.automatic;
   assert(['blocked','ready','materialized'].includes(state));
@@ -293,7 +326,8 @@ async function checkNotebook() {
 }
 
 try {
-  if(input.automatic) await checkAutomatic(); else await checkNotebook();
+  if(input.schoolStages) await checkSchoolStages();
+  else if(input.automatic) await checkAutomatic(); else await checkNotebook();
 } catch (error) {
   const semantics = await page?.locator('body').ariaSnapshot().catch(() => 'unavailable');
   process.stderr.write(`Synthetic phase ${phase}: ${(semantics ?? '').slice(0, 2500)}\n`);
