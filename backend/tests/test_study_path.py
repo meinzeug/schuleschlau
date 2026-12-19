@@ -648,6 +648,114 @@ def test_one_small_stage_is_persisted_and_progress_comes_from_saved_answers(api,
         assert db.scalar(select(func.count()).select_from(Attempt)) == 4
 
 
+def test_parent_subject_counts_reach_saved_stages_without_rewriting_progress(api, study, stage_transport, monkeypatch):
+    from schulpilot import coaching, learning
+    from schulpilot.db import Subject
+
+    # The unrelated after-answer coaching job would block the next explicit
+    # stage while queued; neither its scheduler nor its provider is under test.
+    monkeypatch.setattr(coaching, "schedule", lambda *_args, **_kwargs: None)
+    kid = study["client"]
+    child_id = study["child"]["id"]
+    with DB.begin() as db:
+        subjects = {
+            label: db.scalar(select(Subject.id).where(Subject.title == label, Subject.owner_family_id.is_(None)))
+            for label in ("Geschichte", "Mathematik", "Biologie")
+        }
+        assert None not in subjects.values() and len(set(subjects.values())) == 3
+        for material_id, label in zip(
+            study["materials"], ["Geschichte", "Geschichte", "Mathematik", "Mathematik", "Biologie"], strict=True
+        ):
+            material = db.get(Material, material_id)
+            material.subject, material.subject_id = label, subjects[label]
+        child = db.get(Child, child_id)
+        revision = child.preferences_revision
+        original = dict(child.preferences)
+
+    def save_counts(counts, revision):
+        response = api.put(f"/api/children/{child_id}/preferences",
+                           json={**original, "subject_question_counts": counts},
+                           headers={"If-Match": str(revision)})
+        assert response.status_code == 200, response.text
+        assert response.json()["subject_question_counts"] == counts
+
+    def work_counts():
+        with DB() as db:
+            return tuple(db.scalar(select(func.count()).select_from(model)) for model in (Job, Usage, LearningUnit))
+
+    def publish(block, count):
+        queued = generate(study, block)
+        assert queued.status_code == 202, queued.text
+        assert finish() == queued.json()["id"]
+        block_now = next(b for b in kid.get(path(study)).json()["blocks"] if b["id"] == block)
+        assert block_now["status"] == "ready" and block_now["question_count"] == count, block_now
+        unit_id = block_now["unit_id"]
+        response = kid.get(f"/api/units/{unit_id}")
+        assert response.status_code == 200, response.text
+        assert len(response.json()["questions"]) == count
+        with DB() as db:
+            unit = db.get(LearningUnit, unit_id)
+            assert (unit.round_kind, unit.status, unit.active_seconds, len(unit.questions)) == (
+                "study_block", "not_started", 0, count
+            )
+        return unit_id
+
+    # Read the unset baseline from the ordinary planner before an explicit
+    # preference exists. Neither planning nor saving alone requests an AI job.
+    unset = create(study)
+    assert work_counts() == (0, 0, 0) and stage_transport["calls"] == []
+    baseline = next(b["question_count"] for b in unset["blocks"] if b["title"] == "Weltraum 5")
+    assert baseline == 4
+    counts = {subjects["Geschichte"]: 2, subjects["Mathematik"]: 5}
+    save_counts(counts, revision)
+    assert work_counts() == (0, 0, 0) and stage_transport["calls"] == []
+    plan = create(study)
+    history = [b for b in plan["blocks"] if b["title"] in ("Weltraum 1", "Weltraum 2")]
+    math = next(b for b in plan["blocks"] if b["title"] == "Weltraum 3")
+    biology = next(b for b in plan["blocks"] if b["title"] == "Weltraum 5")
+    first, second = history[:2]
+    assert first["id"] != second["id"] and first["phase"] != second["phase"]
+    assert (first["question_count"], second["question_count"], math["question_count"], biology["question_count"]) == (
+        2, 2, 5, baseline
+    )
+    prior_unit = publish(first["id"], 2)
+    assert kid.post(f"/api/units/{prior_unit}/start").status_code == 200
+    timestamp = learning.now()
+    with monkeypatch.context() as clock:
+        clock.setattr(learning, "now", lambda: timestamp + 18)
+        heartbeat = kid.post(f"/api/units/{prior_unit}/heartbeat", json={})
+    assert heartbeat.status_code == 200 and heartbeat.json()["active_seconds_approx"] >= 18
+    for question in ("q1", "q2"):
+        answered = kid.post(f"/api/units/{prior_unit}/questions/{question}/answer", json={"answer": "Ein Stern"})
+        assert answered.status_code == 200, answered.text
+
+    def progress():
+        with DB() as db:
+            unit = db.get(LearningUnit, prior_unit)
+            answers = tuple((a.id, a.question_id, a.answer, a.outcome) for a in db.scalars(
+                select(Attempt).where(Attempt.unit_id == prior_unit).order_by(Attempt.question_id)
+            ))
+            return unit.status, unit.active_seconds, tuple(q["id"] for q in unit.questions), answers
+
+    preserved = progress()
+    assert preserved[0] == "completed" and preserved[1] >= 18
+    assert [(a[1], a[2], a[3]) for a in preserved[3]] == [
+        ("q1", "Ein Stern", "correct"), ("q2", "Ein Stern", "correct"),
+    ]
+    still_planned = next(b for b in kid.get(path(study)).json()["blocks"] if b["id"] == second["id"])
+    assert still_planned["status"] == "planned" and not still_planned["unit_id"] and not still_planned["job_id"]
+
+    save_counts({**counts, subjects["Geschichte"]: 3}, revision + 1)
+    assert work_counts() == (1, 1, 1) and len(stage_transport["calls"]) == 1
+    assert progress() == preserved
+    publish(second["id"], 3)
+    publish(math["id"], 5)
+    publish(biology["id"], baseline)
+    assert [call["study_block"]["question_count"] for call in stage_transport["calls"]] == [2, 3, 5, baseline]
+    assert work_counts() == (4, 4, 4)
+    assert progress() == preserved
+
+
 def test_selecting_another_subject_does_not_bypass_its_own_previous_stage(study, stage_transport, monkeypatch):
     with DB.begin() as db:
         for material_id in study["materials"][3:]:
