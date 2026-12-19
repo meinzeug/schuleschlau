@@ -2238,12 +2238,23 @@ def request_provider(config, function, payload, image_bytes=None, *, synthetic_f
             compact_matching=compact_openrouter)}
         outgoing_payload = payload_projection(payload)
         wire_schema = schema_projection(schema)
+        from .package_output_transport import BoundQuestionIds
         from .package_output_transport import bind as bind_package_output
 
         fraction_plan = payload.get("package_fraction_plan")
         order = [row["slot"]["id"] for row in fraction_plan["slots"]] if isinstance(fraction_plan, dict) else None
-        package_output = (bind_package_output(wire_schema, question_order=order)
-                          if order is not None else bind_package_output(wire_schema))
+        ordinary_luna_part = (order is None and config.provider == "openrouter"
+                              and config.model == "openai/gpt-6-luna" and package_part_output.enabled(payload)
+                              and not payload.get("learning_entry") and not payload.get("mixed_source_probe"))
+        if ordinary_luna_part:
+            try:
+                package_output = bind_package_output(wire_schema, transient_question_slots=True)
+            except BoundQuestionIds:
+                # Preserve source-bound and catalog/entry IDs, even if a future
+                # specialised binder supplies them through this branch.
+                package_output = bind_package_output(wire_schema)
+        else:
+            package_output = bind_package_output(wire_schema, question_order=order)
         wire_schema = package_output.wire_schema
         if config.provider == "openrouter" and payload.get("package_fraction_plan") is not None:
             from .graphic_table_transport import nesting_depth
