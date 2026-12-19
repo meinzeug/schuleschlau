@@ -80,8 +80,32 @@ class LocalRunnerSafety(unittest.TestCase):
         self.assertLess(install, contract)
         self.assertLess(contract, run)
 
+    def test_runner_selects_and_validates_actual_worker_browser_case(self):
+        with tempfile.TemporaryDirectory() as parent:
+            web = Path(parent)
+            (web / "main.dart.js").touch()
+            with (
+                patch("sys.argv", [str(path), "--web-dir", parent, "--scratch-root", parent]),
+                patch.object(runner, "shutil_node", return_value="/local/node"),
+                patch.object(runner.subprocess, "run") as run,
+                patch.object(runner, "check_results") as validate,
+            ):
+                runner.main()
+        run.assert_called_once()
+        validate.assert_called_once()
+        command = run.call_args.args[0]
+        self.assertIn(
+            "backend/tests/test_auto_round_service_loop.py::test_worker_prepared_round_is_ready_in_real_child_browser",
+            command,
+        )
+        self.assertNotIn("backend/tests/test_auto_round_service_loop.py", command)
+        self.assertEqual(run.call_args.kwargs["env"]["NOTEBOOK_LOCAL_BROWSER"], "1")
+        self.assertEqual(str(validate.call_args.args[0]), command[command.index("--junitxml") + 1])
+
     def test_required_results_are_present_passed_and_unique(self):
+        worker_browser = ("test_auto_round_service_loop", "test_worker_prepared_round_is_ready_in_real_child_browser")
         cases = (
+            worker_browser,
             ("test_notebook_local_browser", "test_notebook_local_browser"),
             ("test_notebook_local_browser", "test_notebook_browser_rejects_external_database_before_import"),
             ("test_notebook_local_browser", "test_automatic_notebook_round_becomes_openable_in_child_browser"),
@@ -144,13 +168,14 @@ class LocalRunnerSafety(unittest.TestCase):
         changed_reservation = ("test_photo_local_browser", "test_child_browser_rejects_changed_bounded_reservation_after_second_read")
         with tempfile.TemporaryDirectory() as scratch:
             path = Path(scratch) / "results.xml"
-            for defect in (None, "missing", "missing_automatic", "missing_biology", "missing_biology_auto", "missing_transfer", "skipped_transfer", "missing_circuit", "missing_circuit_auto", "missing_distinct_photo", "skipped_distinct_photo", "missing_photo_prepare", "skipped_photo_prepare", "missing_photo_review", "skipped_photo_review", "missing_notebook_photo_entry", "skipped_notebook_photo_entry", "missing_recovery", "skipped_recovery", "missing_parent_photo_review", "skipped_parent_photo_review", "missing_photo_mixed", "skipped_photo_mixed", "missing_photo_mixed_solve", "skipped_photo_mixed_solve", "missing_photo_double", "skipped_photo_double", "missing_photo_minimal_intro", "skipped_photo_minimal_intro", "missing_bounded_photo", "missing_changed_reservation", "missing_photo_double_failure", "skipped_photo_double_failure", "duplicate", "skipped", "failure", "error", "unexpected"):
+            for defect in (None, "missing", "missing_automatic", "missing_worker_browser", "skipped_worker_browser", "missing_biology", "missing_biology_auto", "missing_transfer", "skipped_transfer", "missing_circuit", "missing_circuit_auto", "missing_distinct_photo", "skipped_distinct_photo", "missing_photo_prepare", "skipped_photo_prepare", "missing_photo_review", "skipped_photo_review", "missing_notebook_photo_entry", "skipped_notebook_photo_entry", "missing_recovery", "skipped_recovery", "missing_parent_photo_review", "skipped_parent_photo_review", "missing_photo_mixed", "skipped_photo_mixed", "missing_photo_mixed_solve", "skipped_photo_mixed_solve", "missing_photo_double", "skipped_photo_double", "missing_photo_minimal_intro", "skipped_photo_minimal_intro", "missing_bounded_photo", "missing_changed_reservation", "missing_photo_double_failure", "skipped_photo_double_failure", "duplicate", "skipped", "failure", "error", "unexpected"):
                 with self.subTest(defect=defect):
                     root = ElementTree.Element("testsuites")
                     suite = ElementTree.SubElement(root, "testsuite")
                     selected = cases[:-1] if defect == "missing" else cases
                     for group, name in selected:
                         if (defect == "missing_automatic" and (group, name) == automatic
+                                or defect == "missing_worker_browser" and (group, name) == worker_browser
                                 or defect == "missing_biology" and (group, name) == biology
                                 or defect == "missing_biology_auto" and (group, name) == biology_auto
                                 or defect == "missing_transfer" and (group, name) == transfer
@@ -172,6 +197,7 @@ class LocalRunnerSafety(unittest.TestCase):
                             continue
                         case = ElementTree.SubElement(suite, "testcase", classname=group, name=name)
                         if (defect == "skipped_transfer" and (group, name) == transfer
+                                or defect == "skipped_worker_browser" and (group, name) == worker_browser
                                 or defect == "skipped_distinct_photo" and (group, name) == distinct_photo
                                 or defect == "skipped_photo_prepare" and (group, name) == photo_prepare
                                 or defect == "skipped_photo_review" and (group, name) == photo_review
