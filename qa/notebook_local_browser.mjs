@@ -121,6 +121,148 @@ async function checkSchoolStages() {
   process.stdout.write('Two automatically prepared school stages opened in the child browser\n');
 }
 
+async function checkSchoolStageAnswer() {
+  const {child,day,stages}=input.schoolStages;
+  assert.equal(stages.length,2);
+  for (const id of [child,day,...stages.flatMap(x=>[x.block,x.unit])]) assert(/^[a-f0-9]{32}$/.test(id));
+  assert.notEqual(stages[0].unit,stages[1].unit);
+  const [first,second]=stages;
+  const target='/after-school/'+child+'?day='+day;
+  const planPath='/school-days/'+day+'/study-path';
+  const unitPath=stage=>'/units/'+stage.unit;
+  const button=name=>page.getByRole('button',{name,exact:typeof name==='string'});
+  const apiMutation=(stage,suffix,method='POST')=>({path:'/api'+unitPath(stage)+suffix,method});
+  const heartbeat=apiMutation(first,'/heartbeat');
+  const draft=apiMutation(first,'/learning-session/draft','PUT');
+  const sameMutation=(a,b)=>a.path===b.path && a.method===b.method;
+  function expectMutations(from,expected,allow=[]) {
+    const actual=mutations.slice(from).filter(entry=>!allow.some(item=>sameMutation(entry,item)));
+    assert.deepEqual(actual,expected,phase);
+  }
+  async function openStage(stage) {
+    await open(target);
+    const plan=await api(planPath);
+    const block=plan.blocks.find(b=>b.id===stage.block);
+    assert.equal(block.unit_id,stage.unit);
+    assert.equal(block.status,'ready');
+    assert.equal(block.question_count,5);
+    await tap(page.getByText('Alle Lernschritte',{exact:true}));
+    await tap(button(stage.title+' Bereit'));
+    await page.waitForURL(input.base+'/unit/'+stage.unit,{timeout:30000});
+    await button('Einheit starten').waitFor({timeout:30000});
+    const unit=await api(unitPath(stage));
+    assert.equal(unit.id,stage.unit);
+    assert.equal(unit.status,'not_started');
+    assert.equal(unit.questions.length,5);
+    assert(unit.questions.every(q=>q.attempts.length===0));
+    return unit;
+  }
+  async function tapLearningControl(locator,{body=false}={}) {
+    // The learning room's fixed primary action lives below notebook controls.
+    // Wait for body input to clear the room's sticky header and action bar.
+    const top=body ? 165 : 0;
+    const bottom=body ? 675 : page.viewportSize().height-1;
+    let previous=null;
+    for(let i=0;i<60;i++) {
+      const box=await locator.boundingBox({timeout:500}).catch(()=>null);
+      const center=box && box.y+box.height/2;
+      if(box?.width && box.height && center>=top && center<bottom) {
+        if(previous && Math.abs(center-previous.y-previous.height/2)<1 && Math.abs(box.x-previous.x)<1) {
+          if(body) await page.touchscreen.tap(box.x+box.width/2,center);
+          else await page.mouse.click(box.x+box.width/2,center);
+          return;
+        }
+        previous=box;
+      } else {
+        previous=null;
+        await page.mouse.move(195,425);
+        await page.mouse.wheel(0,i===0&&!box?-4000:center!==null&&center<top?-190:190);
+      }
+      await page.waitForTimeout(120);
+    }
+    throw new Error('Unreachable learning control during '+phase+': '+locator);
+  }
+  async function clickAndVerify(control,mutation) {
+    const received=page.waitForResponse(r=>{
+      const url=new URL(r.url());
+      return url.origin===input.base && url.pathname===mutation.path && r.request().method()===mutation.method;
+    },{timeout:30000});
+    received.catch(()=>{}); // Preserve an earlier UI/tap error on rejection.
+    await tapLearningControl(control);
+    const response=await received;
+    assert.equal(response.status(),200,mutation.path);
+  }
+
+  phase='school-stage-answer-open-first';
+  await login('test-child',390);
+  const firstUnit=await openStage(first);
+  expectMutations(0,[]);
+  const question=firstUnit.questions[0];
+  assert.equal(question.id,'q1');
+  assert.equal(question.type,'choice');
+  assert(question.options.includes('Ein Stern'));
+
+  phase='school-stage-answer-explicit-start';
+  const start=apiMutation(first,'/start');
+  await clickAndVerify(button('Einheit starten'),start);
+  assert.equal((await api(unitPath(first))).status,'active');
+  expectMutations(0,[start],[heartbeat]);
+
+  phase='school-stage-answer-explicit-intro';
+  let cursor=mutations.length;
+  const intro=button(/^(Erst selbst probieren|Weiter zu den Übungen)$/);
+  await intro.waitFor({timeout:30000});
+  const checksFirst=await button('Erst selbst probieren').count()===1;
+  const enter=apiMutation(first,checksFirst
+    ? '/learning-session/action' : '/introduction');
+  await clickAndVerify(intro,enter);
+  // The explicit practice action can set up its blank answer draft.
+  expectMutations(cursor,[enter],[heartbeat,draft]);
+
+  phase='school-stage-answer-save';
+  cursor=mutations.length;
+  await page.getByText(question.prompt,{exact:true}).first().waitFor({timeout:30000});
+  const option=page.getByRole('radio',{name:'Ein Stern',exact:true});
+  for(let tries=0; tries<4 && await option.getAttribute('aria-checked')!=='true'; tries++) await tapLearningControl(option,{body:true});
+  assert.equal(await option.getAttribute('aria-checked'),'true');
+  const answer=apiMutation(first,'/questions/'+question.id+'/answer');
+  const submit=button('Antwort prüfen').and(page.locator(':not([aria-disabled="true"])'));
+  await submit.waitFor({timeout:30000});
+  await clickAndVerify(submit,answer);
+  await page.getByText('Richtig!',{exact:true}).last().waitFor({timeout:30000});
+  expectMutations(cursor,[answer],[heartbeat,draft]);
+  const saved=(await api(unitPath(first))).questions.flatMap(q=>q.attempts);
+  assert.equal(saved.length,1);
+  assert.equal(saved[0].answer,'Ein Stern');
+  assert.equal(saved[0].outcome,'correct');
+  assert.equal(saved[0].assisted,false);
+  assert.match(saved[0].id,/^[a-f0-9]{32}$/);
+
+  phase='school-stage-answer-reload';
+  cursor=mutations.length;
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.waitForSelector('flutter-view',{timeout:90000});
+  await page.locator('flt-semantics-placeholder').evaluateAll(nodes=>nodes.forEach(node=>node.click()));
+  await page.getByText('Richtig!',{exact:true}).last().waitFor({timeout:30000});
+  await button('Weiter').waitFor({timeout:30000});
+  const reloaded=await api(unitPath(first));
+  assert.equal(reloaded.status,'active');
+  assert.deepEqual(reloaded.questions.flatMap(q=>q.attempts),saved);
+  expectMutations(cursor,[],[heartbeat]);
+
+  phase='school-stage-answer-open-next';
+  cursor=mutations.length;
+  const secondUnit=await openStage(second);
+  assert.notEqual(secondUnit.questions[0].prompt,question.prompt);
+  const plan=await api(planPath);
+  assert.equal(plan.blocks.find(b=>b.id===first.block).completed_questions,1);
+  assert.equal(plan.blocks.find(b=>b.id===second.block).completed_questions,0);
+  expectMutations(cursor,[],[heartbeat]);
+  assert.deepEqual(serverErrors,[]);
+  assert.deepEqual(pageErrors,[]);
+  process.stdout.write('One school stage answer persisted after reload; already prepared next stage opened without starting\n');
+}
+
 async function checkAutomatic() {
   const {state, child, source, job}=input.automatic;
   assert(['blocked','ready','materialized'].includes(state));
@@ -326,7 +468,8 @@ async function checkNotebook() {
 }
 
 try {
-  if(input.schoolStages) await checkSchoolStages();
+  if(input.schoolStages?.solve) await checkSchoolStageAnswer();
+  else if(input.schoolStages) await checkSchoolStages();
   else if(input.automatic) await checkAutomatic(); else await checkNotebook();
 } catch (error) {
   const semantics = await page?.locator('body').ariaSnapshot().catch(() => 'unavailable');
