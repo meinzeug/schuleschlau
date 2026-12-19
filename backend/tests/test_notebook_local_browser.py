@@ -301,12 +301,21 @@ def test_automatic_notebook_round_becomes_openable_in_child_browser(notebook, mo
 
 @pytest.mark.skipif(os.environ.get("NOTEBOOK_LOCAL_BROWSER") != "1", reason="Requires isolated browser opt-in")
 def test_two_automatically_prepared_school_stages_in_child_browser(api, study, stage_transport, monkeypatch):
+    _check_automatically_prepared_school_stages(api, study, stage_transport, monkeypatch, solve=False)
+
+
+@pytest.mark.skipif(os.environ.get("NOTEBOOK_LOCAL_BROWSER") != "1", reason="Requires isolated browser opt-in")
+def test_automatically_prepared_school_stage_answer_survives_reload(api, study, stage_transport, monkeypatch):
+    _check_automatically_prepared_school_stages(api, study, stage_transport, monkeypatch, solve=True)
+
+
+def _check_automatically_prepared_school_stages(api, study, stage_transport, monkeypatch, *, solve):
     from schulpilot.school_preparation import advance_one
     from test_study_path import arm_automatic_rounds, finish, path
 
     assert settings.environment == "test" and make_url(settings.database_url).get_backend_name() == "sqlite"
     assert settings.web_dir and (Path(settings.web_dir) / "main.dart.js").is_file()
-    from schulpilot.db import Child, Subject
+    from schulpilot.db import Child, ChildCostBucket, Subject, UsageBucket
 
     with DB.begin() as db:
         subject_id = db.scalar(select(Subject.id).where(Subject.title == "Geschichte", Subject.owner_family_id.is_(None)))
@@ -352,7 +361,17 @@ def test_two_automatically_prepared_school_stages_in_child_browser(api, study, s
         db.add(old)
         db.flush()
         db.add(Attempt(unit_id=old.id, question_id="sum", answer="Altantwort", outcome="correct", assisted=False))
+    def write_state():
+        # Check existing reservations too: a row count alone misses updates to
+        # an already-created reservation or its budget counters.
+        with DB() as db:
+            return tuple({
+                row.id: tuple(getattr(row, column.name) for column in model.__table__.columns)
+                for row in db.scalars(select(model))
+            } for model in (Job, Usage, UsageBucket, ChildCostBucket))
+
     baseline = snapshot()
+    frozen_write_state = write_state() if solve else None
     sock = socket.socket()
     sock.bind(("127.0.0.1", 0))
     sock.listen(128)
@@ -376,14 +395,29 @@ def test_two_automatically_prepared_school_stages_in_child_browser(api, study, s
                 "parent": "parent@example.org",
                 "parent_password": "secure-parent-pass-123",
                 "child_password": "secure-child-pass-123",
-                "schoolStages": {"child": study["child"]["id"], "day": study["day_id"], "stages": stages},
+                "schoolStages": {"child": study["child"]["id"], "day": study["day_id"], "stages": stages, "solve": solve},
             }),
             text=True, capture_output=True, timeout=160,
             env={"PATH": str(Path(node).parent) + ":/usr/bin:/bin", "LANG": "C.UTF-8",
                  "TMPDIR": os.environ.get("TMPDIR", "/tmp")},
         )
         assert result.returncode == 0, result.stderr[-4000:]
-        assert len(stage_transport["calls"]) == 2 and snapshot() == baseline
+        assert len(stage_transport["calls"]) == 2
+        if not solve:
+            assert snapshot() == baseline
+        else:
+            assert write_state() == frozen_write_state
+            jobs, usage, units, attempts = snapshot()
+            assert (jobs, usage) == baseline[:2]
+            first, second = [stage["unit"] for stage in stages]
+            assert [(unit_id, status) for unit_id, status, _ in units if unit_id in (first, second)] == sorted([
+                (first, "active"), (second, "not_started"),
+            ])
+            assert [row for row in units if row[0] != first] == [row for row in baseline[2] if row[0] != first]
+            assert attempts == sorted([*baseline[3], (first, "q1", "Ein Stern")])
+            with DB() as db:
+                saved_attempt = db.scalars(select(Attempt).where(Attempt.unit_id == first)).one()
+                assert saved_attempt.outcome == "correct" and not saved_attempt.assisted
     finally:
         server.should_exit = True
         thread.join(timeout=10)
