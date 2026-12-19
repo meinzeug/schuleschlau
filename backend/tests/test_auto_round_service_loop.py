@@ -1,19 +1,31 @@
 """Normal service scheduling, synthetic transport; no manual round request."""
 
-from time import time
+import json
+import os
+import shutil
+import socket
+import subprocess
+import threading
+from dataclasses import replace
+from pathlib import Path
+from time import sleep, time
 from types import SimpleNamespace
 
 import pytest
 import test_material_auto_review as review_tests
 import test_notebook_practice as notebook_tests
+import uvicorn
 from conftest import HEADERS
 from fastapi.testclient import TestClient
-from schulpilot import worker
+from schulpilot import main, worker
+from schulpilot.config import settings
 from schulpilot.db import DB, Activity, Attempt, Job, LearningUnit, Material, UnitSource, Usage
 from schulpilot.main import app
 from schulpilot.notebook_auto_models import NotebookAutoIntent
 from schulpilot.providers import Result
+from schulpilot.subject_registry import identity
 from sqlalchemy import func, select
+from sqlalchemy.engine import make_url
 from test_school_day import image_bytes
 
 pytest_plugins = ["test_material_auto_review"]
@@ -30,6 +42,10 @@ def child_api(pipeline):
 
 @pytest.mark.parametrize("stale_during_generation", [False, True], ids=["published", "stale"])
 def test_worker_entrypoint_prepares_notebook_round_once(pipeline, child_api, monkeypatch, stale_during_generation):
+    exercise_worker_loop(pipeline, child_api, monkeypatch, stale_during_generation)
+
+
+def exercise_worker_loop(pipeline, child_api, monkeypatch, stale_during_generation):
     api = child_api
     child_id = pipeline["child"]["id"]
     pipeline["outputs"][:] = [review_tests.reading(notebook_tests.CONTENT, topic="Brüche")]
@@ -131,3 +147,63 @@ def test_worker_entrypoint_prepares_notebook_round_once(pipeline, child_api, mon
         assert api.get(f"/api/units/{unit_id}").status_code == 200
         with DB() as db:
             assert db.get(LearningUnit, unit_id).status == "not_started"
+
+        return child_id, page_id, job.id, unit_id, old_id, answer_id
+
+
+@pytest.mark.skipif(os.environ.get("NOTEBOOK_LOCAL_BROWSER") != "1", reason="Requires isolated browser opt-in")
+def test_worker_prepared_round_is_ready_in_real_child_browser(pipeline, child_api, monkeypatch):
+    """The actual worker result, not a seeded ready receipt, appears in Flutter."""
+    if settings.environment != "test" or make_url(settings.database_url).get_backend_name() != "sqlite":
+        pytest.fail("A disposable pytest SQLite database is required")
+    if not settings.web_dir or not (Path(settings.web_dir) / "main.dart.js").is_file():
+        pytest.fail("WEB_DIR must point to a local Flutter web build")
+
+    child, source, job, unit, old_unit, old_answer = exercise_worker_loop(
+        pipeline, child_api, monkeypatch, stale_during_generation=False
+    )
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        sock.listen(128)
+        base = f"http://127.0.0.1:{sock.getsockname()[1]}"
+        monkeypatch.setattr(main, "settings", replace(settings, public_url=base))
+        server = uvicorn.Server(uvicorn.Config(app, log_level="error", lifespan="off"))
+        thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+        thread.start()
+        try:
+            for _ in range(100):
+                if server.started:
+                    break
+                sleep(0.05)
+            assert server.started
+            node = shutil.which("node")
+            assert node is not None
+            result = subprocess.run(
+                [node, "qa/notebook_local_browser.mjs"],
+                input=json.dumps({
+                    "base": base,
+                    "parent": "parent@example.org",
+                    "parent_password": "secure-parent-pass-123",
+                    "child_password": "secure-child-pass-123",
+                    "subject_id": identity("mathematik"),
+                    "automatic": {"state": "materialized", "child": child, "source": source, "job": job,
+                                  "unit": unit, "oldUnit": old_unit},
+                }),
+                text=True, capture_output=True, timeout=100,
+                env={"PATH": str(Path(node).parent) + ":/usr/bin:/bin", "LANG": "C.UTF-8",
+                     "TMPDIR": os.environ.get("TMPDIR", "/tmp")},
+            )
+            assert result.returncode == 0, result.stderr[-4000:]
+        finally:
+            server.should_exit = True
+            thread.join(timeout=10)
+            assert not thread.is_alive()
+    with DB() as db:
+        assert db.get(Job, job).result["unit_id"] == unit
+        assert db.get(LearningUnit, unit).status == "not_started"
+        assert db.get(LearningUnit, unit).active_seconds == 0
+        assert db.get(LearningUnit, old_unit).active_seconds == 87
+        assert db.get(Attempt, old_answer).answer == "13"
+        assert db.scalar(select(func.count()).select_from(Attempt)) == 1
+        assert db.scalar(select(func.count()).select_from(Job).where(Job.child_id == child)) == 3
+        assert db.scalar(select(func.count()).select_from(Usage).where(Usage.child_id == child)) == 3

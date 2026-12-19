@@ -90,7 +90,7 @@ async function pageAction(label) {
 }
 async function checkAutomatic() {
   const {state, child, source, job}=input.automatic;
-  assert(['blocked','ready'].includes(state));
+  assert(['blocked','ready','materialized'].includes(state));
   for (const id of [child,source,job]) assert(/^[a-f0-9]{32}$/.test(id));
   phase='automatic-'+state;
   await login('test-child',390);
@@ -99,6 +99,32 @@ async function checkAutomatic() {
   const jobsRequested=[];
   page.on('request',r=>{if(new URL(r.url()).pathname===jobPath) jobsRequested.push(r.method());});
   await open('/learn/'+child+'/subject/'+input.subject_id);
+  if(state==='materialized') {
+    const {unit,oldUnit}=input.automatic;
+    for (const id of [unit,oldUnit]) assert(/^[a-f0-9]{32}$/.test(id));
+    const actualCard=page.getByRole('button',{name:/Nenner aus dem gewählten Heftstoff.*3 Aufgaben.*Runde starten/s});
+    for (let visit=0;visit<2;visit++) {
+      if(visit) await open('/learn/'+child+'/subject/'+input.subject_id);
+      await actualCard.waitFor({timeout:25000});
+      assert.equal(await actualCard.count(),1);
+      assert.equal(await page.getByRole('button',{name:/Runde vorbereiten/}).count(),0);
+    }
+    const receipt=await api('/jobs/'+job);
+    assert.equal(receipt.status,'completed');
+    assert.equal(receipt.result?.unit_id,unit);
+    const prepared=await api('/units/'+unit);
+    assert.equal(prepared.status,'not_started');
+    assert.equal(prepared.active_seconds_approx,0);
+    const previous=await api('/units/'+oldUnit);
+    assert.equal(previous.status,'completed');
+    assert.equal(previous.active_seconds_approx,87);
+    assert.deepEqual(previous.questions.flatMap(q=>q.attempts).map(a=>a.answer),['13']);
+    assert.deepEqual(mutations,[]);
+    assert.deepEqual(pageErrors,[]);
+    assert.deepEqual(serverErrors,[]);
+    await closeContext();
+    return;
+  }
   const label=state==='blocked' ? /Vorbereitung angehalten.*Heftseite ansehen/ : /Runde ist bereit/;
   const card=page.getByRole('button',{name:label});
   await card.waitFor({timeout:25000});
