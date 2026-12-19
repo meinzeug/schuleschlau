@@ -81,6 +81,7 @@ def main():
             [
                 sys.executable, "-m", "pytest", "-v",
                 "backend/tests/test_notebook_local_browser.py",
+                "backend/tests/test_auto_round_service_loop.py::test_worker_prepared_round_is_ready_in_real_child_browser",
                 "backend/tests/test_recall_mobile_browser.py",
                 "backend/tests/test_biology_study_browser.py",
                 "backend/tests/test_physics_circuit_entry_browser.py",
@@ -109,6 +110,7 @@ def check_results(path):
         ("test_notebook_local_browser", "test_notebook_local_browser"),
         ("test_notebook_local_browser", "test_notebook_browser_rejects_external_database_before_import"),
         ("test_notebook_local_browser", "test_automatic_notebook_round_becomes_openable_in_child_browser"),
+        ("test_auto_round_service_loop", "test_worker_prepared_round_is_ready_in_real_child_browser"),
         ("test_recall_mobile_browser", "test_synthetic_recall_journey_across_web_widths"),
         ("test_recall_mobile_browser", "test_recall_browser_rejects_external_database_before_import"),
         ("test_biology_study_browser", "test_longer_photosynthesis_retry_and_reopen_at_390px"),
