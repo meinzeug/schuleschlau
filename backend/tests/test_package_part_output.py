@@ -41,8 +41,13 @@ def part():
     return data, payload
 
 
-@pytest.mark.parametrize("fault", [None, "three_questions", "two_steps", "long_prompt", "three_phases", "mixed_scene_numbers", "solution_visual_prompt"])
-def test_actual_part_adapter_uses_two_questions_one_graphic_step_and_rejects_oversize(monkeypatch, raw_graphic_binding, fault):
+@pytest.mark.parametrize("model,upstream,effort", [
+    ("openai/gpt-6-luna", "azure", "low"),
+    ("openai/gpt-6.1-sol", "azure", "medium"),
+    ("openai/gpt-6-luna", "other", "medium"),
+])
+@pytest.mark.parametrize("fault", [None, "reasoning_length", "three_questions", "two_steps", "long_prompt", "three_phases", "mixed_scene_numbers", "solution_visual_prompt"])
+def test_actual_part_adapter_uses_two_questions_one_graphic_step_and_rejects_oversize(monkeypatch, raw_graphic_binding, fault, model, upstream, effort):
     data, payload = part()
     if fault == "three_questions":
         data["units"][0]["questions"].append({**copy.deepcopy(data["units"][0]["questions"][0]), "id": "extra"})
@@ -66,7 +71,15 @@ def test_actual_part_adapter_uses_two_questions_one_graphic_step_and_rejects_ove
     def handler(request):
         body = json.loads(request.content)
         calls.append(body)
-        assert body["max_tokens"] == 8000 and body["reasoning"]["effort"] == "medium"
+        assert body["max_tokens"] == 8000 and body["reasoning"] == {"effort": effort, "exclude": True}
+        assert body["model"] == model
+        assert body["provider"]["only"] == [upstream] and body["provider"]["allow_fallbacks"] is False
+        assert body["provider"]["zdr"] is True and body["provider"]["data_collection"] == "deny"
+        assert body["response_format"]["json_schema"]["strict"] is True
+        if fault == "reasoning_length":
+            return httpx.Response(200, json={"choices": [{"finish_reason": "length", "message": {"content": ""}}],
+                "usage": {"prompt_tokens": 12644, "completion_tokens": 8000,
+                    "completion_tokens_details": {"reasoning_tokens": 8000}, "cost": 0.005265}})
         return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": {
             "content": json.dumps(output.wire(data), ensure_ascii=False)}}],
             "usage": {"prompt_tokens": 100, "completion_tokens": 2000, "cost": 0.0202}})
@@ -74,13 +87,18 @@ def test_actual_part_adapter_uses_two_questions_one_graphic_step_and_rejects_ove
     monkeypatch.setattr(providers.httpx, "Client", lambda **kw: real_client(transport=httpx.MockTransport(handler)))
     monkeypatch.setattr(providers, "external_allowed", lambda *a, **kw: None)
     monkeypatch.setattr(providers, "decrypt", lambda _: "synthetic-no-network-key")
-    monkeypatch.setattr("schulpilot.model_routing.selection", lambda _: {"route": {"upstreams": ["azure"]}, "region": "standard"})
+    monkeypatch.setattr("schulpilot.model_routing.selection", lambda _: {"route": {"upstreams": [upstream]}, "region": "standard"})
     value = config()
+    value.model = model
     value.max_output_tokens, value.reserve_micros = 8000, 250000
     if fault:
         with pytest.raises(providers.ProviderError) as caught:
             providers.request_provider(value, "package", payload)
-        if fault == "mixed_scene_numbers":
+        if fault == "reasoning_length":
+            assert caught.value.code == "invalid_output"
+            billed = caught.value.billing_result
+            assert billed.cost_micros == 5265 and billed.telemetry["reasoning_tokens"] == 8000
+        elif fault == "mixed_scene_numbers":
             billed = caught.value.billing_result
             assert billed.cost_micros == 20200 and billed.cost_source == "reported"
             errors = billed.telemetry["validation"]["errors"]
