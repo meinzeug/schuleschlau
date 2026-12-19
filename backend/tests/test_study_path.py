@@ -459,6 +459,84 @@ def test_automatic_rounds_are_dispatched_by_the_normal_worker_tick(study, stage_
         assert db.scalar(select(func.count()).select_from(Attempt)) == 0
 
 
+@pytest.mark.parametrize("changed", [False, True], ids=["stable-five", "changed-two-to-three"])
+def test_worker_prepares_second_sized_stage_only_for_unchanged_parent_plan(api, study, stage_transport, changed):
+    from schulpilot.db import Subject
+    from schulpilot.school_preparation import advance_one
+
+    count = 2 if changed else 5
+    with DB.begin() as db:
+        subject_id = db.scalar(select(Subject.id).where(Subject.title == "Geschichte", Subject.owner_family_id.is_(None)))
+        assert subject_id
+        for material_id in study["materials"]:
+            material = db.get(Material, material_id)
+            material.subject, material.subject_id = "Geschichte", subject_id
+        child = db.get(Child, study["child"]["id"])
+        prefs, revision = dict(child.preferences), child.preferences_revision
+
+    def save_count(value, version):
+        response = api.put(f"/api/children/{study['child']['id']}/preferences",
+                           json={**prefs, "subject_question_counts": {subject_id: value}},
+                           headers={"If-Match": str(version)})
+        assert response.status_code == 200 and response.json()["subject_question_counts"] == {subject_id: value}
+
+    def snapshot():
+        return study["client"].get(f"/api/school-days/{study['day_id']}").json()["preparation"]["automatic_rounds"]
+
+    def jobs_and_usage():
+        with DB() as db:
+            return tuple(db.scalar(select(func.count()).select_from(model)) for model in (Job, Usage))
+
+    save_count(count, revision)
+    arm_automatic_rounds(study)
+    with DB() as db:
+        day = db.get(SchoolDay, study["day_id"])
+        first, second = day.preparation["auto_rounds"]["blocks"][:2]
+        planned = {b["id"]: b for b in day.learning_plan["blocks"]}
+        assert planned[first]["phase"] != planned[second]["phase"]
+        assert planned[first]["question_count"] == planned[second]["question_count"] == count
+
+    def process_block(block_id):
+        assert advance_one()
+        assert not advance_one()  # No duplicate reservation while this job is waiting.
+        job_id = finish()
+        with DB() as db:
+            job = db.get(Job, job_id)
+            assert job.kind == "study_block" and job.status == "completed"
+            assert job.payload["automatic_study_stage"] is True and job.payload["block_id"] == block_id
+            unit = db.get(LearningUnit, job.result["unit_id"])
+            assert (unit.round_kind, len(unit.questions), unit.status, unit.active_seconds) == (
+                "study_block", count, "not_started", 0
+            )
+            unit_id = unit.id
+        assert advance_one()  # Records the completed position; does not reserve a job yet.
+        response = study["client"].get(f"/api/units/{unit_id}")
+        assert response.status_code == 200 and len(response.json()["questions"]) == count
+        return unit_id
+
+    prior = process_block(first)
+    assert snapshot()["prepared"] == 1 and jobs_and_usage() == (1, 1)
+    if changed:
+        save_count(3, revision + 1)
+        assert jobs_and_usage() == (1, 1) and len(stage_transport["calls"]) == 1
+        assert advance_one()  # Parent change invalidates this submission's bound plan.
+        assert not advance_one()
+        assert snapshot()["status"] == "blocked" and snapshot()["prepared"] == 1
+        assert jobs_and_usage() == (1, 1)
+        assert [c["study_block"]["question_count"] for c in stage_transport["calls"]] == [2]
+        with DB() as db:
+            day = db.get(SchoolDay, study["day_id"])
+            remaining = next(b for b in day.learning_plan["blocks"] if b["id"] == second)
+            assert not remaining.get("job_id") and not remaining.get("unit_id")
+            assert db.get(LearningUnit, prior).active_seconds == 0
+    else:
+        following = process_block(second)
+        assert following != prior and snapshot()["prepared"] == 2 and jobs_and_usage() == (2, 2)
+        assert [c["study_block"]["question_count"] for c in stage_transport["calls"]] == [5, 5]
+    with DB() as db:
+        assert db.scalar(select(func.count()).select_from(Attempt)) == 0
+
+
 def test_automatic_round_concurrent_workers_reserve_only_once(study):
     from schulpilot.school_preparation import advance_auto_rounds
 
