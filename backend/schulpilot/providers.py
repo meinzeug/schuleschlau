@@ -2509,7 +2509,24 @@ def request_provider(config, function, payload, image_bytes=None, *, synthetic_f
                     "completion": config.output_per_million_micros / 1_000_000,
                     "request": 0,
                 }
-                body["reasoning"] = {"effort": "medium", "exclude": True}
+                # A normal Luna photo package part can exhaust its entire
+                # completion allowance on hidden reasoning before emitting JSON.
+                # Preserve the shared cap and strict output/route guards; ask for
+                # lower effort only on this observed Azure package path.
+                small_luna_part = (
+                    function == "package"
+                    and type(payload.get("package_partition")) is int
+                    and config.model == "openai/gpt-6-luna"
+                    and body["provider"]["only"] == ["azure"]
+                    and not private_probe
+                    and _private_package is None
+                    and mixed_source_probe is None
+                    and not synthetic_fixture
+                    and not image_data
+                )
+                body["reasoning"] = {
+                    "effort": "low" if small_luna_part else "medium", "exclude": True,
+                }
                 # No search, audio, plugins, stored completions or hidden
                 # cross-family prompt-cache keys. No cache saving assumed.
                 body["store"] = False
