@@ -194,11 +194,17 @@ def test_notebook_browser_file_picker_uses_real_worker_loop(household, monkeypat
                              notebook_subject=identity('mathematik'), actual_worker_loop=True, solve_mixed=True)
 
 
+@pytest.mark.skipif(os.getenv('PHOTO_BROWSER_MIXED_READY') != '1', reason='Requires isolated mixed-number opt-in')
+def test_private_photo_grant_opens_one_round_and_keeps_first_feedback(household, monkeypatch, tmp_path):
+    _exercise_browser_upload(household, monkeypatch, tmp_path, ['brueche-gemischt.jpg'],
+                             prepare=True, process_photo=True, automatic_double=True, private_pilot=True)
+
+
 def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepare=False, process_photo=False,
                              parent_api=None, solve_mixed=False, notebook_subject=None, browser_parent=False,
                              stale_source=False, recovery_existing_day=None, preview_draft_return=False,
                              automatic_double=False, second_fails=False, pending_reopen=False, bounded_pair=False,
-                             mixed_five=False, actual_worker_loop=False):
+                             mixed_five=False, actual_worker_loop=False, private_pilot=False):
 
     if os.getenv('TEST_DATABASE_URL') or settings.environment != 'test' or make_url(settings.database_url).get_backend_name() != 'sqlite':
         pytest.fail('An isolated SQLite database is required')
@@ -209,11 +215,15 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
     object.__setattr__(settings, 'real_data_approved', True)
     object.__setattr__(settings, 'privacy_evidence', 'Isolated synthetic browser photo fixture')
     child = household[1]
-    if parent_api is not None or automatic_double:
+    if parent_api is not None or (automatic_double and not private_pilot):
         from schulpilot import worker
         monkeypatch.setattr(worker, 'settings', replace(settings, mixed_fraction_entry_enabled=True,
                                                          notebook_photo_pair_budget_enabled=bounded_pair))
-    if prepare:
+    if private_pilot:
+        import private_photo_browser_fixture as pilot
+
+        pilot.configure(household)
+    elif prepare:
         from test_school_day import allow_synthetic_test_transport
 
         allow_synthetic_test_transport()
@@ -264,7 +274,7 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
                 'solveMixed': solve_mixed, 'notebookSubject': notebook_subject, 'browserParent': browser_parent,
                 'staleSource': stale_source, 'recoveryExistingDay': recovery_existing_day,
                 'previewDraftReturn': preview_draft_return, 'automaticDouble': automatic_double,
-                'secondFails': second_fails, 'pendingReopen': pending_reopen,
+                'secondFails': second_fails, 'pendingReopen': pending_reopen, 'privatePilot': private_pilot,
                 'photos': [str(ROOT / 'testdata/notebook_synthetic' / name) for name in photos]}
         def run_browser():
             return subprocess.run([node, 'qa/photo_local_browser.mjs'], input=json.dumps(data), text=True,
@@ -281,7 +291,10 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
                     time.sleep(.1)
                 if signal.is_file():
                     observed = json.loads(signal.read_text())
-                    if automatic_double:
+                    if private_pilot:
+                        ready = pilot.process(household, observed, monkeypatch, original_package_provider)
+                        (tmp_path / 'mixed-ready-id').write_text(ready)
+                    elif automatic_double:
                         ready = _process_double_browser_photo(observed, child['id'], monkeypatch, unexpected_provider,
                                                               second_fails=second_fails, bounded_pair=bounded_pair,
                                                               mixed_five=mixed_five, actual_worker_loop=actual_worker_loop)
@@ -329,6 +342,9 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
             pytest.fail(stage[0] if stage else 'Photo browser or network guard failed', pytrace=False)
         evidence = json.loads(result.stdout)
         assert evidence['passed'] is True
+        if private_pilot:
+            pilot.verify(evidence, child['id'])
+            return
         if automatic_double:
             [upload] = evidence['uploads']
             assert evidence['confirmRequests'] == 0

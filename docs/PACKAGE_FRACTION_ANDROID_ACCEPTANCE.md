@@ -244,6 +244,17 @@ und den lokalen Server als mögliche Ursachen nicht. Es erlaubt keine
 Aussage über den öffentlichen Caddy-Zugang oder physische Geräte.
 Anwendung, Zeitgrenzen im Betrieb und Wiederholungsregeln blieben unverändert.
 
+Im separaten [Heftfoto-Versuch](PRIVATE_NOTEBOOK_PILOT.md) am selben Tag
+lag ein lokaler Caddy 2.6.2 zwischen ADB-Weiterleitung und Uvicorn mit
+dessen üblicher Verbindungsdauer. Nach der Anmeldung und zwei Kaltstarts
+wurde jeweils „Mehr“ geöffnet und vor „Hefte“ mindestens acht Sekunden
+gewartet. Dreimal erschien „Alle Fächer“. Der Testserver zählte drei
+eingegangene Fächerabrufe und drei vollständige 2xx-Antworten. Bis dahin
+entstanden keine Schultage oder Aufträge. Der Caddy verwendete ein
+Testzertifikat und einen einzelnen lokalen Reverse-Proxy. Die Beobachtung
+gilt für diesen Aufbau. Die Ursache des direkten Verbindungsabbruchs und
+das Verhalten des öffentlichen Zugangs sind damit weiter offen.
+
 ### Foto-Einstieg bei fehlerhafter Heftübersicht
 
 Der Kindzugang bietet bei einem Transportfehler neben „Erneut laden“
