@@ -150,3 +150,43 @@ Die Testdatenbank lieferte die erwarteten Lösungen für die künstlichen
 Aufgaben und diente zum Abgleich. Nur die App gab Antworten ab. Der
 Geräteversuch ist ein separater manueller Abnahmenachweis mit temporärer
 Steuerung. Im regulären CI-Lauf ist die Webreise verpflichtend.
+
+## Zusätzlicher Android-Lauf über Caddy am 20./21.12.2026
+
+Auf Stand `2a03ca59` lief dieselbe künstliche Woche in einer getrennten
+Debug-App auf dem oben beschriebenen Android-15-Emulator. Die Eltern
+speicherten die Vorgaben einmal im lokalen Flutter-Webbuild. Anschließend
+verwendete ausschließlich die App den Kinderzugang. Zwischen der
+ADB-Weiterleitung und Uvicorn mit fünf Sekunden Keep-Alive stand diesmal
+Caddy 2.6.2 mit lokalem HTTPS und einem kurzlebigen Testzertifikat.
+
+Der erste Testserver endete nach den Antworten des ersten Tages vorzeitig.
+Für die vollständige Prüfung wurden die Daten der Test-App gelöscht und
+eine neue künstliche Familie in einer eigenen SQLite-Datenbank angelegt.
+Am zweiten simulierten Tag wartete die Steuerung nach Anzeige des
+Check-ins zusätzlich neun Sekunden, bevor sie einmal tippte. Die
+Tagesmeldung kam an. Am dritten Tag öffnete eine gespeicherte Anschlussübung
+direkt die erste Frage. Die Steuerung wartete zunächst auf eine Einführung.
+Nach Anpassung der Steuerung lief dieselbe Runde ohne zweiten Start weiter.
+
+Die App zeigte die Rückmeldung nach jeder Antwort und nach jedem der
+14 anschließenden Kaltstarts erneut. Ziffern wurden über die Android-Eingabe
+bei eingeblendeter Tastatur eingetragen. Beim Wechsel zum nächsten Tag
+prüfte der Test jeweils auch alle früheren Versuche und ihre IDs.
+
+| Abschluss der separaten Prüfung | Anzahl |
+| --- | ---: |
+| Kinderanmeldungen | 1 |
+| Check-ins, verschiedene Schultage und Rundenstarts | je 7 |
+| Abgeschlossene Runden | 7 |
+| Antwortanfragen, verschiedene Versuche und bestätigte Rückmeldungen | je 14 |
+| Lokale Anschlussübungen mit jeweils eigener Ursprungsrunde | 7 |
+| Zusätzliche Elternanmeldungen, externe Aufträge, Verbrauchseinträge und Push-Aufträge | je 0 |
+
+Die Anschlussübungen zählen zur Vorbereitung. Ihre Anzahl beschreibt
+keine zusätzlich abgeschlossenen Runden. Die lokale Steuerung, Testdaten,
+Portweiterleitung, Test-App und das Testzertifikat wurden entfernt.
+Die Beobachtung belegt den Ablauf mit diesem lokalen Proxy. Die Ursache
+der Verbindungswarnung im direkten Aufbau bleibt offen. Der Lauf prüfte
+weder ein physisches Gerät noch einen echten Anbieter oder den öffentlichen
+Server.

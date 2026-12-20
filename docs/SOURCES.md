@@ -33,6 +33,13 @@ Emulator 37.2.13.0, Android 15 (API 35), Google-APIs-Abbild Revision 9.
 Die Abweichungen zur [Projektvorgabe](../toolchain.json) gelten nur
 für die lokale Prüfung.
 
+Der [zweite vollständige Geräteablauf](SEVEN_DAY_BROWSER_2026_12_20.md)
+über Caddy 2.6.2 am 20./21.12.2026 verwendete Stand `2a03ca59`,
+die [gemeinsame Testuhr](../backend/tests/test_seven_day_onboarding.py)
+und das [Elternformular im Browser](../qa/seven_day_browser.mjs).
+Der [Vergleich der Verbindungspfade](PACKAGE_FRACTION_ANDROID_ACCEPTANCE.md)
+beschreibt die früheren getrennten Leseversuche.
+
 ## 20.12.2026 · Ausgelieferte Artefakte beim Rückwechsel
 
 [Gastprüfung](ROADMAP_RESTORE_RELEASE_2026_12_06.md) mit den Webdateien,
