@@ -562,7 +562,15 @@ try {
       assert.equal(startRequests,0);
       await page.screenshot({path:screens+'/double-photo-failed-390.png'});
       phase='automatic-double-photo-failed-day';
-      await open('/after-school/'+child);
+      // The failed check belongs to the submitted day, even after midnight.
+      const submittedDay=uploads[0].day;
+      const [savedDay]=await Promise.all([
+        page.waitForResponse(r=>r.request().method()==='GET' &&
+          new URL(r.url()).pathname==='/api/school-days/'+submittedDay),
+        open('/after-school/'+child+'?day='+submittedDay),
+      ]);
+      assert.equal(savedDay.status(),200);
+      assert.equal((await savedDay.json()).id,submittedDay);
       const savedWithFailedCheck = /Dein Foto ist gespeichert. Die automatische Prüfung ist fehlgeschlagen/;
       const dayNotice = page.getByLabel(savedWithFailedCheck).or(page.getByText(savedWithFailedCheck));
       for (let i=0;i<60 && !(await dayNotice.count());i++) {
