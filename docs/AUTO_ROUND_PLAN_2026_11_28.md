@@ -50,8 +50,34 @@ Testprozess folgt genau eine Gegenprüfung für diese gespeicherte Lesung.
 Ein dritter Fall führt nach demselben Wiederanlauf bis zur Bearbeitung und
 zum Wiederöffnen einer Antwort. Alle drei Fälle verwenden die lokale Flutter-
 Webversion und simulierte Anbieterantworten. Gegenstand sind die gespeicherten
-Übergänge zwischen zwei Aufträgen. Ein Prozessabsturz während eines laufenden
-Anbieteraufrufs, echte Erkennungsqualität und andere Fächer bleiben offen.
+Übergänge zwischen zwei Aufträgen. Die Erkennungsqualität eines echten
+Anbieters und weitere Fächer bleiben offen.
+
+### Abbruch während der ersten oder zweiten Lesung am 20.12.2026
+
+Der [Prozesstest](../backend/tests/test_photo_worker_process_restart.py)
+lädt über den Kinderzugang eine künstliche Seite hoch und gibt den Schultag
+einmal ab. In einem Fall unterbricht er die erste Lesung, im anderen
+die Gegenprüfung einer bereits gespeicherten Abschrift. Der Test sendet
+`SIGKILL`, sobald der [separate Worker](../backend/tests/photo_process_worker.py)
+die Bilddaten an die simulierte Anbieterfunktion übergeben hat.
+
+Ein gerade gestarteter Auftrag bleibt bei der ersten Prüfung aktiv.
+Anschließend setzt der Test ausschließlich dessen Startzeit um fünf Minuten
+zurück. Ein neuer Prozess durchläuft die reguläre Worker-Schleife fünfmal.
+Schon vor einem weiteren Clientzugriff ist die Abgabe als gespeichert markiert.
+Der unterbrochene Auftrag hat genau einen Versuch und den Fehler
+`interrupted`. Die Kosten bleiben unbekannt (`failed_unknown`), der volle
+Betrag bleibt einmal reserviert. Bei der Gegenprüfung bleibt die erste
+Lesung mit ihrer separaten Kostenbuchung erhalten.
+
+Die Wiederholung derselben Abgabe, eine neue Kinderanmeldung und drei
+Statusabrufe erzeugten keinen weiteren Auftrag. Das Foto war unverändert
+abrufbar. Die Seite zeigte die fehlgeschlagene Prüfung und gab keinen
+Lerntext frei. Es entstand keine neue Einheit. Die frühere Runde mit
+Antwort und 17 Sekunden Lernzeit blieb unverändert. Beide Fälle bestanden
+mit SQLite und einem isolierten PostgreSQL 16. Sie prüfen den API- und
+Workerablauf. Es gab keinen externen Modellaufruf.
 
 ### Weitere Nachweise und Grenzen
 

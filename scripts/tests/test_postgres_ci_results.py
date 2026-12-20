@@ -57,6 +57,12 @@ class PostgresCiResultsTest(unittest.TestCase):
              "test_real_worker_kill_preserves_parts_and_requires_explicit_retry"),
             check.REQUIRED_LIFECYCLE_TESTS,
         )
+        for stage in ("first", "countercheck"):
+            self.assertIn(
+                ("backend.tests.test_photo_worker_process_restart",
+                 f"test_photo_worker_kill_excludes_page_without_retry[{stage}]"),
+                check.REQUIRED_LIFECYCLE_TESTS,
+            )
 
     def test_account_assertion_cases_are_explicitly_required(self):
         expected = {
