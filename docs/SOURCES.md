@@ -1,3 +1,12 @@
+## 20.12.2026 · Unterbrochene Fotoaufträge
+
+Der [Prozesstest](../backend/tests/test_photo_worker_process_restart.py)
+auf Basis von `e7c31f14` verwendet den [Worker](../backend/schulpilot/worker.py)
+und die [automatische Seitenprüfung](../backend/schulpilot/material_review.py).
+Die [PostgreSQL-Prüfung](../scripts/check_postgres_ci_results.py) verlangt
+beide Abbruchstellen. Testaufbau und Grenzen stehen im
+[Plan für automatische Heftrunden](AUTO_ROUND_PLAN_2026_11_28.md).
+
 ## 20.12.2026 · Sieben Lerntage auf dem Android-Emulator
 
 [Geräteversuch und Einschränkungen](SEVEN_DAY_BROWSER_2026_12_20.md)
