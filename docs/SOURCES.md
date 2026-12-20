@@ -1,3 +1,15 @@
+## 21.12.2026 · Fehlgeschlagene Gegenprüfung über Mitternacht
+
+Im [Lauf auf main](https://github.com/meinzeug/schuleschlau/actions/runs/50690565422/job/156416642009)
+lag der Browserfall zur veränderten Reservierung zwischen 23:59:49 und
+00:00:15 Uhr MEZ. Das Wiederöffnen über den aktuellen Schultag fand den
+gespeicherten Hinweis nicht mehr. Der [isolierte Test](../backend/tests/test_photo_local_browser.py)
+stellt den Tageswechsel nun nach der zweiten Lesung gezielt nach. Der
+[Browser](../qa/photo_local_browser.mjs) öffnet den Schultag der Abgabe
+und prüft die geladene ID. Für das Kind darf kein zweiter Schultag
+entstehen. Die Prüfung der abgelehnten Reservierung und der zwei
+Verbrauchseinträge bleibt bestehen.
+
 ## 20.12.2026 · Heftfoto im Android-Testzugang
 
 [Geräteablauf](PRIVATE_NOTEBOOK_PILOT.md) mit dem [lokalen Testeinstieg](../app/qa/fraction_device_main.dart)
