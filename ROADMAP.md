@@ -159,6 +159,18 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
   vorbereitung angepasst; Lernbeginn und weitere Antworten bleiben bewusst.
   [Architektur, Reihenfolge und offene Abnahme](docs/AUTO_ROUND_PLAN_2026_11_28.md).
 
+  **20.12.2026, Codex, Teilprüfung auf Basis von `d218d5ef`:** Der
+  [Browserfall mit Worker-Schleife](backend/tests/test_photo_local_browser.py)
+  führt jetzt vom Matheheft über Dateiauswahl, Zuschnitt, Abgabe und zwei
+  simulierte Lesungen bis zur automatisch vorbereiteten lokalen Bruchrunde.
+  Bei 390 Pixeln blieben vor dem bewussten Start Lernzeit und Antworten leer.
+  Nach dem Wiederöffnen blieb die Rückmeldung zur falschen Schreibweise
+  sichtbar. Die richtige Korrektur zählte als unterstützt. Gespeichert
+  wurden drei Versuche zu zwei Aufgaben. Genau ein Rückblick wartete
+  anschließend in der Warteschlange. Die echte Worker-Schleife lief für
+  die Vorbereitung, die Anbieterantworten waren künstlich. Keine Live-KI
+  und keine Freigabe für weitere Fächer.
+
   - [x] **Lernreise nur mit aktuellem Zugang planen, starten oder wiederholen.**
     Nach dem Warten auf die Kindersperre werden Sitzung, Rolle und
     Familienzugang erneut geprüft. Sechs künstliche PostgreSQL-Fälle
@@ -2679,6 +2691,12 @@ Bei der Bestandsaufnahme vom 31.10. waren physische Android- und aktuelle sichtb
   Screenreader- und Geräteabnahme steht noch aus.
 
 - [ ] **P1 – 30-Schultage-Test als reproduzierbaren Regressionstest fortführen**
+
+  **20.12.2026, Teilnachweis zu Issue #1:** Nach einer einzigen Änderung
+  der Elternvorgaben absolvierte ein künstliches Kinderkonto in Flutter Web
+  [sieben simulierte Lerntage](docs/SEVEN_DAY_BROWSER_2026_12_20.md).
+  In beiden Bildschirmbreiten blieben Schultage, Antworten und Rückmeldungen
+  über Neuanmeldung und Neuladen erhalten. Der Monat mit Fotos bleibt offen.
 
   - [x] **30 künstliche Schultage über API und Worker wiederholbar prüfen.**
     Dreißig getrennte synthetische Fotos aus zwei Fächern durchlaufen je

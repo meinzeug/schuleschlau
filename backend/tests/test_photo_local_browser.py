@@ -189,7 +189,7 @@ def test_notebook_browser_file_picker_uses_real_worker_loop(household, monkeypat
 
     _exercise_browser_upload(household, monkeypatch, tmp_path, ['brueche-gemischt.jpg'],
                              prepare=True, process_photo=True, automatic_double=True,
-                             notebook_subject=identity('mathematik'), actual_worker_loop=True)
+                             notebook_subject=identity('mathematik'), actual_worker_loop=True, solve_mixed=True)
 
 
 def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepare=False, process_photo=False,
