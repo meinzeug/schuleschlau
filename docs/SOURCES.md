@@ -7,6 +7,16 @@ Die [PostgreSQL-Prüfung](../scripts/check_postgres_ci_results.py) verlangt
 beide Abbruchstellen. Testaufbau und Grenzen stehen im
 [Plan für automatische Heftrunden](AUTO_ROUND_PLAN_2026_11_28.md).
 
+## 20.12.2026 · Angehaltene Einzelheft-Runde im Kinderzugang
+
+Der [isolierte Test](../backend/tests/test_notebook_local_browser.py)
+und der [Chrome-Ablauf](../qa/notebook_local_browser.mjs) prüfen die
+[automatische Vorbereitung](../backend/schulpilot/notebook_auto.py)
+und den [Rückweg zur Heftseite](../app/lib/learning_preparation_screen.dart).
+Lokaler Lauf auf Basis von `beef8979` mit Chrome 159.0.8154.112 und dem
+Flutter-Webbuild 1.38.196+351 aus `3c623219`. Die Dart-Quellen beider
+Stände stimmen überein. [Umfang und Grenzen](AUTO_ROUND_PLAN_2026_11_28.md).
+
 ## 20.12.2026 · Sieben Lerntage auf dem Android-Emulator
 
 [Geräteversuch und Einschränkungen](SEVEN_DAY_BROWSER_2026_12_20.md)
