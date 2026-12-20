@@ -79,6 +79,26 @@ def test_school_preparation_scheduler_does_not_starve_later_days(study, monkeypa
     assert len(visited) == 201
 
 
+def test_provider_history_window_uses_newest_prompts_in_stable_order(study):
+    with DB.begin() as db:
+        day = db.get(SchoolDay, study["day_id"])
+        child = db.get(Child, day.child_id)
+        for i in reversed(range(25)):
+            db.add(LearningUnit(
+                id=f"{i + 1:032x}", child_id=child.id, school_day_id=day.id,
+                subject="Mathematik", topic="Test", explanation="Test",
+                provider="synthetic", synthetic=True, created=100 + i // 2,
+                questions=[{"prompt": f"Aufgabe {i}:{j}"} for j in range(5)],
+            ))
+        db.flush()
+        history, sources = study_path._study_history(db, day, child)
+
+    expected = [f"Aufgabe {i}:{j}" for i in range(25) for j in range(5)]
+    assert history == expected
+    assert history[-120:] == expected[5:]
+    assert sources == set()
+
+
 def test_large_dense_batches_keep_every_page_inside_the_total_cap():
     from types import SimpleNamespace
 
