@@ -373,3 +373,73 @@ def test_busy_session_never_deadlocks_evidence_write(study):
     assert response.status_code == 409, response.text
     with DB() as db:
         assert len(list(db.scalars(select(Attempt).where(Attempt.unit_id == unit_id)))) == 1
+
+
+def test_rolled_back_answer_does_not_invalidate_waiting_stage(study, stage_transport, monkeypatch):
+    from schulpilot.db import Usage
+
+    unit_id, job_id = start(study)
+    in_provider, provider_release = threading.Event(), threading.Event()
+    wrote_answer, roll_back, publisher_waiting = threading.Event(), threading.Event(), threading.Event()
+    publisher_pid = []
+    actual_record = learning.record
+
+    class ForcedRollback(RuntimeError):
+        pass
+
+    def hold_provider():
+        in_provider.set()
+        assert provider_release.wait(15)
+
+    def rollback_after_flush(db, child_id, event_kind, detail=None, unit_id=None):
+        actual_record(db, child_id, event_kind, detail, unit_id)
+        if event_kind == "answer":
+            db.flush()
+            wrote_answer.set()
+            assert roll_back.wait(15)
+            raise ForcedRollback("synthetic answer transaction rollback")
+
+    def sql_gate(_conn, cursor, statement, _parameters, _context, _executemany):
+        if (threading.current_thread().name.startswith("stage-publish")
+                and stage_transport["calls"] and statement.lstrip().lower().startswith("update children")):
+            publisher_pid.append(cursor.connection.info.backend_pid)
+            publisher_waiting.set()
+
+    stage_transport["effect"] = hold_provider
+    monkeypatch.setattr(learning, "record", rollback_after_flush)
+    event.listen(engine, "before_cursor_execute", sql_gate)
+    try:
+        with ThreadPoolExecutor(max_workers=1, thread_name_prefix="stage-publish") as pool, \
+             ThreadPoolExecutor(max_workers=1, thread_name_prefix="evidence-writer") as writers:
+            stage = pool.submit(worker.process, job_id)
+            assert in_provider.wait(15)
+            writer = writers.submit(call, study, unit_id, "answer")
+            try:
+                assert wrote_answer.wait(15)
+                provider_release.set()
+                assert publisher_waiting.wait(15)
+                wait_for_db_lock(publisher_pid[0])
+            finally:
+                provider_release.set()
+                roll_back.set()
+            response = writer.result(timeout=15)
+            assert response.status_code == 500
+            assert response.json() == {"detail": "Interner Fehler. Bitte später erneut versuchen."}
+            stage.result(timeout=15)
+    finally:
+        provider_release.set()
+        roll_back.set()
+        event.remove(engine, "before_cursor_execute", sql_gate)
+
+    with DB() as db:
+        job = db.get(Job, job_id)
+        assert job.status == "completed", job.error
+        prepared = job.result["unit_id"]
+        old_attempt, = db.scalars(select(Attempt).where(Attempt.unit_id == unit_id))
+        assert old_attempt.answer == "KÜNSTLICHE PRIVATANTWORT"
+        assert set(db.scalars(select(LearningUnit.id))) == {unit_id, prepared}
+        assert len(list(db.scalars(select(Usage.id).where(Usage.job_id == job_id)))) == 1
+    response = study["client"].get(f"/api/units/{prepared}")
+    assert response.status_code == 200
+    assert response.json().get("practice_evidence_may_have_changed", False) is False
+    assert len(stage_transport["calls"]) == 1
