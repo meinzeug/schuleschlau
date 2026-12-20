@@ -48,6 +48,52 @@ Die Gaststeuerung war temporär. Produktive Zertifikate, öffentliche Web-
 und APK-Artefakte, echte Offsite-Kopien und die historische Vollständigkeit
 des Löschjournals waren außerhalb der Prüfung.
 
+### Nachprüfung mit den ausgelieferten Dateien am 20.12.2026
+
+Zwei weitere erfolgreiche Funktionsläufe auf Ubuntu 24.04 mit KVM nutzten die
+Webdateien, das öffentliche Android-Manifest und die Direct-APK der
+beiden Releases. Die APK-Prüfung auf dem Testrechner bestätigte den
+erwarteten Signierer, das Paket und die Version. Die Prüfsummen für
+den Webordner, die Verzeichnisse `backend`, `deploy`, `workers` und die
+Toolchain stimmten mit dem signierten Nachweis in der jeweiligen APK
+überein. Im Gast liefen die API und der normale Lernworker. Die
+Anbieterumgebung wurde nicht installiert.
+
+| HTTPS im Gast | Direct-APK in Bytes | Erhaltene Runden | Bereinigung im zweiten Lauf |
+| --- | ---: | ---: | --- |
+| 1.38.194+349 | 142.707.644 | 1 | Probelauf erfolgreich |
+| 1.38.195+350 | 142.707.640 | 2 | Probelauf erfolgreich |
+| Rückkehr auf 1.38.194+349 | 142.707.644 | 3 | Abweichende Restore-Quelle erkannt |
+
+Der lokale Caddy lieferte für den Direktlink den erwarteten Web-Einstieg.
+Die abgerufenen Dateien `main.dart.js`, `flutter_bootstrap.js` und
+`version.json` entsprachen dem jeweiligen Webordner. Die API meldete
+den korrekten Commit, die Release-ID und die zum Web-Build passende
+APK-Version. Der vollständige Download über die im Gast konfigurierte
+HTTPS-Adresse stimmte in Größe und SHA-256 mit dem Manifest überein.
+Der echte Aktivierer behielt seine normale Startfrist. Nach jeder Phase
+waren die bisherigen künstlichen Runden angemeldet erreichbar und anonym
+gesperrt. Beide Funktionsläufe endeten erfolgreich.
+
+Im ersten Lauf war nur die neuere unabhängige Restore-Umgebung vorhanden.
+Der Bereinigungsdienst meldete einen Fehler. Im zweiten Lauf war für
+beide Releases eine eigene Umgebung installiert. Nach dem Rückwechsel
+blieb der neuere Restore-Reader aktiv, wie für den kompatiblen Rückweg
+vorgesehen. Der schreibfreie Probelauf von `prune_restore_runtimes.py`
+prüfte gegen den wieder aktiven älteren Quellstand und lehnte die
+Abweichung ausdrücklich ab. Ein Datenbank-Downgrade und eine Änderung
+der Schutzprüfung fanden nicht statt. Die [Betriebsanleitung](OPERATIONS.md)
+benennt die Nacharbeit für diesen Fall.
+
+Weitere Vorversuche endeten vor dem vollständigen Nachweis, unter anderem
+während des Gastaufbaus und durch Abbruch der lokalen Steuerung.
+Der erfolgreiche zweite Gast hatte wie vorgesehen nur Loopback.
+Netzwerkwartezeit und Betriebsmonitor meldeten Fehler. Für den Monitor
+blieben die drei oben genannten Warnungen bestehen. Ohne bestätigte
+Zeitsynchronisation wurde im Gast kein Restore-Lauf als erfolgreich
+gewertet. Für die Dateien fand kein Wechsel auf dem Produktionsserver
+statt. Die Aktivierung der nächsten Version erfordert eine eigene Probe.
+
 ## Nachprüfung am 07.12.2026
 
 Auf `8afb9adc` bestand der lokale Wechsel alt → neu → alt erneut mit

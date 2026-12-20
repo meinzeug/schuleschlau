@@ -291,6 +291,16 @@ ssh dorfspy 'python3 /opt/schulpilot/current/deploy/activate.py <vorherige-relea
 
 Das verwendet denselben Aktivierungsweg, überspringt beim ausdrücklich bestätigten kompatiblen Code-Rollback jedoch die Migration aus dem alten Release. **Nur verwenden, wenn das aktuelle Schema mit dem alten Code kompatibel ist.** Caddy-Sicherungen liegen unter `/etc/caddy/Caddyfile.before-schulpilot-<zeit>`; keine Sicherung einer fremden Anwendung blind zurückspielen. Ein Datenbankupgrade kann bereits erfolgreich committed sein, bevor ein späterer Healthcheck scheitert. Ein automatischer oder manueller Releasewechsel ersetzt dann keine Datenrücksicherung. Migration 0002 ergänzt kompatible Spalten mit Serverdefaults; für inkompatible Migrationen gelten die zusätzlichen Schritte unten.
 
+Nach dem Rückwechsel auch die [getrennte Restore-Umgebung](ROADMAP_RESTORE_RELEASE_2026_12_06.md)
+und den Probelauf `python3 /opt/schulpilot/current/deploy/prune_restore_runtimes.py`
+prüfen. Der notwendige neuere Restore-Reader kann vom wieder aktiven
+Anwendungscode abweichen. Dann verweigert die Bereinigung den Lauf.
+Den neueren Reader und beide Umgebungen erhalten. Keine manuelle
+Löschung oder Rückstufung des Readers. Die Abweichung im Betrieb
+dokumentieren und vor der nächsten Freigabe den zusammenpassenden
+Anwendungs- und Restore-Stand sowie die tatsächliche Wiederherstellungsprobe
+erneut prüfen. Ein erfolgreicher Healthcheck allein deckt das nicht ab.
+
 Die Aktivierungsvorprüfung verlangt die kanonische Release-Kennung im
 veröffentlichten Verzeichnisbaum und prüft dort die Identität von
 Verzeichnissen, Web-Einstieg und Backend-Abhängigkeitssperrdatei zweimal:

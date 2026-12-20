@@ -23,6 +23,15 @@ Emulator 37.2.13.0, Android 15 (API 35), Google-APIs-Abbild Revision 9.
 Die Abweichungen zur [Projektvorgabe](../toolchain.json) gelten nur
 für die lokale Prüfung.
 
+## 20.12.2026 · Ausgelieferte Artefakte beim Rückwechsel
+
+[Gastprüfung](ROADMAP_RESTORE_RELEASE_2026_12_06.md) mit den Webdateien,
+Manifesten und APKs der Releases `b9edca11` und `92754e92`.
+Der [APK-Prüfer](../scripts/android_manifest.py) und der
+[signierte Quellnachweis](../scripts/release_attestation.py) dienten zum
+Abgleich. Der Gast nutzte den [Aktivierer](../deploy/activate.py) und
+die [Prüfung der Restore-Umgebungen](../deploy/prune_restore_runtimes.py).
+
 ## 20.12.2026 · Fehlender Zugang bei der Heftvorbereitung
 
 Der [Android-Versuch](PRIVATE_NOTEBOOK_PILOT.md) zeigte die unzutreffende

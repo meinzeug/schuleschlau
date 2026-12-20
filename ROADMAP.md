@@ -3296,6 +3296,18 @@ Bestandteil des bestehenden Buildvertrags.
   Toolchain-Warnungen sind dadurch nicht ersetzt.
 - [ ] **P0 – Deployment und Rückkehr belegen**
 
+  - [x] **Web und signierte APK beim Rückwechsel im Gast prüfen.**
+    Die ausgelieferten Dateien für +349 und +350 stimmten mit dem
+    signierten Nachweis überein. Der lokale HTTPS-Abruf bestätigte
+    Direktlink, Webversion, Manifest und vollständigen APK-Download
+    in beiden Richtungen. [Versuch und Grenzen](docs/ROADMAP_RESTORE_RELEASE_2026_12_06.md)
+
+  - [ ] **Bereinigung der Restore-Umgebungen nach kompatibler Rückkehr klären.**
+    Der neuere Reader blieb beim Rückweg aktiv. Die Bereinigung lehnte
+    deshalb den abweichenden Anwendungsstand im Gast ab. Ein zulässiger
+    Rückweg muss von beliebigen falschen oder veralteten Readern sicher
+    unterscheidbar bleiben. Bis dahin den sicheren Stopp beibehalten.
+
   - [x] **Rückkehr zwischen 1.38.194 und 1.38.195 im Gast prüfen.**
     Zwei abgeschottete Ubuntu-Gäste durchliefen den Versionswechsel
     und die kompatible Rückkehr mit der regulären Startfrist auf Schema
