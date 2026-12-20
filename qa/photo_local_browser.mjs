@@ -10,7 +10,7 @@ const {base, child, photos, screens, prepare = false, processPhoto = false, read
 const origin = new URL(base);
 assert.ok(typeof automaticDouble === 'boolean' && (!automaticDouble || (processPhoto && !readyMixed)));
 assert.ok(typeof secondFails === 'boolean' && (!secondFails || (automaticDouble && !solveMixed)));
-assert.ok(typeof pendingReopen === 'boolean' && (!pendingReopen || (automaticDouble && !secondFails && !solveMixed)));
+assert.ok(typeof pendingReopen === 'boolean' && (!pendingReopen || (automaticDouble && !solveMixed)));
 let resumedPending = false;
 assert.ok(typeof readyMixed === 'boolean' && (!readyMixed || processPhoto));
 assert.ok(typeof browserParent === 'boolean' && (!browserParent || readyMixed));
@@ -474,12 +474,16 @@ try {
       page=await ctx.newPage();
       await open(dayUrl);
       await assertPending();
+      // No page can poll the API while the server processes the upload.
+      await page.close();
+      assert.equal(ctx.pages().length,0);
       resumedPending=true;
     }
     const signal=screens+'/queued-photo.json';
     await writeFile(signal+'.tmp',JSON.stringify({upload:uploads[0],preparation:prepared[0]}),{mode:0o600});
     await rename(signal+'.tmp',signal);
     await expectFile(screens+'/photo-reviewed');
+    if (pendingReopen) page=await ctx.newPage();
     if (secondFails) {
       phase='automatic-double-photo-failed';
       await open('/material/'+uploads[0].id);
@@ -519,10 +523,6 @@ try {
       await expectFile(screens+'/mixed-ready-id');
       readyUnit=(await readFile(screens+'/mixed-ready-id','utf8')).trim();
       assert.match(readyUnit,/^[a-f0-9]{32}$/);
-      if (pendingReopen) {
-        await page.close();
-        page=await ctx.newPage();
-      }
       await open('/after-school/'+child+'?day='+uploads[0].day);
       await tap(page.getByRole('button',{name:'Weiterlernen',exact:true}));
       await page.waitForURL(base+'/unit/'+readyUnit,{timeout:30000});
@@ -612,7 +612,7 @@ try {
     confirmRequests,startRequests,resumedPending,submitRequests:prepared.length}));
   }
 } catch (error) {
-  if (page) {
+  if (page && !page.isClosed() && !phase.endsWith('login')) {
     await page.screenshot({path:screens+'/failure-'+phase+'.png'}).catch(()=>{});
     if (processPhoto && (phase === 'simulated-photo-review' || phase.startsWith('photo-picker-') || phase.startsWith('mixed-package-') || phase.startsWith('mixed-answer-') || phase.startsWith('automatic-double-') || phase==='mixed-source-changed')) {
       const tree = await page.locator('body').ariaSnapshot({timeout:2000}).catch(()=> '');
@@ -620,9 +620,16 @@ try {
       await writeFile(screens+'/review-accessibility.txt',lines.join('\n'),{mode:0o600}).catch(()=>{});
     }
   }
-  console.error('Failed at '+phase+': '+error.message);
+  const line=error.stack?.match(/photo_local_browser\.mjs:(\d+):/)?.[1] ?? '0';
+  console.error(`photo: ${phase} at ${line}`);
   process.exitCode=1;
 } finally {
-  await closeRestrictedBrowserContext(ctx);
-  await browser.close();
+  try {
+    await closeRestrictedBrowserContext(ctx);
+  } catch {
+    console.error('photo: network-guard at 0');
+    process.exitCode=1;
+  } finally {
+    await browser.close();
+  }
 }

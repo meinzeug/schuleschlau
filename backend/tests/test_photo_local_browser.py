@@ -118,13 +118,15 @@ def test_child_browser_rejects_changed_bounded_reservation_after_second_read(hou
 @pytest.mark.skipif(os.getenv('PHOTO_BROWSER_MIXED_READY') != '1', reason='Requires isolated mixed-number opt-in')
 def test_child_returns_after_closing_browser_during_photo_preparation(household, monkeypatch, tmp_path):
     _exercise_browser_upload(household, monkeypatch, tmp_path, ['brueche-gemischt.jpg'],
-                             prepare=True, process_photo=True, automatic_double=True, pending_reopen=True)
+                             prepare=True, process_photo=True, automatic_double=True,
+                             pending_reopen=True, actual_worker_loop=True)
 
 
 @pytest.mark.skipif(os.getenv('PHOTO_BROWSER_MIXED_READY') != '1', reason='Requires isolated photo-review opt-in')
 def test_child_browser_keeps_failed_countercheck_safe_and_offers_new_photo(household, monkeypatch, tmp_path):
     _exercise_browser_upload(household, monkeypatch, tmp_path, ['brueche-gemischt.jpg'],
-                             prepare=True, process_photo=True, automatic_double=True, second_fails=True)
+                             prepare=True, process_photo=True, automatic_double=True, second_fails=True,
+                             pending_reopen=True, actual_worker_loop=True)
 
 
 @pytest.mark.skipif(os.getenv('PHOTO_BROWSER_SIMULATED_REVIEW') != '1', reason='Requires isolated simulated review opt-in')
@@ -321,12 +323,16 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
                 result = browser.result()
         else:
             result = run_browser()
-        assert result.returncode == 0, result.stderr[-4000:]
+        if result.returncode:
+            # Playwright transport errors may include application request headers.
+            stage = re.fullmatch(r'photo: [a-z0-9-]{1,60} at [0-9]{1,4}', result.stderr.strip())
+            pytest.fail(stage[0] if stage else 'Photo browser or network guard failed', pytrace=False)
         evidence = json.loads(result.stdout)
         assert evidence['passed'] is True
         if automatic_double:
             [upload] = evidence['uploads']
-            assert evidence['confirmRequests'] == 0 and evidence['startRequests'] == int(solve_mixed or pending_reopen)
+            assert evidence['confirmRequests'] == 0
+            assert evidence['startRequests'] == int(solve_mixed or (pending_reopen and not second_fails))
             assert evidence['submitRequests'] == 1
             assert evidence['resumedPending'] is pending_reopen
             with DB() as db:
@@ -642,7 +648,7 @@ def _process_double_browser_photo(evidence, child_id, monkeypatch, reject_genera
     if actual_worker_loop:
         from types import SimpleNamespace
 
-        assert not (bounded_pair or second_fails or mixed_five)
+        assert not (bounded_pair or mixed_five)
         claim = worker.claim
         processed = []
         cycles = 0
@@ -653,6 +659,9 @@ def _process_double_browser_photo(evidence, child_id, monkeypatch, reject_genera
             job_id = claim(db)
             if job_id is not None:
                 processed.append(job_id)
+            if cycles == 1:
+                # The service finishes its claimed job before leaving the loop.
+                worker.stop()
             if cycles == 12:
                 assert job_id is None
                 worker.stop()
@@ -667,15 +676,34 @@ def _process_double_browser_photo(evidence, child_id, monkeypatch, reject_genera
         monkeypatch.setattr(worker.signal, 'signal', lambda *_: None)
         monkeypatch.setattr('schulpilot.market_data.refresh_if_due', lambda: None)
         worker.main()
+        assert cycles == 1 and processed == [preparation['job']]
+        assert calls == ['transcribe_entire_image_verbatim']
+        with DB() as db:
+            assert db.get(Job, processed[0]).status == 'completed'
+            assert not db.get(Material, upload['id']).confirmed
+            assert db.scalar(select(LearningUnit.id)) is None
+
+        # A fresh entry to the service must recover from the committed reading.
+        monkeypatch.setattr(worker, 'running', True)
+        worker.main()
         assert cycles == 12
         assert calls == ['transcribe_entire_image_verbatim', 'independent_image_transcription_and_literal_countercheck']
-        assert len(processed) == len(set(processed)) == 3 and processed[0] == preparation['job']
+        assert len(processed) == len(set(processed)) == (2 if second_fails else 3)
         with DB() as db:
             page = db.get(Material, upload['id'])
             day = db.get(SchoolDay, upload['day'])
-            first, second, package = [db.get(Job, jid) for jid in processed]
+            second = db.get(Job, processed[1])
+            assert second.payload[material_review.KEY]['first_job_id'] == processed[0]
+            if second_fails:
+                from schulpilot.source_lineage import learning_source
+
+                assert second.status == 'failed' and day.preparation['status'] == 'saved'
+                assert not page.confirmed and not learning_source(db, page)['content']
+                assert db.scalar(select(Job.id).where(Job.kind == 'package')) is None
+                return None
+            assert second.status == 'completed'
+            package = db.get(Job, processed[2])
             assert page.confirmed and page.revision == upload['revision'] + 1
-            assert second.payload[material_review.KEY]['first_job_id'] == first.id
             assert package.payload['sources'] == [{'id': page.id, 'revision': page.revision}]
             assert day.preparation['status'] == 'ready', day.preparation
             [unit] = list(db.scalars(select(LearningUnit).where(LearningUnit.school_day_id == day.id)))
