@@ -181,6 +181,15 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
   die Vorbereitung, die Anbieterantworten waren künstlich. Keine Live-KI
   und keine Freigabe für weitere Fächer.
 
+  - [x] **Begrenzten Heftfoto-Piloten im lokalen Browser prüfen.**
+    Ohne passenden Nachweis blieb die Abgabe gespeichert und gesperrt.
+    Mit der Freigabe für diese eine künstliche Fotoversion verarbeitete
+    der Worker bei geschlossenem Tab zwei Lesungen und ein Mathepaket.
+    Nach dem Start blieb die erste Antwort in zwei neuen Tabs bei 390 und
+    1280 Pixeln erhalten. Der reguläre Familientarif blieb inaktiv.
+    Der [Nachweis](docs/PRIVATE_NOTEBOOK_PILOT.md) verwendet simulierte
+    HTTP-Antworten. Die gesonderte Live-Abnahme steht aus.
+
   - [x] **Lernreise nur mit aktuellem Zugang planen, starten oder wiederholen.**
     Nach dem Warten auf die Kindersperre werden Sitzung, Rolle und
     Familienzugang erneut geprüft. Sechs künstliche PostgreSQL-Fälle

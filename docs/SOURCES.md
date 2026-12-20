@@ -15,6 +15,15 @@ Lesungen sind simuliert. Versionen der Browserwerkzeuge stehen unten.
 Der aktuelle [Betriebsstand](STATUS.md) beruht auf öffentlichen
 API-Angaben und den Statusmeldungen der bestehenden Dienste.
 
+## 20.12.2026 · Privater Heftfoto-Pilot im lokalen Web
+
+Die [Browserprüfung](PRIVATE_NOTEBOOK_PILOT.md) auf Basis von `e7c31f14`
+verwendet das [künstliche Heftfoto](../testdata/notebook_synthetic/brueche-gemischt.jpg)
+und die beiden Formeln aus dem [vorhandenen Test zur Quellenbindung](../backend/tests/test_package_mixed_fraction_evidence.py).
+Der [Testtransport](../backend/tests/private_photo_browser_fixture.py)
+prüft die drei Anfragen lokal. Die Browserwerkzeuge entsprechen dem
+folgenden Sieben-Tage-Test.
+
 ## 20.12.2026 · Sieben Lerntage im Web
 
 [Browserabnahme](SEVEN_DAY_BROWSER_2026_12_20.md) auf Basis von `11b4bf3d`

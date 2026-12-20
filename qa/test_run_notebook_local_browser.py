@@ -131,6 +131,7 @@ class LocalRunnerSafety(unittest.TestCase):
             ("test_photo_local_browser", "test_distinct_drawn_notebook_pages_remain_distinct"),
             ("test_photo_local_browser", "test_browser_photo_submission_queues_its_exact_school_day"),
             ("test_photo_local_browser", "test_notebook_browser_file_picker_uses_real_worker_loop"),
+            ("test_photo_local_browser", "test_private_photo_grant_opens_one_round_and_keeps_first_feedback"),
             ("test_photo_local_browser", "test_browser_photo_retains_parent_review_after_simulated_extraction"),
             ("test_photo_local_browser", "test_child_notebook_add_photo_reaches_review_on_its_school_day"),
             ("test_photo_local_browser", "test_child_notebook_transport_error_offers_photo_entry[existing-day]"),
@@ -162,6 +163,7 @@ class LocalRunnerSafety(unittest.TestCase):
         distinct_photo = ("test_photo_local_browser", "test_distinct_drawn_notebook_pages_remain_distinct")
         photo_prepare = ("test_photo_local_browser", "test_browser_photo_submission_queues_its_exact_school_day")
         photo_worker = ("test_photo_local_browser", "test_notebook_browser_file_picker_uses_real_worker_loop")
+        private_pilot = ("test_photo_local_browser", "test_private_photo_grant_opens_one_round_and_keeps_first_feedback")
         photo_review = ("test_photo_local_browser", "test_browser_photo_retains_parent_review_after_simulated_extraction")
         notebook_photo_entry = ("test_photo_local_browser", "test_child_notebook_add_photo_reaches_review_on_its_school_day")
         recovery = ("test_photo_local_browser", "test_child_notebook_transport_error_offers_photo_entry[new-day]")
@@ -175,7 +177,7 @@ class LocalRunnerSafety(unittest.TestCase):
         changed_reservation = ("test_photo_local_browser", "test_child_browser_rejects_changed_bounded_reservation_after_second_read")
         with tempfile.TemporaryDirectory() as scratch:
             path = Path(scratch) / "results.xml"
-            for defect in (None, "missing_week", "skipped_week", "missing", "missing_automatic", "missing_worker_browser", "skipped_worker_browser", "missing_biology", "missing_biology_auto", "missing_transfer", "skipped_transfer", "missing_circuit", "missing_circuit_auto", "missing_distinct_photo", "skipped_distinct_photo", "missing_photo_prepare", "missing_photo_worker", "skipped_photo_prepare", "skipped_photo_worker", "missing_photo_review", "skipped_photo_review", "missing_notebook_photo_entry", "skipped_notebook_photo_entry", "missing_recovery", "skipped_recovery", "missing_parent_photo_review", "skipped_parent_photo_review", "missing_photo_mixed", "skipped_photo_mixed", "missing_photo_mixed_solve", "skipped_photo_mixed_solve", "missing_photo_double", "skipped_photo_double", "missing_photo_minimal_intro", "skipped_photo_minimal_intro", "missing_bounded_photo", "missing_changed_reservation", "missing_photo_double_failure", "skipped_photo_double_failure", "duplicate", "skipped", "failure", "error", "unexpected"):
+            for defect in (None, "missing_week", "skipped_week", "missing", "missing_automatic", "missing_private_pilot", "skipped_private_pilot", "missing_worker_browser", "skipped_worker_browser", "missing_biology", "missing_biology_auto", "missing_transfer", "skipped_transfer", "missing_circuit", "missing_circuit_auto", "missing_distinct_photo", "skipped_distinct_photo", "missing_photo_prepare", "missing_photo_worker", "skipped_photo_prepare", "skipped_photo_worker", "missing_photo_review", "skipped_photo_review", "missing_notebook_photo_entry", "skipped_notebook_photo_entry", "missing_recovery", "skipped_recovery", "missing_parent_photo_review", "skipped_parent_photo_review", "missing_photo_mixed", "skipped_photo_mixed", "missing_photo_mixed_solve", "skipped_photo_mixed_solve", "missing_photo_double", "skipped_photo_double", "missing_photo_minimal_intro", "skipped_photo_minimal_intro", "missing_bounded_photo", "missing_changed_reservation", "missing_photo_double_failure", "skipped_photo_double_failure", "duplicate", "skipped", "failure", "error", "unexpected"):
                 with self.subTest(defect=defect):
                     root = ElementTree.Element("testsuites")
                     suite = ElementTree.SubElement(root, "testsuite")
@@ -192,6 +194,7 @@ class LocalRunnerSafety(unittest.TestCase):
                                 or defect == "missing_distinct_photo" and (group, name) == distinct_photo
                                 or defect == "missing_photo_prepare" and (group, name) == photo_prepare
                                 or defect == "missing_photo_worker" and (group, name) == photo_worker
+                                or defect == "missing_private_pilot" and (group, name) == private_pilot
                                 or defect == "missing_photo_review" and (group, name) == photo_review
                                 or defect == "missing_notebook_photo_entry" and (group, name) == notebook_photo_entry
                                 or defect == "missing_recovery" and (group, name) == recovery
@@ -211,6 +214,7 @@ class LocalRunnerSafety(unittest.TestCase):
                                 or defect == "skipped_distinct_photo" and (group, name) == distinct_photo
                                 or defect == "skipped_photo_prepare" and (group, name) == photo_prepare
                                 or defect == "skipped_photo_worker" and (group, name) == photo_worker
+                                or defect == "skipped_private_pilot" and (group, name) == private_pilot
                                 or defect == "skipped_photo_review" and (group, name) == photo_review
                                 or defect == "skipped_notebook_photo_entry" and (group, name) == notebook_photo_entry
                                 or defect == "skipped_recovery" and (group, name) == recovery

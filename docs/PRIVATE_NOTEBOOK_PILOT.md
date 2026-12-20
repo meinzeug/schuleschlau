@@ -32,3 +32,42 @@ Testkonto nutzen. Danach beide Lesungen, die Mathe-Runde und das Starten,
 Antworten und Wiederöffnen getrennt nachweisen. Keine echten Kinderdaten
 übermitteln, keine Kundenzugänge freigeben. Daten oder Zugangsdaten nicht
 in Git oder Logs übernehmen.
+
+## Lokale Browserprüfung am 20.12.2026
+
+Der [Chrome-Test](../backend/tests/test_photo_local_browser.py) prüft
+den Ablauf mit der gemeinsamen Flutter-Weboberfläche und einer isolierten
+SQLite-Datenbank. Das künstliche Kinderkonto hat keinen aktiven Familientarif.
+Bei 390 × 844 Pixeln wählt es [eine künstliche Bruchseite](../testdata/notebook_synthetic/brueche-gemischt.jpg)
+aus, schneidet das Bild zu und gibt es einmal ab.
+
+1. Ohne Freigabe ist die Abgabe gesperrt. Es gibt keinen Auftrag und
+   keinen Verbrauch. Der Browser schließt alle Tabs.
+2. Der [Testaufbau](../backend/tests/private_photo_browser_fixture.py)
+   erstellt einen befristeten Nachweis für genau diese Abgabe, Fotoversion
+   und drei Routen. Der Worker setzt denselben Auftrag zur Vorbereitung fort.
+   Die beiden Bildanfragen enthalten dieselben gespeicherten Bildbytes.
+   Die Textanfrage enthält als Lernkontext nur Thema, Stufe und Methode.
+   Die HTTP-Anfragen bleiben in einem lokalen Testtransport.
+3. Nach dem Öffnen des Schultags ist genau eine Runde mit fünf Aufgaben
+   bereit. Vor dem ausdrücklichen Start gibt es weder Antworten noch
+   Lernzeit. Die erste Aufgabe fragt, wie viele Viertel ein Ganzes ergeben.
+   Das Kind gibt 4 ein und sieht „Richtig!“.
+4. Zwei neue Tabs derselben Sitzung öffnen die Runde nacheinander bei
+   390 × 844 und 1280 × 844 Pixeln. Beide zeigen „Richtig!“ und „Weiter“.
+   Die gespeicherte Rückmeldung verweist beide Male auf denselben einzigen
+   Antwortversuch. Es bleibt bei drei getrennten Auftrags- und
+   Verbrauchsbelegen. Der reguläre Familientarif bleibt inaktiv.
+
+Die Sichtprüfung zeigte in beiden Breiten die vollständige Frage, die
+eigene Antwort und die Rückmeldung zusammen. „Weiter“ war am unteren
+Bildrand frei sichtbar. Auf dem schmalen Bildschirm kürzt die Kopfzeile
+den Thementitel auf „Gemischte Zah…“.
+
+Die beiden simulierten Lesungen verwenden die Überschriften und Formeln
+der künstlichen Seite. Die spezielle Fünf-Aufgaben-Runde verlangt die
+passende serverseitige Lernplanung. Eine andere Testabschrift mit zusätzlicher
+Beschreibung des Rechenwegs erfüllte diese Vorgabe im Vorversuch nicht.
+Es gab keine externen Anfragen und keine echte Abrechnung. Die Prüfung
+belegt weder Erkennungsqualität noch die Einrichtung einer Live-Freigabe
+oder die Bedienung auf einem physischen Gerät.
