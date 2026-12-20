@@ -117,6 +117,11 @@ REQUIRED_LIFECYCLE_TESTS = {
     for access in ("revoked", "expired")
     for route in ("plan", "generate", "replay")
 } | {
+    ("backend.tests.test_stage_evidence_retention_lock",
+     f"test_expiry_and_automatic_stage_use_same_child_lock[{first}-{expire}]")
+    for first in ("publication", "retention")
+    for expire in ("unit", "hint")
+} | {
     ("backend.tests.test_stage_evidence_writer_lock",
      f"test_waiting_evidence_action_rechecks_revoked_session[controller_{kind}]")
     for kind in ("offer_break", "recommend_resource")

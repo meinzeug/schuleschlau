@@ -162,6 +162,17 @@ einen simulierten Anbieter, um beide Reihenfolgen zu prüfen. Alte
 Antworten bleiben unverändert. Dies gilt für die genannten Routen
 und ersetzt keinen gemeinsamen Evidenzzähler.
 
+Vier weitere isolierte PostgreSQL-Fälle prüfen die reguläre Aufbewahrung
+gegen den tatsächlichen automatischen Veröffentlichungsweg: abgelaufene
+beantwortete Runde oder einzelner Hinweis, jeweils in beiden Reihenfolgen.
+Bei zuerst gesperrter Veröffentlichung verschiebt der Bereinigungslauf die
+Löschung; nach dem nächsten Lauf weist die noch unbegonnene Etappe auf eine
+mögliche Änderung der Lernbasis hin. Bei zuerst wirksamer Löschung wird das
+neue Anbieterergebnis nicht veröffentlicht; die simulierte Kostenbuchung
+bleibt erhalten. Beim Löschen der alten Runde entsteht ein Journalauftrag.
+Das belegt weder die Wiederherstellung aus dem Journal noch einen Zähler
+für alle Schreibpfade.
+
 Die Implementierung eines atomaren Zählers benötigt einen zusammenhängenden
 Umbau statt einzelner nachträglicher Updates:
 
