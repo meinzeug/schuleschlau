@@ -159,6 +159,16 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
   vorbereitung angepasst; Lernbeginn und weitere Antworten bleiben bewusst.
   [Architektur, Reihenfolge und offene Abnahme](docs/AUTO_ROUND_PLAN_2026_11_28.md).
 
+  - [x] **Nach der ersten Lesung bei geschlossenem Tab weiterarbeiten.**
+    Zwei künstliche Chrome-Fälle öffnen die wartende Abgabe erneut und
+    schließen alle Tabs, bevor der Worker läuft. Nach einer abgeschlossenen
+    Lesung hält die Schleife an. Beim Wiedereinstieg verarbeitet sie genau
+    eine Gegenprüfung. Erfolg führt zu einer unbegonnenen lokalen Runde.
+    Bei einem Fehler bleiben das Foto und der Hinweis zum erneuten
+    Fotografieren erhalten. Kein ungeprüfter Text wird zum Lernstoff.
+    Der [Nachweis](docs/AUTO_ROUND_PLAN_2026_11_28.md) gilt für den
+    Wiedereinstieg im selben Prozess mit simulierten Anbieterantworten.
+
   **20.12.2026, Codex, Teilprüfung auf Basis von `d218d5ef`:** Der
   [Browserfall mit Worker-Schleife](backend/tests/test_photo_local_browser.py)
   führt jetzt vom Matheheft über Dateiauswahl, Zuschnitt, Abgabe und zwei

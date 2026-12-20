@@ -30,6 +30,31 @@ erneut an den Anbieter gesendet.
 
 ## Umsetzung / Nachweis offen
 
+### Heftfoto bei geschlossenem Tab weiterverarbeiten · 20.12.2026
+
+Zwei [Chrome-Fälle](../backend/tests/test_photo_local_browser.py) prüfen die
+automatische Vorbereitung eines einzelnen künstlichen Mathefotos. Nach einer
+Abgabe sieht das Kind den ausstehenden Auftrag auch in einem neuen Tab.
+Anschließend schließt der Test alle Seiten des Browserkontexts. Erst jetzt
+startet die reguläre Worker-Schleife. Sie beendet den ersten Abschreibauftrag
+und hält an. Nach dem erneuten Aufruf des Worker-Einstiegs im selben
+Testprozess folgt genau eine Gegenprüfung für diese gespeicherte Lesung.
+
+- Bei zwei übereinstimmenden Lesungen ist nach der Rückkehr genau eine lokale
+  Bruchrunde bereit. Nur „Einheit starten“ beginnt die Runde.
+- Scheitert die Gegenprüfung, bleibt das Foto gespeichert. Sein freigegebener
+  Lerntext ist leer. Das Kind sieht den Fehler auf der Seite und beim
+  Schultag. Weder ein neuer Leseversuch noch eine Paketerzeugung, Runde
+  oder Antwort entsteht.
+
+Ein dritter Fall führt nach demselben Wiederanlauf bis zur Bearbeitung und
+zum Wiederöffnen einer Antwort. Alle drei Fälle verwenden die lokale Flutter-
+Webversion und simulierte Anbieterantworten. Gegenstand sind die gespeicherten
+Übergänge zwischen zwei Aufträgen. Ein Prozessabsturz während eines laufenden
+Anbieteraufrufs, echte Erkennungsqualität und andere Fächer bleiben offen.
+
+### Weitere Nachweise und Grenzen
+
 Zwischenstand: Für neue abgeschlossene Schultag-Vorbereitungen ist ein
 quellen- und sitzungsgebundener Hintergrundlauf implementiert. Er reserviert
 jeweils genau einen bestehenden Etappenauftrag, hält bei einem Fehlschlag an
