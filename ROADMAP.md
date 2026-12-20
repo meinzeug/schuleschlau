@@ -205,6 +205,12 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     Eingabe über die Bildschirmtastatur und Kaltstart blieb genau eine
     Antwort erhalten. [Geräteablauf und Grenzen](docs/PRIVATE_NOTEBOOK_PILOT.md)
 
+  - [x] **Fehlenden KI-Zugang und ausgeschöpftes Kontingent unterscheiden.**
+    Die Vorschau für eine erneute Vorbereitung erklärt den inaktiven
+    Zugang auch bei abgelaufenem Testzeitraum. Die gesperrte Fotoabgabe
+    bleibt im Browser ohne erneuten Start. Die eigentliche Reservierung
+    lehnt beide Zugänge weiterhin ab.
+
   - [x] **Lernreise nur mit aktuellem Zugang planen, starten oder wiederholen.**
     Nach dem Warten auf die Kindersperre werden Sitzung, Rolle und
     Familienzugang erneut geprüft. Sechs künstliche PostgreSQL-Fälle

@@ -23,6 +23,14 @@ Emulator 37.2.13.0, Android 15 (API 35), Google-APIs-Abbild Revision 9.
 Die Abweichungen zur [Projektvorgabe](../toolchain.json) gelten nur
 für die lokale Prüfung.
 
+## 20.12.2026 · Fehlender Zugang bei der Heftvorbereitung
+
+Der [Android-Versuch](PRIVATE_NOTEBOOK_PILOT.md) zeigte die unzutreffende
+Limitmeldung. Die [Vorprüfung](../backend/schulpilot/job_failures.py)
+und die [Zugangszustände](../backend/schulpilot/commerce.py) sind die
+Grundlage für die [API-Tests](../backend/tests/test_preparation_route_push_106.py)
+und den [lokalen Chrome-Fall](../qa/photo_local_browser.mjs).
+
 ## 20.12.2026 · Android-Update bei neu erstellter Activity
 
 [Prüfablauf und Beobachtungen](ANDROID_UPDATES.md) für den Wechsel

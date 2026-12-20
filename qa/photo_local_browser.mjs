@@ -206,6 +206,8 @@ try {
       if (privatePilot) {
         assert.equal(preparation.status,'blocked');
         assert.equal(preparation.error_code,'access_changed');
+        assert.equal(preparation.retry_blocker.code,'access_changed');
+        assert.equal(preparation.can_retry,false);
         assert.equal(preparation.job,null);
         prepared.push({day:url.pathname.split('/')[3]});
         return;
@@ -525,6 +527,11 @@ try {
       await open(dayUrl);
       await assertPending();
       resumedPending=true;
+    }
+    if (privatePilot) {
+      const notice = /Diese Vorbereitung ist für dein Konto gerade nicht freigeschaltet/;
+      await reveal(page.getByLabel(notice).or(page.getByText(notice)));
+      assert.equal(await page.getByRole('button',{name:'Lesen fortsetzen',exact:true}).count(),0);
     }
     if (pendingReopen || privatePilot) {
       // No page can poll the API while the server processes the upload.

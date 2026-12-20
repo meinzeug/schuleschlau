@@ -101,6 +101,28 @@ def test_trial_preflight_uses_trial_access_and_real_remaining_budget(api, househ
             assert error.value.status_code == 429
 
 
+@pytest.mark.parametrize("expired_trial", [False, True])
+def test_missing_family_access_is_not_exhausted_quota(api, household, expired_trial):
+    parent, child = household
+    fid, _, job_id = route_case(parent, child)
+    with DB.begin() as db:
+        db.get(Family, fid).commerce_required = True
+        if expired_trial:
+            end = int(now()) - 60
+            db.add(FamilyTrial(family_id=fid, owner_user_id=parent["id"], starts=end - 30 * 86400,
+                ends=end, child_limit=1, call_limit=10, budget_micros=2_000_000, version="synthetic-test"))
+    with DB() as db:
+        family = db.get(Family, fid)
+        blocker = generation_availability(db, family, "extract", child_id=child["id"], job_id=job_id)
+        assert blocker["code"] == "access_changed"
+        assert "nicht freigeschaltet" in blocker["message"]
+        assert not db.new and not db.dirty
+        with pytest.raises(HTTPException) as error:
+            reserve(db, family, child["id"], job_id, "extract")
+        assert error.value.status_code == 403
+        assert db.scalar(select(func.count()).select_from(Usage)) == 0
+
+
 @pytest.mark.parametrize("remaining,calls", [(149999, 190), (402879, 10000)])
 def test_real_route_budget_and_call_caps_still_block_without_any_mutation(api, household, remaining, calls):
     parent, child = household
