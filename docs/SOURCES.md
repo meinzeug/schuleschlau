@@ -1,3 +1,11 @@
+## 20.12.2026 · Heftfoto im Android-Testzugang
+
+[Geräteablauf](PRIVATE_NOTEBOOK_PILOT.md) mit dem [lokalen Testeinstieg](../app/qa/fraction_device_main.dart)
+aus `a9d924bc`, dem [simulierten Piloten](../backend/tests/private_photo_browser_fixture.py)
+aus `03bf659e` und dem [Transportzähler](../backend/tests/test_fraction_android_fixture.py).
+Pixel-6-Emulator 37.2.13.0 mit Android 15 (Google APIs x86_64, Revision 9),
+1080 × 2400 Pixel bei 420 dpi, Flutter 3.47.7 und Caddy 2.6.2 auf Loopback.
+
 ## 20.12.2026 · Unterbrochene Fotoaufträge
 
 Der [Prozesstest](../backend/tests/test_photo_worker_process_restart.py)
@@ -25,6 +33,33 @@ Emulator 37.2.13.0, Android 15 (API 35), Google-APIs-Abbild Revision 9.
 Die Abweichungen zur [Projektvorgabe](../toolchain.json) gelten nur
 für die lokale Prüfung.
 
+## 20.12.2026 · Ausgelieferte Artefakte beim Rückwechsel
+
+[Gastprüfung](ROADMAP_RESTORE_RELEASE_2026_12_06.md) mit den Webdateien,
+Manifesten und APKs der Releases `b9edca11` und `92754e92`.
+Der [APK-Prüfer](../scripts/android_manifest.py) und der
+[signierte Quellnachweis](../scripts/release_attestation.py) dienten zum
+Abgleich. Der Gast nutzte den [Aktivierer](../deploy/activate.py) und
+die [Prüfung der Restore-Umgebungen](../deploy/prune_restore_runtimes.py).
+
+## 20.12.2026 · Fehlender Zugang bei der Heftvorbereitung
+
+Der [Android-Versuch](PRIVATE_NOTEBOOK_PILOT.md) zeigte die unzutreffende
+Limitmeldung. Die [Vorprüfung](../backend/schulpilot/job_failures.py)
+und die [Zugangszustände](../backend/schulpilot/commerce.py) sind die
+Grundlage für die [API-Tests](../backend/tests/test_preparation_route_push_106.py)
+und den [lokalen Chrome-Fall](../qa/photo_local_browser.mjs).
+
+## 20.12.2026 · Android-Update bei neu erstellter Activity
+
+[Prüfablauf und Beobachtungen](ANDROID_UPDATES.md) für den Wechsel
+von `1.38.189+344` (`aa2f018b`) auf `1.38.195+350` (`92754e92`).
+Der Emulator entspricht dem oben beschriebenen Android-15-Aufbau.
+Verglichen wurden die installierte APK und das
+[öffentliche Manifest](https://schuleschlau.dorfspy.de/api/app-release).
+Die [Direct-Tests](../app/android/app/src/testDirect/kotlin/de/dorfspy/schulpilot/DirectUpdateTaskTest.kt)
+für `1.38.196+351` verwenden das im Projekt festgelegte JUnit 4.13.2.
+
 ## 20.12.2026 · Verarbeitung ohne geöffneten Browser
 
 Der [Heftfototest](../backend/tests/test_photo_local_browser.py) auf Basis
@@ -33,6 +68,15 @@ und den [lokalen Chrome-Ablauf](../qa/photo_local_browser.mjs). Die beiden
 Lesungen sind simuliert. Versionen der Browserwerkzeuge stehen unten.
 Der aktuelle [Betriebsstand](STATUS.md) beruht auf öffentlichen
 API-Angaben und den Statusmeldungen der bestehenden Dienste.
+
+## 20.12.2026 · Privater Heftfoto-Pilot im lokalen Web
+
+Die [Browserprüfung](PRIVATE_NOTEBOOK_PILOT.md) auf Basis von `e7c31f14`
+verwendet das [künstliche Heftfoto](../testdata/notebook_synthetic/brueche-gemischt.jpg)
+und die beiden Formeln aus dem [vorhandenen Test zur Quellenbindung](../backend/tests/test_package_mixed_fraction_evidence.py).
+Der [Testtransport](../backend/tests/private_photo_browser_fixture.py)
+prüft die drei Anfragen lokal. Die Browserwerkzeuge entsprechen dem
+folgenden Sieben-Tage-Test.
 
 ## 20.12.2026 · Sieben Lerntage im Web
 

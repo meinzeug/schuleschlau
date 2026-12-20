@@ -10,6 +10,13 @@ Nach erfolgreicher Prüfung wird die APK an Androids Installationsoberfläche ü
 
 Nur der direkte Flavor enthält `REQUEST_INSTALL_PACKAGES` und den nicht exportierten, auf den Update-Cache beschränkten `FileProvider`. Diese reguläre Direct-APK wird über die Website verteilt.
 
+Ab `1.38.196+351` teilen sich alle Direct-Activities im selben App-Prozess
+eine Warteschlange. Wenn Android die Activity neu erstellt, kann die alte
+Prüfung trotz Abbruch noch mit der APK oder ihrer Teildatei beschäftigt sein.
+Die nächste Prüfung wartet, bis der alte Auftrag den gemeinsamen Cache
+freigegeben hat. Jede Activity kann nur ihren eigenen Auftrag abbrechen.
+Der Play-Pfad bleibt getrennt.
+
 ## Google Play
 
 Flavor `play` enthält weder die APK-Installationsberechtigung noch den direkten Download-/Installationscode. Er prüft bei jedem Start mit Googles `app-update:2.1.0` und verwendet die offizielle unmittelbare In-App-Aktualisierung. Eine begonnene Play-Aktualisierung wird wieder aufgenommen. Auch hier bleibt die Systembestätigung maßgeblich.
@@ -26,6 +33,31 @@ Das Skript prüft die fixierte Toolchain und den Quellstand und erzeugt `artifac
 
 ## Tatsächliche Prüfung
 
+Am 20.12.2026 wurde auf einem isolierten Android-15-Emulator (API 35)
+die signierte Direct-APK `1.38.189+344` als Ausgangsversion installiert.
+Während der Aktualisierung auf `1.38.195+350` wurde die Activity im selben
+Prozess neu erstellt. Die zweite Prüfung begann vor dem Ende der ersten.
+Android konnte das ZIP-Ende von `download.part` nicht lesen. Beide
+Prüfungen scheiterten. Beim erneuten Öffnen gelang das Update mit
+Android-Bestätigung. Versionscode und SHA-256 der installierten APK
+stimmten mit dem öffentlichen Manifest überein. Bei Kaltstart und
+Hintergrundrückkehr meldete die App die aktuelle Version.
+Der Versuch lief ohne Konto auf einem Emulator.
+
+Der [Regressionstest](../app/android/app/src/testDirect/kotlin/de/dorfspy/schulpilot/DirectUpdateTaskTest.kt)
+hält die Bereinigung der alten Teildatei gezielt an. Bei getrennten
+Executors konnte der zweite Auftrag bereits dieselbe Datei überschreiben.
+Mit der gemeinsamen Warteschlange bleibt der neue Inhalt erhalten.
+Ein zweiter Test bricht eine wartende Activity ab und prüft, dass die
+vorherige und die nächste Prüfung weiterlaufen. Die Tests simulieren
+den Dateizugriff. Das beobachtete Update auf +350 lief noch mit dem
+alten Updater.
+
+Für den Stand +351 bestanden lokal alle 14 Direct-Unit-Tests.
+Auf demselben Emulator prüfte das getrennte Testpaket zweimal die
+native Validierung einschließlich des abgefangenen Installeraufrufs.
+Beide Läufe entfernten die Testpakete. Die reguläre APK blieb installiert.
+
 Der native Prüftreiber `qa/android_update.py` verwendet ausschließlich den eigenen Emulator und zwei tatsächlich signierte Versionen. Er prüft neue Startabrufe und den echten Installationsdialog samt Versionswechsel. `--check-starts` prüft auf der installierten aktuellen Version Kaltstart, Hintergrundrückkehr und einen weiteren Launcher-Aufruf. Ergebnis und verbleibende Grenzen in [STATUS.md](STATUS.md).
 
 Für die lokale Negativprüfung installiert `qa/android_update_validation.py` ausschließlich eine gesonderte Debug-App mit der Kennung `de.dorfspy.schulpilot.updateprobe` und ihre Instrumentierung auf einem ausdrücklich angegebenen Emulator. Sie erstellt künstliche APKs und prüft die native Direct-Validierung für passende Dateien und Abweichungen bei Größe, Hash, Paket, Signatur, Version und Mindest-Android. Die Übergabe an den Installer wird in einer Test-Activity abgefangen; hierdurch wird keine Installation ausgelöst. Beide Testpakete werden anschließend entfernt. Die Prüfung benötigt die bereits lokal vorbereitete, fixierte Flutter-/Android-Toolchain:
@@ -34,7 +66,7 @@ Für die lokale Negativprüfung installiert `qa/android_update_validation.py` au
 cd app
 flutter pub get --offline --enforce-lockfile
 cd android
-./gradlew --offline assembleDirectDebug assembleDirectDebugAndroidTest -PsyntheticUpdateProbe
+./gradlew --offline testDirectDebugUnitTest assembleDirectDebug assembleDirectDebugAndroidTest -PsyntheticUpdateProbe
 cd ../..
 python3 qa/android_update_validation.py --serial emulator-5580 \
   --app app/build/app/outputs/apk/direct/debug/app-direct-debug.apk \

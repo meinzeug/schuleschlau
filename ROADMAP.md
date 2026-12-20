@@ -189,6 +189,28 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
   die Vorbereitung, die Anbieterantworten waren künstlich. Keine Live-KI
   und keine Freigabe für weitere Fächer.
 
+  - [x] **Begrenzten Heftfoto-Piloten im lokalen Browser prüfen.**
+    Ohne passenden Nachweis blieb die Abgabe gespeichert und gesperrt.
+    Mit der Freigabe für diese eine künstliche Fotoversion verarbeitete
+    der Worker bei geschlossenem Tab zwei Lesungen und ein Mathepaket.
+    Nach dem Start blieb die erste Antwort in zwei neuen Tabs bei 390 und
+    1280 Pixeln erhalten. Der reguläre Familientarif blieb inaktiv.
+    Der [Nachweis](docs/PRIVATE_NOTEBOOK_PILOT.md) verwendet simulierte
+    HTTP-Antworten. Die gesonderte Live-Abnahme steht aus.
+
+  - [x] **Begrenzten Heftfoto-Piloten im Android-Emulator prüfen.**
+    Native Bildauswahl, Abbruch, erneute Auswahl, Zuschnitt und Abgabe
+    einer künstlichen Seite gelangen im Kinderzugang. Zwei simulierte
+    Lesungen und ein Mathepaket liefen bei beendeter Test-App. Nach
+    Eingabe über die Bildschirmtastatur und Kaltstart blieb genau eine
+    Antwort erhalten. [Geräteablauf und Grenzen](docs/PRIVATE_NOTEBOOK_PILOT.md)
+
+  - [x] **Fehlenden KI-Zugang und ausgeschöpftes Kontingent unterscheiden.**
+    Die Vorschau für eine erneute Vorbereitung erklärt den inaktiven
+    Zugang auch bei abgelaufenem Testzeitraum. Die gesperrte Fotoabgabe
+    bleibt im Browser ohne erneuten Start. Die eigentliche Reservierung
+    lehnt beide Zugänge weiterhin ab.
+
   - [x] **Lernreise nur mit aktuellem Zugang planen, starten oder wiederholen.**
     Nach dem Warten auf die Kindersperre werden Sitzung, Rolle und
     Familienzugang erneut geprüft. Sechs künstliche PostgreSQL-Fälle
@@ -3278,6 +3300,18 @@ Bestandteil des bestehenden Buildvertrags.
   Toolchain-Warnungen sind dadurch nicht ersetzt.
 - [ ] **P0 – Deployment und Rückkehr belegen**
 
+  - [x] **Web und signierte APK beim Rückwechsel im Gast prüfen.**
+    Die ausgelieferten Dateien für +349 und +350 stimmten mit dem
+    signierten Nachweis überein. Der lokale HTTPS-Abruf bestätigte
+    Direktlink, Webversion, Manifest und vollständigen APK-Download
+    in beiden Richtungen. [Versuch und Grenzen](docs/ROADMAP_RESTORE_RELEASE_2026_12_06.md)
+
+  - [ ] **Bereinigung der Restore-Umgebungen nach kompatibler Rückkehr klären.**
+    Der neuere Reader blieb beim Rückweg aktiv. Die Bereinigung lehnte
+    deshalb den abweichenden Anwendungsstand im Gast ab. Ein zulässiger
+    Rückweg muss von beliebigen falschen oder veralteten Readern sicher
+    unterscheidbar bleiben. Bis dahin den sicheren Stopp beibehalten.
+
   - [x] **Rückkehr zwischen 1.38.194 und 1.38.195 im Gast prüfen.**
     Zwei abgeschottete Ubuntu-Gäste durchliefen den Versionswechsel
     und die kompatible Rückkehr mit der regulären Startfrist auf Schema
@@ -3634,6 +3668,13 @@ Bestandteil des bestehenden Buildvertrags.
 
   **Abnahme:** HTTPS/Health den erwarteten Quellstand zeigen, Web-Direktlinks und anonyme Schutzgrenzen geprüft sind, öffentlich ausgelieferte APK und Manifest aus tatsächlicher Datei zu Größe/Hash/Version passen und ein migrationsbewusster Rückweg dokumentiert ist.
 - [x] **P1 – Direct- und Play-Update getrennt abnehmen**
+
+  - [x] **Gleichzeitige Zugriffe auf dieselbe Update-Datei verhindern.**
+    Beim Update von +344 auf +350 im Emulator startete die neu erstellte
+    Activity eine zweite Prüfung, während die erste noch lief. Ab +351
+    warten die Aufträge im Direct-Prozess aufeinander. Zwei Kotlin-Tests
+    prüfen den Dateizugriff und den Abbruch eines wartenden Auftrags.
+    [Versuch und Grenzen](docs/ANDROID_UPDATES.md)
 
   - [x] **Direct-Update und manipulierte APKs im Emulator prüfen.** Das
     reguläre Update von +244 auf +249 gelang über den App-Updater und die

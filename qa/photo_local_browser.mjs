@@ -6,7 +6,8 @@ import {restrictBrowserNetwork, closeRestrictedBrowserContext} from './browser_n
 
 let input = '';
 for await (const part of process.stdin) input += part;
-const {base, child, photos, screens, prepare = false, processPhoto = false, readyMixed = false, solveMixed = false, notebookSubject = null, browserParent = false, staleSource = false, recoveryExistingDay = null, previewDraftReturn = false, automaticDouble = false, secondFails = false, pendingReopen = false} = JSON.parse(input);
+const {base, child, photos, screens, prepare = false, processPhoto = false, readyMixed = false, solveMixed = false, notebookSubject = null, browserParent = false, staleSource = false, recoveryExistingDay = null, previewDraftReturn = false, automaticDouble = false, secondFails = false, pendingReopen = false, privatePilot = false} = JSON.parse(input);
+assert.ok(typeof privatePilot === 'boolean' && (!privatePilot || (automaticDouble && !solveMixed && !secondFails && !pendingReopen)));
 const origin = new URL(base);
 assert.ok(typeof automaticDouble === 'boolean' && (!automaticDouble || (processPhoto && !readyMixed)));
 assert.ok(typeof secondFails === 'boolean' && (!secondFails || (automaticDouble && !solveMixed)));
@@ -50,6 +51,48 @@ let previewOpenCheck=false, previewWriteCount=0;
 try {
   const uploads = [];
   const prepared = [];
+  async function answerPrivateRound(initial) {
+    const unit = await (await initial).json();
+    assert.equal(unit.status,'not_started');
+    assert.equal(unit.questions.length,5);
+    assert.ok(unit.questions.every(q=>!('answer' in q) && !('accepted' in q) && !q.attempts.length));
+    const button = name => page.getByRole('button',{name,exact:typeof name==='string'});
+    const path = '/api/units/'+readyUnit;
+    const answerPath = path+'/questions/'+unit.questions[0].id+'/answer';
+    mixedAnswerPaths.add(answerPath);
+    phase='private-round-start';
+    await tap(button('Einheit starten'));
+    await tap(button(/^(Erst selbst probieren|Weiter zu den Übungen)$/));
+    phase='private-round-answer';
+    await reveal(page.getByText(/Wie viele dieser Teile ergeben ein Ganzes/));
+    await type('Deine Antwort','4');
+    const sent=page.waitForResponse(r=>r.request().method()==='POST'
+      && new URL(r.url()).pathname===answerPath);
+    sent.catch(()=>{});
+    await tap(button('Antwort prüfen'));
+    assert.equal((await sent).status(),200);
+    const [saved]=mixedAnswers.get(answerPath);
+    assert.equal(saved.answer,'4');
+    assert.equal(saved.result.outcome,'correct');
+    assert.match(saved.result.attempt_id,/^[a-f0-9]{32}$/);
+    await reveal(page.getByText('Richtig!',{exact:true}));
+    phase='private-round-reopen';
+    for (const width of [390,1280]) {
+      await page.close();
+      page=await ctx.newPage();
+      await page.setViewportSize({width,height:844});
+      const opened=page.waitForResponse(r=>r.request().method()==='GET' && new URL(r.url()).pathname===path);
+      opened.catch(()=>{});
+      await open('/unit/'+readyUnit);
+      const reopened=await (await opened).json();
+      assert.equal(reopened.pending_feedback.attempt_id,saved.result.attempt_id);
+      assert.deepEqual(reopened.questions.flatMap(q=>q.attempts.map(a=>a.id)),[saved.result.attempt_id]);
+      await reveal(page.getByText('Richtig!',{exact:true}));
+      await reveal(button('Weiter'));
+      assert.equal(mixedAnswers.get(answerPath).length,1);
+      await page.screenshot({path:screens+'/private-round-reopened-'+width+'.png'});
+    }
+  }
   async function solveReadyMixed() {
     const [prior, practice] = JSON.parse(await readFile(screens+'/mixed-test-tasks.json','utf8'));
     assert.equal(practice.answer,'2 1/4');
@@ -160,6 +203,15 @@ try {
     if (prepare && /^\/api\/school-days\/[a-f0-9]{32}\/prepare$/.test(url.pathname)) {
       assert.equal(response.status(), 202);
       const {preparation} = await response.json();
+      if (privatePilot) {
+        assert.equal(preparation.status,'blocked');
+        assert.equal(preparation.error_code,'access_changed');
+        assert.equal(preparation.retry_blocker.code,'access_changed');
+        assert.equal(preparation.can_retry,false);
+        assert.equal(preparation.job,null);
+        prepared.push({day:url.pathname.split('/')[3]});
+        return;
+      }
       assert.equal(preparation.status, 'processing');
       assert.match(preparation.job.id, /^[a-f0-9]{32}$/);
       if (readyMixed && preparation.phase === 'package') {
@@ -474,16 +526,23 @@ try {
       page=await ctx.newPage();
       await open(dayUrl);
       await assertPending();
+      resumedPending=true;
+    }
+    if (privatePilot) {
+      const notice = /Diese Vorbereitung ist für dein Konto gerade nicht freigeschaltet/;
+      await reveal(page.getByLabel(notice).or(page.getByText(notice)));
+      assert.equal(await page.getByRole('button',{name:'Lesen fortsetzen',exact:true}).count(),0);
+    }
+    if (pendingReopen || privatePilot) {
       // No page can poll the API while the server processes the upload.
       await page.close();
       assert.equal(ctx.pages().length,0);
-      resumedPending=true;
     }
     const signal=screens+'/queued-photo.json';
     await writeFile(signal+'.tmp',JSON.stringify({upload:uploads[0],preparation:prepared[0]}),{mode:0o600});
     await rename(signal+'.tmp',signal);
     await expectFile(screens+'/photo-reviewed');
-    if (pendingReopen) page=await ctx.newPage();
+    if (pendingReopen || privatePilot) page=await ctx.newPage();
     if (secondFails) {
       phase='automatic-double-photo-failed';
       await open('/material/'+uploads[0].id);
@@ -524,6 +583,9 @@ try {
       readyUnit=(await readFile(screens+'/mixed-ready-id','utf8')).trim();
       assert.match(readyUnit,/^[a-f0-9]{32}$/);
       await open('/after-school/'+child+'?day='+uploads[0].day);
+      const initial = privatePilot && page.waitForResponse(r=>r.request().method()==='GET'
+        && new URL(r.url()).pathname==='/api/units/'+readyUnit);
+      if (initial) initial.catch(()=>{});
       await tap(page.getByRole('button',{name:'Weiterlernen',exact:true}));
       await page.waitForURL(base+'/unit/'+readyUnit,{timeout:30000});
       await reveal(page.getByRole('button',{name:'Einheit starten',exact:true}));
@@ -539,6 +601,7 @@ try {
         assert.equal((await started).status(),200);
         assert.equal(startRequests,1);
       }
+      if (privatePilot) await answerPrivateRound(initial);
       if (solveMixed) await solveReadyMixed();
     } else {
     const uploadedDay = '/after-school/' + child + '?day=' + uploads[0].day;
