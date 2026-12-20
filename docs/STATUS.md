@@ -1,5 +1,44 @@
 # Produktions- und Prüfstand
 
+## 20.12.2026 · 1.38.195+350
+
+Am 20.12. um 18:43 Uhr MEZ meldete der [Healthcheck](https://schuleschlau.dorfspy.de/api/health)
+`ok` für Release `20261220T053404Z-92754e9` aus
+[`92754e92`](https://github.com/meinzeug/schuleschlau/commit/92754e92368a730cceee97acba08616c0f49ce71).
+Das [öffentliche Manifest](https://schuleschlau.dorfspy.de/api/app-release)
+meldete den Kanal `stable`, Version `1.38.195`, Code 350 und 142.707.640 Bytes.
+Startseite, Datenschutz und Impressum antworteten mit HTTP 200. Der Abgleich
+beschränkte sich auf den Betriebsstand und die öffentlichen Angaben.
+Die APK wurde dabei weder neu signiert noch auf einem Gerät installiert.
+
+API, Worker und Caddy waren aktiv. Die letzte Serversicherung und die
+technische Wiederherstellungsprobe endeten erfolgreich. Die drei zuletzt
+geprüften Monitorläufe meldeten jeweils genau eine Warnung,
+`restore_journal_completeness_unverified`. Damit fehlt für einen produktiven
+Restore weiterhin der unabhängige Nachweis des vollständigen aktuellen
+Löschjournals. Der Einmallauf endet wie [dokumentiert](OPERATIONS.md) mit
+Exit 1. Die Timer für Backup, Restoreprobe, Monitoring, Offsite-Kopie und
+öffentliche Prüfung blieben aktiv und unverändert.
+
+Der [Übergabe-Lauf](https://github.com/meinzeug/schuleschlau/actions/runs/50653447202)
+zu `11b4bf3d` bestand mit elf Jobs. Die Änderungen seit dem Live-Commit
+bis zur Übergabe betreffen Tests und Dokumentation. Für die
+[sieben simulierten Lerntage](SEVEN_DAY_BROWSER_2026_12_20.md) gab es
+ebenfalls kein Deployment.
+
+Lokal bestanden auf `bad81a94` zwei getrennte PostgreSQL-Proben mit
+künstlichen Daten. Die [Wiederherstellung einer verschlüsselten Kopie](../backend/tests/test_restore_push_consent.py)
+prüfte die Migration ab Schema 0046, die Bildprüfsummen, den Widerruf
+alter Sitzungen und die Entfernung der Push-Registrierungen. Die
+[HTTPS-Probe](../scripts/tests/test_caddy_release_loopback.py) wechselte
+mit temporären systemd-Benutzerdiensten von `b63098f2` auf den Teststand
+und zurück. Die gespeicherten Runden ließen sich nach der Rückkehr mit
+dem Kinderkonto öffnen. Anonyme Abrufe blieben gesperrt. Zum Einsatz
+kamen PostgreSQL 16.16 und Caddy 2.6.2 auf Loopback. Die Abnahme des
+produktiven Release-Installers und einer echten Offsite-Kopie bleibt offen.
+
+## Vorheriger Stand · 1.38.177+332
+
 **Aktualisierung 07.12.2026:** Auf `schuleschlau.dorfspy.de` ist Release
 `20261207T154802Z-238176ce` mit Version `1.38.177+332` und Quellcommit
 `238176ce7fa6f39ae45e5be925be82fbd8ef9c8b` aktiv. Der öffentliche

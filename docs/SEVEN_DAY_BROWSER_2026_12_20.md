@@ -71,3 +71,82 @@ jetzt den zeitlichen Abstand der Eingaben. Produktivlogik und Limits sind
 unverändert. Gemessene Lernminuten, die Qualität einer Erkennung oder
 KI-Ausgabe, fachliche Festigung, Push-Zustellung, Android und ein Monat
 mit Schulfotos benötigen jeweils eigene Nachweise.
+
+## Ergänzende Prüfungen zu Issue #1
+
+Auf `bad81a94` bestanden lokal alle 45 Fälle des Chrome-Laufs. Auf einem
+frischen PostgreSQL-16-Testcluster bestanden 209 Fälle einschließlich
+Tagesplanung, Hausaufgaben aus belegten Quellen, Sitzungswiderruf bei
+Export und Löschung, Eltern-Erinnerungen und Tutor. Der auf PostgreSQL
+übersprungene Fall zur SQLite-Schreibsperre bestand separat auf SQLite.
+
+```bash
+python scripts/test_postgres.py backend/tests/test_{seven_day_onboarding,daily_planner,homework_source_guard,unconfirmed_deletion,export_membership_serialization,deletion_session_lock,unit_deletion,parent_goal_reminders,tutor,public_privacy}.py
+python -m pytest -q backend/tests/test_deletion_session_lock.py::test_sqlite_child_writer_serializes_session_revocation
+```
+
+Die aktuelle [Seitenprüfung](../AGENTS.md) lässt unsichere Stellen bei
+der automatischen Prüfung aus. Kinder können ein neues Foto anbieten.
+Eine manuelle Textkorrektur bleibt den Eltern vorbehalten. Zeitvorgaben
+sind Mindestziele. Ein abgeschlossener Lerntag belegt für sich keine
+fachliche Festigung. Die [separate Abrufprüfung](ROADMAP_RECALL_2026_11_06.md)
+behandelt die drei selbstständigen Prüftage über mindestens sieben Tage.
+
+## Getrennter Android-Versuch am 20.12.2026
+
+Der Lauf verwendete den [lokalen Debug-Einstieg](../app/qa/fraction_device_main.dart)
+und das getrennte Paket `de.dorfspy.schulpilot.updateprobe` aus demselben
+Anwendungscode wie `bad81a94`, Version 1.38.195+350. Der Test lief in einem
+frischen, beschleunigten Pixel-6-Emulator mit Android 15 (API 35, x86_64,
+Google APIs, 1080 × 2400 Pixel bei 420 dpi), Google-Play-Diensten 24.23.35
+und Gboard 14.2.09. Das lokal vorhandene Emulatorprogramm 37.2.13.0 und
+das Systemabbild in Revision 9 weichen von [den Projektversionen](../toolchain.json)
+37.2.12 und 7 ab. Ein physisches Gerät und der signierte Releasebuild
+bleiben separat zu prüfen.
+
+Für den Geräteversuch wurde die [lokale HTTPS-Verbindung](PACKAGE_FRACTION_ANDROID_ACCEPTANCE.md)
+mit eigenem kurzlebigen Zertifikat und ADB-Portweiterleitung verwendet.
+Ein temporärer Testaufbau hat die Testuhr und die sieben Ausgangsrunden
+aus dem API-Test verwendet. Die künstliche Familie hatte eine eigene
+SQLite-Datenbank. Einmalig speicherte das Elternkonto im Browser die
+oben genannten Einstellungen. Anschließend erfolgten alle Lernaktionen
+auf dem Emulator im Kinderkonto.
+
+1. „Heute keine neuen Seiten“ wählen, den Fotoeinstieg öffnen und ohne
+   Upload zu „Heute“ zurückkehren. Die vorgeschlagene Runde starten.
+2. Die erste Antwort über die Oberfläche eingeben. Nach der sichtbaren
+   Rückmeldung den App-Prozess beenden und neu starten. „Rückmeldung
+   ansehen“ muss zum gespeicherten Versuch führen. Erst dann weitergehen.
+3. Die zweite Aufgabe bearbeiten. Ziffern mit der eingeblendeten Tastatur
+   eingeben. Nach einem weiteren Kaltstart die Rückmeldung erneut öffnen,
+   zum Ergebnis gehen und den gespeicherten Stand prüfen.
+4. Erst nach dem Abgleich die Testuhr um einen Tag weiterschalten. Die
+   bestehende Kindersitzung bleibt über die Kaltstarts erhalten.
+
+Beim ersten Versuch mit der Standardverbindungsdauer des lokalen
+Testservers blieb der Check-in am zweiten Tag aus. Verbindungswarnungen
+und erneutes Tippen waren bereits am ersten Tag aufgetreten. Dieser
+Versuch wurde nach einem vollständigen Tag beendet. Für den zweiten Lauf
+wurden die Testdaten neu angelegt. Der lokale Uvicorn-Testserver hielt
+inaktive Verbindungen 180 Sekunden offen. Das ändert keine
+Produktkonfiguration und belegt keine Fehlerursache. Ein getrennter
+[Vergleich der Fächerabrufe](PACKAGE_FRACTION_ANDROID_ACCEPTANCE.md)
+prüfte beide Einstellungen mit reinen Lesezugriffen.
+
+Im zweiten Lauf gelangen alle sieben Tage mit einer Kindersitzung. Nach
+jeder der 14 Antworten wurde die App vollständig beendet und die richtige
+Rückmeldung nach dem Kaltstart geöffnet. Für jeden Tag stimmten die
+kumulierten Datenbankzahlen mit den angezeigten Ergebnissen überein.
+
+| Gespeicherter Stand | Ergebnis |
+| --- | --- |
+| Verschiedene Schultage und Check-ins | je 7 |
+| Gestartete und abgeschlossene Runden | je 7, davon vier Ausgangsrunden und drei lokale Anschlussübungen |
+| Eindeutige Versuche und quittierte Rückmeldungen | je 14 |
+| Weitere Elternanmeldungen, Anbieteraufrufe, Jobs, Verbrauchseinträge und Push-Aufträge | je 0 |
+
+Die Gerätesteuerung lief lokal über ADB und die Android-Bedienoberfläche.
+Die Testdatenbank lieferte die erwarteten Lösungen für die künstlichen
+Aufgaben und diente zum Abgleich. Nur die App gab Antworten ab. Der
+Geräteversuch ist ein separater manueller Abnahmenachweis mit temporärer
+Steuerung. Im regulären CI-Lauf ist die Webreise verpflichtend.

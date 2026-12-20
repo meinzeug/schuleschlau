@@ -2707,6 +2707,10 @@ Bei der Bestandsaufnahme vom 31.10. waren physische Android- und aktuelle sichtb
   [sieben simulierte Lerntage](docs/SEVEN_DAY_BROWSER_2026_12_20.md).
   In beiden Bildschirmbreiten blieben Schultage, Antworten und Rückmeldungen
   über Neuanmeldung und Neuladen erhalten. Der Monat mit Fotos bleibt offen.
+  Im separaten Android-15-Emulatorversuch blieb eine Kindersitzung über
+  14 Kaltstarts erhalten. Der vollständige zweite Durchlauf verwendete
+  eine längere Verbindungsdauer am lokalen Testserver. Ein physisches Gerät
+  und die Ursache der Warnungen im ersten Versuch bleiben offen.
 
   - [x] **30 künstliche Schultage über API und Worker wiederholbar prüfen.**
     Dreißig getrennte synthetische Fotos aus zwei Fächern durchlaufen je

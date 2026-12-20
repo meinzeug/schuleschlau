@@ -1,3 +1,11 @@
+## 20.12.2026 · Sieben Lerntage auf dem Android-Emulator
+
+[Geräteversuch und Einschränkungen](SEVEN_DAY_BROWSER_2026_12_20.md)
+mit der gemeinsamen Flutter-Oberfläche und dem [separaten Testeinstieg](../app/qa/fraction_device_main.dart).
+Emulator 37.2.13.0, Android 15 (API 35), Google-APIs-Abbild Revision 9.
+Die Abweichungen zur [Projektvorgabe](../toolchain.json) gelten nur
+für die lokale Prüfung.
+
 ## 20.12.2026 · Verarbeitung ohne geöffneten Browser
 
 Der [Heftfototest](../backend/tests/test_photo_local_browser.py) auf Basis

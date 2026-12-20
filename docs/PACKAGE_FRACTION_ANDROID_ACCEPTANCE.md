@@ -217,6 +217,33 @@ auswählen“ verfügbar. Es wurde nichts abgegeben. Das beweist keinen
 Serverfehler und klärt nicht, welche Komponente die Verbindung geschlossen
 hat. Der Nachtest hat keinen öffentlichen Server angesprochen.
 
+### Vergleich der lokalen Verbindungsdauer am 20.12.2026
+
+Auf dem [Android-15-Emulator der Wochenprüfung](SEVEN_DAY_BROWSER_2026_12_20.md)
+liefen zwei getrennte Versuche mit derselben Debug-App, ADB-Weiterleitung
+und lokaler HTTPS-Adresse. Für jede Einstellung gab es eine frische
+künstliche Familie und eine eigene SQLite-Testdatenbank. Nach der Anmeldung
+und bei zwei weiteren Kaltstarts öffnete die Steuerung „Mehr“, wartete
+nach Auffinden des Eintrags acht Sekunden und tippte einmal auf „Hefte“.
+Es gab keine automatische oder manuelle Wiederholung des Leseaufrufs.
+
+| Uvicorn-Keep-Alive | Abrufe der Fächerliste | Android vor vollständigen Headern abgebrochen | HTTP-Eingänge am Server | Vollständige 2xx-Antworten am Server |
+| --- | ---: | ---: | ---: | ---: |
+| 5 Sekunden | 3 | 3 | 0 | 0 |
+| 180 Sekunden | 3 | 0 | 3 | 3 |
+
+Im zweiten Versuch zeigte die App dreimal „Alle Fächer“. Der
+[Testclient](../app/qa/fraction_transport_trace.dart) meldete ausschließlich
+feste Kategorien. Die [serverseitige Zählung](../backend/tests/test_fraction_android_fixture.py)
+erfasste die HTTP-Eingänge und vollständigen Antworten getrennt. Es
+entstanden keine neuen Schultage, Antworten, Aufträge oder Verbrauchseinträge.
+
+Das Ergebnis spricht für einen Zusammenhang mit inaktiven Verbindungen
+in diesem Testaufbau. Es unterscheidet den Dart-Client, die ADB-Weiterleitung
+und den lokalen Server als mögliche Ursachen nicht. Es erlaubt keine
+Aussage über den öffentlichen Caddy-Zugang oder physische Geräte.
+Anwendung, Zeitgrenzen im Betrieb und Wiederholungsregeln blieben unverändert.
+
 ### Foto-Einstieg bei fehlerhafter Heftübersicht
 
 Der Kindzugang bietet bei einem Transportfehler neben „Erneut laden“
