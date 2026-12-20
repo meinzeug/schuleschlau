@@ -70,6 +70,16 @@ an Anwendungscode oder Laufzeitkonfiguration. Der Webbuild verwendete Flutter
 Konfiguration liegen versioniert im Repository; der Tagesbericht enthält
 zusätzlich den Fingerabdruck der ausführenden Backend-Testdatei.
 
+## Wiederholung am 20.12.2026
+
+Auf `ba03fe54` bestanden die elf oben genannten Fälle jeweils mit
+isoliertem SQLite und PostgreSQL 16.16. Die neun Prüfungen des
+Auswertungswerkzeugs bestanden ebenfalls. Beide Berichte enthielten
+je 30 verschiedene Schultage, Seiten und Einheiten sowie 60 Antworten
+und 120 unterschiedliche abgeschlossene Aufträge. Pro Lauf blieb genau
+eine Kostenangabe unbekannt. Alle Anbieterantworten waren simuliert.
+Die temporären Berichte wurden nach dem Abgleich entfernt.
+
 ## Noch nicht abgenommen
 
 Der API-Lauf bedient die regulären HTTP-Schnittstellen über `TestClient`. Ein

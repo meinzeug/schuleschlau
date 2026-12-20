@@ -6,6 +6,17 @@ Die lokal gespeicherten künstlichen Bruchaufgaben verwenden
 [die vorhandenen Demovorlagen](../backend/schulpilot/synthetic.py).
 Es gab keine externen Modellaufrufe.
 
+## 20.12.2026 · Rückweg und synthetischer Schulmonat
+
+Für die [Offline-Rückwegprobe](ROADMAP_RESTORE_RELEASE_2026_12_06.md)
+stammten Backend und Dienste aus
+[1.38.194+349](https://github.com/meinzeug/schuleschlau/commit/b9edca11a532599f8f90f31215dd3db44ba7e2e5)
+und [1.38.195+350](https://github.com/meinzeug/schuleschlau/commit/92754e92368a730cceee97acba08616c0f49ce71).
+QEMU 8.2.2, Ubuntu 24.04, PostgreSQL 16.15 und Caddy 2.6.2 liefen mit
+lokal vorhandenen Testmedien. Die [Monatsprüfung](MONTH_REGRESSION_2026_11_25.md)
+verwendete separat den [Projekt-Runner](../qa/run_month_regression.py)
+und den [künstlichen API-Fall](../backend/tests/test_thirty_school_days.py).
+
 ## 28.11.2026 · Französisch Sachsen-Anhalt
 
 Der [amtliche Sekundarschulindex](https://www.bildung-lsa.de/informationsportal/unterricht/sekundarschule/schulformbezogene_informationen/lehrplan.htm)

@@ -8,6 +8,46 @@ künstliche Releases und, wo genannt, simulierte Dienste. Kein Zugriff auf die
 Produktionsdatenbank, keine Kopie produktiver Sicherungen, kein Deployment
 und kein produktiver Rückweg wurden für diesen Bericht ausgeführt.
 
+## Rückwegprobe mit dem Live-Versionspaar am 20.12.2026
+
+Zwei getrennte Ubuntu-24.04-Gäste unter QEMU 8.2.2 mit KVM durchliefen
+jeweils den gesamten Wechsel. Die Release-Kennungen stimmten mit den
+am 20.12. gelesenen Verweisen der Installation überein. Alle Schreibvorgänge
+fanden im jeweiligen Gast mit einer neuen künstlichen Familie statt.
+
+| Phase in beiden Gästen | Release | Schema | Erhaltene Worker-Runden |
+| --- | --- | --- | ---: |
+| 1.38.194+349 | `20261219T123855Z-b9edca11` | 0077 | 1 |
+| 1.38.195+350 | `20261220T053404Z-92754e9` | 0077 | 2 |
+| Rückkehr auf 1.38.194+349 | `20261219T123855Z-b9edca11` | 0077 | 3 |
+
+Die Gäste hatten je eine leere 12-GiB-Testplatte, nur Loopback und
+keine Hostfreigaben. Die Startmedien, Ubuntu-Pakete und Python-Abhängigkeiten
+wurden vor dem Einsatz anhand der vorhandenen Prüfsummen abgeglichen.
+Der Aufbau verwendete die Backend- und Dienstdateien aus den beiden
+[Quellständen](SOURCES.md) und den Aktivierer der neueren Version mit
+unveränderter Startfrist. Caddy verwendete lokale Testnamen und ein
+Testzertifikat. Die Weboberfläche bestand aus einem statischen Prüftext.
+
+Nach jeder Aktivierung stimmten Release-ID, Quellcommit und die
+Arbeitsverzeichnisse von API und Worker. Der Worker verarbeitete je einen
+neuen künstlichen Auftrag genau einmal. Über HTTPS konnte das angemeldete
+Kind alle bis dahin gespeicherten Runden öffnen. Ohne Anmeldung antworteten
+die privaten Routen mit HTTP 401. Die Änderung an einer früheren Runde
+blieb nach der Rückkehr erhalten. Der getrennte Restore-Reader blieb auf
+dem neueren Stand. Beide Gastläufe endeten mit Exit 0.
+
+Der erste Gast meldete zusätzlich fehlgeschlagene Dienststarts. Im zweiten
+Gast zeigte der Dienstabgleich in allen drei Phasen einen fehlgeschlagenen
+Monitorlauf mit den zuletzt gemeldeten Warnungen `backup_stale`,
+`restore_rehearsal_missing` und `disk_space`. Die Funktionsprüfung von
+API, Worker und Caddy bestand. Ein fehlerfreier Timerbetrieb bleibt offen.
+
+Der Test belegt den kompatiblen Rückweg bei gleichbleibendem Schema.
+Die Gaststeuerung war temporär. Produktive Zertifikate, öffentliche Web-
+und APK-Artefakte, echte Offsite-Kopien und die historische Vollständigkeit
+des Löschjournals waren außerhalb der Prüfung.
+
 ## Nachprüfung am 07.12.2026
 
 Auf `8afb9adc` bestand der lokale Wechsel alt → neu → alt erneut mit
