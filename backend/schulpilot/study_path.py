@@ -774,8 +774,11 @@ def job_context(db, job):
 
 
 def _study_history(db, day, child):
+    # The caller keeps only the last 120 prompts for the provider context.
+    # Preserve question order within each unit and break timestamp ties stably.
     units = list(db.scalars(select(LearningUnit).where(
-        LearningUnit.school_day_id == day.id, LearningUnit.child_id == child.id)))
+        LearningUnit.school_day_id == day.id, LearningUnit.child_id == child.id
+    ).order_by(LearningUnit.created, LearningUnit.id)))
     prompts = [q["prompt"] for unit in units for q in unit.questions]
     sources = set(db.execute(select(UnitSource.material_id, UnitSource.revision).where(
         UnitSource.unit_id == units[0].id))) if len(units) == 1 and len(prompts) == 2 else set()
