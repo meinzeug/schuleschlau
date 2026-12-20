@@ -129,6 +129,7 @@ def check_results(path):
         ("test_photo_local_browser", "test_photo_picker_and_crop_in_mobile_browser"),
         ("test_photo_local_browser", "test_distinct_drawn_notebook_pages_remain_distinct"),
         ("test_photo_local_browser", "test_browser_photo_submission_queues_its_exact_school_day"),
+        ("test_photo_local_browser", "test_notebook_browser_file_picker_uses_real_worker_loop"),
         ("test_photo_local_browser", "test_browser_photo_retains_parent_review_after_simulated_extraction"),
         ("test_photo_local_browser", "test_child_notebook_add_photo_reaches_review_on_its_school_day"),
         ("test_photo_local_browser", "test_child_notebook_transport_error_offers_photo_entry[existing-day]"),
