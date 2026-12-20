@@ -17,13 +17,12 @@ import org.json.JSONObject
 import java.io.File
 import java.net.URL
 import java.security.MessageDigest
-import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.ssl.HttpsURLConnection
 
 /** Direct APK distribution only. The Play flavor contains no APK installer. */
 class AppUpdater(private val activity: Activity) {
-    private val executor = Executors.newSingleThreadExecutor()
+    private val executor = DirectUpdateTask()
     private val busy = AtomicBoolean(false)
     private val cancelled = AtomicBoolean(false)
     private var active = false
@@ -205,5 +204,5 @@ class AppUpdater(private val activity: Activity) {
 
     private fun ui(block: () -> Unit) { activity.runOnUiThread { if (active && !activity.isFinishing && !activity.isDestroyed) block() } }
     fun onStop() { active = false }
-    fun close() { active = false; cancelled.set(true); dialog?.dismiss(); executor.shutdownNow() }
+    fun close() { active = false; cancelled.set(true); dialog?.dismiss(); executor.close() }
 }

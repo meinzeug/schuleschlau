@@ -3623,6 +3623,13 @@ Bestandteil des bestehenden Buildvertrags.
   **Abnahme:** HTTPS/Health den erwarteten Quellstand zeigen, Web-Direktlinks und anonyme Schutzgrenzen geprüft sind, öffentlich ausgelieferte APK und Manifest aus tatsächlicher Datei zu Größe/Hash/Version passen und ein migrationsbewusster Rückweg dokumentiert ist.
 - [x] **P1 – Direct- und Play-Update getrennt abnehmen**
 
+  - [x] **Gleichzeitige Zugriffe auf dieselbe Update-Datei verhindern.**
+    Beim Update von +344 auf +350 im Emulator startete die neu erstellte
+    Activity eine zweite Prüfung, während die erste noch lief. Ab +351
+    warten die Aufträge im Direct-Prozess aufeinander. Zwei Kotlin-Tests
+    prüfen den Dateizugriff und den Abbruch eines wartenden Auftrags.
+    [Versuch und Grenzen](docs/ANDROID_UPDATES.md)
+
   - [x] **Direct-Update und manipulierte APKs im Emulator prüfen.** Das
     reguläre Update von +244 auf +249 gelang über den App-Updater und die
     Android-Bestätigung; Kaltstart und Rückkehr aus dem Hintergrund wurden

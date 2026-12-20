@@ -6,6 +6,16 @@ Emulator 37.2.13.0, Android 15 (API 35), Google-APIs-Abbild Revision 9.
 Die Abweichungen zur [Projektvorgabe](../toolchain.json) gelten nur
 für die lokale Prüfung.
 
+## 20.12.2026 · Android-Update bei neu erstellter Activity
+
+[Prüfablauf und Beobachtungen](ANDROID_UPDATES.md) für den Wechsel
+von `1.38.189+344` (`aa2f018b`) auf `1.38.195+350` (`92754e92`).
+Der Emulator entspricht dem oben beschriebenen Android-15-Aufbau.
+Verglichen wurden die installierte APK und das
+[öffentliche Manifest](https://schuleschlau.dorfspy.de/api/app-release).
+Die [Direct-Tests](../app/android/app/src/testDirect/kotlin/de/dorfspy/schulpilot/DirectUpdateTaskTest.kt)
+für `1.38.196+351` verwenden das im Projekt festgelegte JUnit 4.13.2.
+
 ## 20.12.2026 · Verarbeitung ohne geöffneten Browser
 
 Der [Heftfototest](../backend/tests/test_photo_local_browser.py) auf Basis
