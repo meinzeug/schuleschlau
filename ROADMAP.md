@@ -2680,6 +2680,12 @@ Bei der Bestandsaufnahme vom 31.10. waren physische Android- und aktuelle sichtb
 
 - [ ] **P1 – 30-Schultage-Test als reproduzierbaren Regressionstest fortführen**
 
+  **20.12.2026, Teilnachweis zu Issue #1:** Nach einer einzigen Änderung
+  der Elternvorgaben absolvierte ein künstliches Kinderkonto in Flutter Web
+  [sieben simulierte Lerntage](docs/SEVEN_DAY_BROWSER_2026_12_20.md).
+  In beiden Bildschirmbreiten blieben Schultage, Antworten und Rückmeldungen
+  über Neuanmeldung und Neuladen erhalten. Der Monat mit Fotos bleibt offen.
+
   - [x] **30 künstliche Schultage über API und Worker wiederholbar prüfen.**
     Dreißig getrennte synthetische Fotos aus zwei Fächern durchlaufen je
     zwei Leseläufe, einen ausdrücklich gestarteten Paketauftrag, eine

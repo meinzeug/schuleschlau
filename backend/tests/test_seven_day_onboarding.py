@@ -4,6 +4,7 @@ This deliberately uses preloaded practice rounds and no provider. It does not
 replace the notebook photo, worker, browser, or real-device acceptance tests.
 """
 from datetime import datetime, timedelta, timezone
+from time import monotonic
 from types import SimpleNamespace
 
 from schulpilot import auth, learning, school_day, security, study_authority
@@ -12,6 +13,56 @@ from schulpilot.db import DB, Activity, Attempt, Child, Job, LearningUnit, Mater
 from schulpilot.synthetic import CONTENT, sample_unit
 from sqlalchemy import event, select
 from test_daily_planner import login_child
+
+
+def install_week_clock(monkeypatch, request):
+    base = datetime.now(timezone.utc).replace(hour=12, minute=0, second=0, microsecond=0)
+    stamp = [int(base.timestamp())]
+    for module in (database, auth, security, study_authority, learning):
+        monkeypatch.setattr(module, "now", lambda: stamp[0])
+    # Move the rate-limit clock too, without modifying limits or globally replacing time.time.
+    monkeypatch.setattr(security, "time", SimpleNamespace(time=lambda: stamp[0]))
+
+    def day(_):
+        return datetime.fromtimestamp(stamp[0], timezone.utc).date()
+    monkeypatch.setattr(learning, "local_day", day)
+    monkeypatch.setattr(school_day, "local_day", day)
+
+    # Freeze the calendar, not the ordering of two real guided submissions.
+    started = monotonic()
+
+    def stamp_answer(_mapper, _connection, attempt):
+        if attempt.created is None:
+            attempt.created = stamp[0] + (monotonic() - started)
+    event.listen(Attempt, "before_insert", stamp_answer)
+    request.addfinalizer(lambda: event.remove(Attempt, "before_insert", stamp_answer))
+
+    def advance(offset):
+        stamp[0] = int((base + timedelta(days=offset)).timestamp())
+        return day(None).isoformat()
+
+    return advance
+
+
+def seed_week(child_id):
+    """The same seven confirmed pages and two-question units for API and UI."""
+    units = {}
+    with DB.begin() as db:
+        for i in range(7):
+            material = Material(child_id=child_id, title=f"Testseite {i+1}", subject="Mathematik", topic=f"Brüche {i+1}",
+                                status="confirmed", confirmed=True, content=CONTENT, synthetic=True)
+            db.add(material)
+            db.flush()
+            data = sample_unit(i)
+            unit = LearningUnit(child_id=child_id, material_id=material.id, subject=data["subject"],
+                                topic=material.topic, explanation=data["explanation"], questions=data["questions"][:2],
+                                provider="synthetic", model="seven-day-fixture", estimated_minutes=5, synthetic=True,
+                                created=database.now() + i)
+            db.add(unit)
+            db.flush()
+            db.add(UnitSource(unit_id=unit.id, material_id=material.id, revision=material.revision))
+            units[unit.id] = unit.questions
+    return units
 
 
 def test_seven_distinct_local_learning_days_without_a_daily_parent_login(api, household, monkeypatch, request):
@@ -25,44 +76,13 @@ def test_seven_distinct_local_learning_days_without_a_daily_parent_login(api, ho
     setup = api.put(f"{root}/preferences", json=preferences, headers={"If-Match": str(initial_revision)})
     assert setup.status_code == 200, setup.text
     api.headers.pop("Authorization", None)
-    base = datetime.now(timezone.utc).replace(hour=12, minute=0, second=0, microsecond=0)
-    stamp = [int(base.timestamp())]
-    for module in (database, auth, security, study_authority, learning):
-        monkeypatch.setattr(module, "now", lambda: stamp[0])
-    # Move the rate-limit clock too, without modifying limits or globally replacing time.time.
-    monkeypatch.setattr(security, "time", SimpleNamespace(time=lambda: stamp[0]))
-
-    def day(_):
-        return datetime.fromtimestamp(stamp[0], timezone.utc).date()
-    monkeypatch.setattr(learning, "local_day", day)
-    monkeypatch.setattr(school_day, "local_day", day)
-
-    def stamp_answer(_mapper, _connection, attempt):
-        if attempt.created is None:
-            attempt.created = stamp[0]
-    event.listen(Attempt, "before_insert", stamp_answer)
-    request.addfinalizer(lambda: event.remove(Attempt, "before_insert", stamp_answer))
-
-    with DB.begin() as db:
-        for i in range(7):
-            material = Material(child_id=child_id, title=f"Testseite {i+1}", subject="Mathematik", topic=f"Brüche {i+1}",
-                                status="confirmed", confirmed=True, content=CONTENT, synthetic=True)
-            db.add(material)
-            db.flush()
-            data = sample_unit(i)
-            unit = LearningUnit(child_id=child_id, material_id=material.id, subject=data["subject"],
-                                topic=material.topic, explanation=data["explanation"], questions=data["questions"][:2],
-                                provider="synthetic", model="seven-day-fixture", estimated_minutes=5, synthetic=True,
-                                created=stamp[0] + i)
-            db.add(unit)
-            db.flush()
-            db.add(UnitSource(unit_id=unit.id, material_id=material.id, revision=material.revision))
+    advance = install_week_clock(monkeypatch, request)
+    seed_week(child_id)
     expected_answers = 0
     completed = set()
     distinct_days = set()
     for i in range(7):
-        stamp[0] = int((base + timedelta(days=i)).timestamp())
-        today = day(None).isoformat()
+        today = advance(i)
         with login_child() as learner:
             capture = learner.post(f"{root}/day-check-in")
             assert capture.status_code == 200 and capture.json() == {"date": today, "status": "skipped"}

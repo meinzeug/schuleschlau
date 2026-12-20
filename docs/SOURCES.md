@@ -1,3 +1,11 @@
+## 20.12.2026 · Sieben Lerntage im Web
+
+[Browserabnahme](SEVEN_DAY_BROWSER_2026_12_20.md) auf Basis von `11b4bf3d`
+mit Flutter 3.47.7, Dart 3.13.5, Chrome 159.0.8154.112 und Playwright 1.64.0.
+Die lokal gespeicherten künstlichen Bruchaufgaben verwenden
+[die vorhandenen Demovorlagen](../backend/schulpilot/synthetic.py).
+Es gab keine externen Modellaufrufe.
+
 ## 28.11.2026 · Französisch Sachsen-Anhalt
 
 Der [amtliche Sekundarschulindex](https://www.bildung-lsa.de/informationsportal/unterricht/sekundarschule/schulformbezogene_informationen/lehrplan.htm)
