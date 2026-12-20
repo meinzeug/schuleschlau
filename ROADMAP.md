@@ -159,6 +159,14 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
   vorbereitung angepasst; Lernbeginn und weitere Antworten bleiben bewusst.
   [Architektur, Reihenfolge und offene Abnahme](docs/AUTO_ROUND_PLAN_2026_11_28.md).
 
+  - [x] **Abbruch während der Fotoerkennung und Gegenprüfung abfangen.**
+    Der [Prozesstest](backend/tests/test_photo_worker_process_restart.py)
+    beendet den Worker während der ersten oder zweiten simulierten Lesung.
+    In beiden Fällen bleibt das Foto nach dem Neustart und der Neuanmeldung
+    sichtbar. Die Seite bleibt vom Lernen ausgeschlossen. Die reservierten
+    Kosten bleiben einmal erfasst, die frühere Antwort und Lernzeit erhalten.
+    Beide Fälle bestanden lokal mit SQLite und PostgreSQL 16.
+
   - [x] **Nach der ersten Lesung bei geschlossenem Tab weiterarbeiten.**
     Zwei künstliche Chrome-Fälle öffnen die wartende Abgabe erneut und
     schließen alle Tabs, bevor der Worker läuft. Nach einer abgeschlossenen
