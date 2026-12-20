@@ -198,6 +198,13 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     Der [Nachweis](docs/PRIVATE_NOTEBOOK_PILOT.md) verwendet simulierte
     HTTP-Antworten. Die gesonderte Live-Abnahme steht aus.
 
+  - [x] **Begrenzten Heftfoto-Piloten im Android-Emulator prüfen.**
+    Native Bildauswahl, Abbruch, erneute Auswahl, Zuschnitt und Abgabe
+    einer künstlichen Seite gelangen im Kinderzugang. Zwei simulierte
+    Lesungen und ein Mathepaket liefen bei beendeter Test-App. Nach
+    Eingabe über die Bildschirmtastatur und Kaltstart blieb genau eine
+    Antwort erhalten. [Geräteablauf und Grenzen](docs/PRIVATE_NOTEBOOK_PILOT.md)
+
   - [x] **Lernreise nur mit aktuellem Zugang planen, starten oder wiederholen.**
     Nach dem Warten auf die Kindersperre werden Sitzung, Rolle und
     Familienzugang erneut geprüft. Sechs künstliche PostgreSQL-Fälle

@@ -71,3 +71,42 @@ Beschreibung des Rechenwegs erfüllte diese Vorgabe im Vorversuch nicht.
 Es gab keine externen Anfragen und keine echte Abrechnung. Die Prüfung
 belegt weder Erkennungsqualität noch die Einrichtung einer Live-Freigabe
 oder die Bedienung auf einem physischen Gerät.
+
+## Getrennte Android-Prüfung am 20.12.2026
+
+Auf einem leeren Pixel-6-Emulator (Android 15, API 35) lief die
+[Debug-App mit lokalem Testzugang](../app/qa/fraction_device_main.dart).
+Die normale signierte App war getrennt installiert. Der Test verwendete
+eine frische SQLite-Datenbank, den obigen Testaufbau und Caddy auf
+Loopback. Die temporäre Gerätesteuerung bediente die Oberfläche über ADB.
+
+1. Nach einer Kinderanmeldung über „Mehr“, „Hefte“ und „Seiten hinzufügen“
+   die Android-Bildauswahl öffnen. Nach „Zurück“ blieb der eine Schultag
+   ohne Seite oder Auftrag bestehen.
+2. Erneut öffnen und die einzige, künstliche Seite auswählen. Rechts
+   und unten den Rand mit dem Zuschneiderahmen kürzen. „Foto übernehmen“
+   und „Fotos abgeben“ antippen. Die gespeicherte Abgabe war ohne
+   Nachweis gesperrt. Es gab eine Seite, null Aufträge und null Buchungen.
+3. Die Test-App vollständig beenden. Im lokalen Testaufbau die Freigabe
+   genau dieser Abgabe vorlegen und die drei simulierten Aufträge durch
+   den Worker ausführen. Bis zur Bereitschaft blieb der App-Prozess
+   beendet. Die neue Runde hatte fünf Aufgaben, keine Lernzeit und
+   keine Antworten.
+4. Beim Kaltstart die Runde „Gemischte Zahlen“ auf „Heute“ öffnen und
+   „Erst selbst probieren“ wählen. Auf der sichtbaren Android-Tastatur
+   4 tippen und direkt darüber „Antwort prüfen“ wählen. Nach „Richtig!“
+   die App erneut vollständig beenden. Beim nächsten Kaltstart zeigte
+   „Rückmeldung ansehen“ dieselbe Frage, die 4, „Richtig!“ und „Weiter“.
+
+Genau eine Anmeldung, eine Abgabe, ein Start und ein Antwort-POST
+erreichten die API. Der [Abgleich](../backend/tests/private_photo_browser_fixture.py)
+fand eine bestätigte Quellenrevision, einen durchgängig identischen
+Antwortversuch und drei jeweils einmal ausgeführte Aufträge mit drei
+Verbrauchsbelegen. Der reguläre Familientarif blieb inaktiv. Eine frühere
+Probe endete nach der Vorbereitung durch Abbruch des lokalen Testservers.
+Die Zahlen gelten für den vollständigen neuen Lauf.
+
+Testpaket, Weiterleitung, künstliches Bild, Testdaten und lokales Zertifikat
+wurden entfernt. Die Prüfung umfasst die erste Antwort und ihre Wiederaufnahme.
+Eine echte Anbieterleistung, der Abschluss aller fünf Aufgaben, die signierte
+App und physische Hardware bleiben außerhalb dieser Probe.

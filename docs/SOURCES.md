@@ -1,3 +1,11 @@
+## 20.12.2026 · Heftfoto im Android-Testzugang
+
+[Geräteablauf](PRIVATE_NOTEBOOK_PILOT.md) mit dem [lokalen Testeinstieg](../app/qa/fraction_device_main.dart)
+aus `a9d924bc`, dem [simulierten Piloten](../backend/tests/private_photo_browser_fixture.py)
+aus `03bf659e` und dem [Transportzähler](../backend/tests/test_fraction_android_fixture.py).
+Pixel-6-Emulator 37.2.13.0 mit Android 15 (Google APIs x86_64, Revision 9),
+1080 × 2400 Pixel bei 420 dpi, Flutter 3.47.7 und Caddy 2.6.2 auf Loopback.
+
 ## 20.12.2026 · Unterbrochene Fotoaufträge
 
 Der [Prozesstest](../backend/tests/test_photo_worker_process_restart.py)
