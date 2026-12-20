@@ -183,11 +183,20 @@ def test_child_notebook_transport_error_offers_photo_entry(household, monkeypatc
             assert db.scalar(select(model.id).limit(1)) is None
 
 
+@pytest.mark.skipif(os.getenv('PHOTO_BROWSER_MIXED_READY') != '1', reason='Requires isolated mixed-number opt-in')
+def test_notebook_browser_file_picker_uses_real_worker_loop(household, monkeypatch, tmp_path):
+    from schulpilot.subject_registry import identity
+
+    _exercise_browser_upload(household, monkeypatch, tmp_path, ['brueche-gemischt.jpg'],
+                             prepare=True, process_photo=True, automatic_double=True,
+                             notebook_subject=identity('mathematik'), actual_worker_loop=True)
+
+
 def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepare=False, process_photo=False,
                              parent_api=None, solve_mixed=False, notebook_subject=None, browser_parent=False,
                              stale_source=False, recovery_existing_day=None, preview_draft_return=False,
                              automatic_double=False, second_fails=False, pending_reopen=False, bounded_pair=False,
-                             mixed_five=False):
+                             mixed_five=False, actual_worker_loop=False):
 
     if os.getenv('TEST_DATABASE_URL') or settings.environment != 'test' or make_url(settings.database_url).get_backend_name() != 'sqlite':
         pytest.fail('An isolated SQLite database is required')
@@ -273,7 +282,7 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
                     if automatic_double:
                         ready = _process_double_browser_photo(observed, child['id'], monkeypatch, unexpected_provider,
                                                               second_fails=second_fails, bounded_pair=bounded_pair,
-                                                              mixed_five=mixed_five)
+                                                              mixed_five=mixed_five, actual_worker_loop=actual_worker_loop)
                         if second_fails:
                             assert ready is None
                         else:
@@ -590,7 +599,7 @@ def _configure_bounded_test_pair(monkeypatch, child_id):
 
 
 def _process_double_browser_photo(evidence, child_id, monkeypatch, reject_generation, *, second_fails=False,
-                                  bounded_pair=False, mixed_five=False):
+                                  bounded_pair=False, mixed_five=False, actual_worker_loop=False):
     from photo_browser_processing_fixture import MIXED_FRACTION_TEXT
     from schulpilot import material_review, worker
     from schulpilot.extraction import TranscriptionOutput
@@ -630,6 +639,49 @@ def _process_double_browser_photo(evidence, child_id, monkeypatch, reject_genera
 
     monkeypatch.setattr(worker, 'request_provider', provider)
     monkeypatch.setattr(material_review, 'request_provider', provider)
+    if actual_worker_loop:
+        from types import SimpleNamespace
+
+        assert not (bounded_pair or second_fails or mixed_five)
+        claim = worker.claim
+        processed = []
+        cycles = 0
+
+        def observe_claim(db):
+            nonlocal cycles
+            cycles += 1
+            job_id = claim(db)
+            if job_id is not None:
+                processed.append(job_id)
+            if cycles == 12:
+                assert job_id is None
+                worker.stop()
+            return job_id
+
+        def no_wait(seconds):
+            assert seconds == 1, 'Worker must not enter its exception backoff'
+
+        monkeypatch.setattr(worker, 'running', True)
+        monkeypatch.setattr(worker, 'claim', observe_claim)
+        monkeypatch.setattr(worker, 'time', SimpleNamespace(sleep=no_wait))
+        monkeypatch.setattr(worker.signal, 'signal', lambda *_: None)
+        monkeypatch.setattr('schulpilot.market_data.refresh_if_due', lambda: None)
+        worker.main()
+        assert cycles == 12
+        assert calls == ['transcribe_entire_image_verbatim', 'independent_image_transcription_and_literal_countercheck']
+        assert len(processed) == len(set(processed)) == 3 and processed[0] == preparation['job']
+        with DB() as db:
+            page = db.get(Material, upload['id'])
+            day = db.get(SchoolDay, upload['day'])
+            first, second, package = [db.get(Job, jid) for jid in processed]
+            assert page.confirmed and page.revision == upload['revision'] + 1
+            assert second.payload[material_review.KEY]['first_job_id'] == first.id
+            assert package.payload['sources'] == [{'id': page.id, 'revision': page.revision}]
+            assert day.preparation['status'] == 'ready', day.preparation
+            [unit] = list(db.scalars(select(LearningUnit).where(LearningUnit.school_day_id == day.id)))
+            assert unit.status == 'not_started' and unit.active_seconds == 0
+            return unit.id
+
     with DB() as db:
         assert worker.claim(db) == preparation['job']
     worker.process(preparation['job'])
