@@ -3266,6 +3266,13 @@ Bestandteil des bestehenden Buildvertrags.
   Toolchain-Warnungen sind dadurch nicht ersetzt.
 - [ ] **P0 – Deployment und Rückkehr belegen**
 
+  - [x] **Rückkehr zwischen 1.38.194 und 1.38.195 im Gast prüfen.**
+    Zwei abgeschottete Ubuntu-Gäste durchliefen den Versionswechsel
+    und die kompatible Rückkehr mit der regulären Startfrist auf Schema
+    0077. Alle drei künstlichen Worker-Runden blieben geschützt erreichbar.
+    Warnungen des Gastmonitors, öffentliche Artefakte und die weiteren
+    Grenzen stehen im [Prüfbericht](docs/ROADMAP_RESTORE_RELEASE_2026_12_06.md).
+
   - [x] **HTTPS-Routen beim Release-Zeigerwechsel lokal prüfen.** Ein echter
     Caddy-Prozess lieferte über eine auf Loopback angepasste Projektkonfiguration
     die alte, neue und wieder alte künstliche Webversion und Download-Datei
