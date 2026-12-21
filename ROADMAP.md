@@ -426,8 +426,11 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     Vorbereitung bereits eingeplant war. Aus der alten Fassung wurde keine
     Lernrunde veröffentlicht. Der Kindzugang zeigte die Änderung und
     reservierte erst nach bewusstem Tippen genau einen neuen Auftrag mit
-    der aktuellen Revision. Die Probe startete keine Lernrunde und rief
-    keinen Anbieter auf; sie prüft nicht die Ausführung des neuen Auftrags.
+    der aktuellen Revision. Im [erweiterten Browserfall](docs/AUTO_ROUND_PLAN_2026_11_28.md#korrigierte-heftseite-am-21122026)
+    erstellt der Worker aus genau dieser Fassung eine lokale Mathe-Runde.
+    Nach einem bewussten Start und einer Antwort bei 390 Pixeln zeigt
+    ein neuer Tab bei 1280 Pixeln denselben Versuch. Kein weiterer
+    Auftrag, keine doppelte Antwort und kein externer Anbieteraufruf.
 
   - [x] **Mathefoto und gemischte Zahl in einem echten Android-Emulator prüfen.**
     Auf einem getrennten Android-35-Testpaket führte das Matheheft über die
