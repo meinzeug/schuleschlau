@@ -12,6 +12,16 @@ Die [Rückkehrprobe](ROADMAP_RESTORE_RELEASE_2026_12_06.md) verwendete
 Ubuntu 24.04 mit KVM, PostgreSQL 16 und den
 [Aktivierer](../deploy/activate.py) aus demselben Commit.
 
+## 21.12.2026 · Desktop-Seitenleiste mit Orca
+
+[Prüfbericht](DESKTOP_KEYBOARD_NAVIGATION_2026_11_25.md#orca-im-kinderzugang-am-21122026)
+von Codex zu den Web-Builds `a33aba96`, `93307f9b` und `75de62a3`.
+Die [Seitenleiste](../app/lib/ui.dart) lief mit Flutter 3.47.7,
+Dart 3.13.5 und Chrome 159.0.8154.112 in Xvfb und Openbox 3.6.1.
+Orca 46.1 nutzte AT-SPI 2.52.0, Speech Dispatcher 0.12.0~rc2-2build3
+und eSpeak NG 1.51. Zusätzliche Ubuntu-Pakete wurden anhand des lokalen
+APT-Index geprüft und nur für den Versuch entpackt.
+
 ## 21.12.2026 · Geschützte Browserdiagnosen
 
 [Netzwerkschutz](../qa/browser_network_guard.mjs) und

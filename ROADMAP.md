@@ -2728,10 +2728,12 @@ Bei der Bestandsaufnahme vom 31.10. waren physische Android- und aktuelle sichtb
     Ein künstlicher Chrome-Fall prüft den tatsächlich gerenderten Fokusrahmen
     und seinen Kontrast. [Nachweis](docs/DESKTOP_KEYBOARD_NAVIGATION_2026_11_25.md).
 
-  - [ ] **Desktop-Seitenleiste mit tatsächlichem Screenreader prüfen.**
-    Die Ausgabe durch konkrete Bedienhilfen, einschließlich der englischen
-    Positionsangabe, und weitere Ziele sind noch nicht beobachtet. Der
-    Chrome-Semantiktest ersetzt keine vollständige Screenreaderprüfung.
+  - [x] **Desktop-Seitenleiste mit tatsächlichem Screenreader prüfen.**
+    Am 21.12.2026 prüfte Codex den Kinderzugang mit Orca auf 1280 Pixeln.
+    Bei `a33aba96` war „Tab 2 of 6“ noch im Ausgabestrom enthalten.
+    Bei `93307f9b` und `75de62a3` nannte Orca für alle sechs Ziele die
+    deutsche Position. Alle sechs ließen sich mit Enter öffnen.
+    [Messung und Grenzen](docs/DESKTOP_KEYBOARD_NAVIGATION_2026_11_25.md#orca-im-kinderzugang-am-21122026)
 
   - [x] **Ziffernwahl über den Nummernblock ermöglichen.** Bei sichtbarer
     Auswahl akzeptiert die Tastaturhilfe auch die Zifferntasten des
