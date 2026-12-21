@@ -2753,10 +2753,12 @@ Bei der Bestandsaufnahme vom 31.10. waren physische Android- und aktuelle sichtb
     Ein künstlicher Chrome-Fall prüft den tatsächlich gerenderten Fokusrahmen
     und seinen Kontrast. [Nachweis](docs/DESKTOP_KEYBOARD_NAVIGATION_2026_11_25.md).
 
-  - [ ] **Desktop-Seitenleiste mit tatsächlichem Screenreader prüfen.**
-    Die Ausgabe durch konkrete Bedienhilfen, einschließlich der englischen
-    Positionsangabe, und weitere Ziele sind noch nicht beobachtet. Der
-    Chrome-Semantiktest ersetzt keine vollständige Screenreaderprüfung.
+  - [x] **Desktop-Seitenleiste mit tatsächlichem Screenreader prüfen.**
+    Am 21.12.2026 prüfte Codex den Kinderzugang mit Orca auf 1280 Pixeln.
+    Bei `a33aba96` war „Tab 2 of 6“ noch im Ausgabestrom enthalten.
+    Bei `93307f9b` und `75de62a3` nannte Orca für alle sechs Ziele die
+    deutsche Position. Alle sechs ließen sich mit Enter öffnen.
+    [Messung und Grenzen](docs/DESKTOP_KEYBOARD_NAVIGATION_2026_11_25.md#orca-im-kinderzugang-am-21122026)
 
   - [x] **Ziffernwahl über den Nummernblock ermöglichen.** Bei sichtbarer
     Auswahl akzeptiert die Tastaturhilfe auch die Zifferntasten des
@@ -3080,6 +3082,15 @@ Die folgenden Punkte beschreiben ausstehende, wiederholbare Betriebs- und Freiga
   ungeprüften externen Aufbewahrungsfristen nicht.
 - [ ] **P0 – Wiederherstellung praktisch üben**
 
+  - [x] **Nachträgliche Löschungen in einem zweiten KVM-Gast prüfen.**
+    Codex hat am 21.12.2026 vier künstliche Heftseiten jeweils erst nach
+    der Sicherung gelöscht. Zwei getrennte KVM-Gäste auf demselben Host
+    prüften die verschlüsselten Archive und das aktuelle Journal. Aus der
+    älteren Kopie verschwand genau eine Seite, die andere Bilddatei blieb
+    unverändert. Ein veralteter Journalbeleg wurde abgewiesen.
+    Die historische Löschabdeckung im Betrieb bleibt offen.
+    [Prüfung und Grenzen](docs/ROADMAP_RESTORE_RELEASE_2026_12_06.md#löschungen-und-wiederherstellung-in-zwei-gästen-am-21122026)
+
   - [x] **Datenbankziel der Wiederherstellungsprobe fest vorgeben.**
     Die Probe ignoriert geerbte PostgreSQL-Zielparameter und nutzt den
     lokalen Unix-Socket mit einem eigens generierten Datenbanknamen.
@@ -3366,6 +3377,12 @@ Bestandteil des bestehenden Buildvertrags.
   Toolchain-Warnungen sind dadurch nicht ersetzt.
 - [ ] **P0 – Deployment und Rückkehr belegen**
 
+  Am 21.12.2026 gelang auch der [Wechsel von +352 auf +353 und zurück](docs/ROADMAP_RESTORE_RELEASE_2026_12_06.md#rückkehr-und-erneute-aktivierung-von-353-am-21122026)
+  in drei isolierten Gästen. In allen zwölf Phasen blieben die Runden
+  erhalten. Nachträglich gelöschte Testbilder fehlten nach dem Restore.
+  Auf +352 stoppte die Bereinigung wegen der neueren Restore-Umgebung.
+  Nach erneuter Aktivierung von +353 lief sie wieder.
+
   - [x] **Rückwechsel zwischen +352 und +351 mit signierten APKs prüfen.**
     Am 21.12.2026 bestätigte Codex in drei isolierten Gästen die
     Reihenfolge +351, +352, +351, +352. Die APKs waren gleich groß.
@@ -3386,6 +3403,14 @@ Bestandteil des bestehenden Buildvertrags.
     signierten Nachweis überein. Der lokale HTTPS-Abruf bestätigte
     Direktlink, Webversion, Manifest und vollständigen APK-Download
     in beiden Richtungen. [Versuch und Grenzen](docs/ROADMAP_RESTORE_RELEASE_2026_12_06.md)
+
+  - [x] **Drei Gründe für einen Stopp der Restore-Bereinigung prüfen.**
+    Codex hat am 21.12.2026 im Gast die vorgezogene Umstellung des
+    Readers, die noch belegte Release-Sperre und die Rückkehr von +352
+    auf +351 getrennt geprüft. Der Dienst stoppte jeweils mit Status 2
+    und erhielt beide Umgebungen. Nach abgeschlossener Aktivierung von
+    +352 mit passendem Reader gelang der Dienstlauf.
+    [Versuch mit beiden Releases](docs/ROADMAP_RESTORE_RELEASE_2026_12_06.md#welche-bereinigung-gestoppt-hat)
 
   - [ ] **Bereinigung der Restore-Umgebungen nach kompatibler Rückkehr klären.**
     Der neuere Reader blieb beim Rückweg aktiv. Die Bereinigung lehnte
