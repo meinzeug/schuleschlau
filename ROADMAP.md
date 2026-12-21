@@ -3377,6 +3377,12 @@ Bestandteil des bestehenden Buildvertrags.
   Toolchain-Warnungen sind dadurch nicht ersetzt.
 - [ ] **P0 – Deployment und Rückkehr belegen**
 
+  Am 21.12.2026 gelang auch der [Wechsel von +352 auf +353 und zurück](docs/ROADMAP_RESTORE_RELEASE_2026_12_06.md#rückkehr-und-erneute-aktivierung-von-353-am-21122026)
+  in drei isolierten Gästen. In allen zwölf Phasen blieben die Runden
+  erhalten. Nachträglich gelöschte Testbilder fehlten nach dem Restore.
+  Auf +352 stoppte die Bereinigung wegen der neueren Restore-Umgebung.
+  Nach erneuter Aktivierung von +353 lief sie wieder.
+
   - [x] **Rückwechsel zwischen +352 und +351 mit signierten APKs prüfen.**
     Am 21.12.2026 bestätigte Codex in drei isolierten Gästen die
     Reihenfolge +351, +352, +351, +352. Die APKs waren gleich groß.

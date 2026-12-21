@@ -1,3 +1,26 @@
+## 21.12.2026 · Bereitstellung von 1.38.198+353
+
+Die [Bereitstellung](STATUS.md) verwendete den getesteten Stand
+[`5526e2f3`](https://github.com/meinzeug/schuleschlau/commit/5526e2f3ae0504341c7d20d6bbefc21c12060b08)
+mit [fixierter Toolchain](../toolchain.json), Flutter 3.47.7 und Dart
+3.13.5. Der [Release-Build](../scripts/build_release.sh) erzeugte
+Flutter Web, die signierte Direct-APK und das Play-Bundle.
+Die [Prüfung des Play-Bundles](../qa/android_play_update_evidence.py)
+bestätigte den Buildnachweis, die Validierung mit bundletool und die
+Zuordnung zum Play-Updateweg. Die Installationsberechtigung und die
+geprüften Merkmale des direkten APK-Installers fehlten. Die Java-Prüfung
+bestätigte die Signatur mit Warnungen zur selbst signierten, lokal
+nicht vertrauenswürdigen Zertifikatskette und zum fehlenden Zeitstempel.
+Das AAB hatte 115.691.800 Bytes und den SHA-256-Wert
+`cbf845d8292ff710a7c872f3f13b55d76760f40eb9a1249ed2893cca3c701c78`.
+Ein Upload zu Google Play erfolgte nicht.
+
+Der [Android-Systemdialog](ANDROID_UPDATES.md#von-352-auf-353-am-21122026)
+und drei weitere Starts wurden im Emulator geprüft. Vor der Bereitstellung
+bestanden die lokale PostgreSQL-Migrationsprobe ab `0046`, die HTTPS-Probe
+mit Caddy 2.6.2 und PostgreSQL 16 sowie drei
+[Systemproben mit verschlüsselter Sicherung](ROADMAP_RESTORE_RELEASE_2026_12_06.md#rückkehr-und-erneute-aktivierung-von-353-am-21122026).
+
 ## 21.12.2026 · Lernstand vor dem Versand einer Folgeetappe
 
 Codex hat den [Vergleich des Lernstands](AUTOMATIC_EVIDENCE_OBSERVATION.md#neue-antwort-oder-hilfe-vor-dem-versand-am-21122026)

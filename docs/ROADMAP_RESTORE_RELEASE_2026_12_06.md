@@ -8,6 +8,44 @@ künstliche Releases und, wo genannt, simulierte Dienste. Kein Zugriff auf die
 Produktionsdatenbank, keine Kopie produktiver Sicherungen, kein Deployment
 und kein produktiver Rückweg wurden für diesen Bericht ausgeführt.
 
+## Rückkehr und erneute Aktivierung von +353 am 21.12.2026
+
+Drei vollständige Proben in frischen Ubuntu-24.04-Gästen mit KVM
+verwendeten die Builds aus `93307f9b` und `5526e2f3`. Jeder Gast
+arbeitete mit einem eigenen Laufwerk, künstlichen Daten und ohne
+Netzwerkkarte. [Die Uhr des Gasts](#grenzen-der-probe)
+war vor jedem Wechsel synchronisiert. Die Gäste nutzten PostgreSQL 16
+mit Schema `0077`, Caddy, API und Worker. Die erste Probe gelang.
+Zwei weitere Anläufe endeten bereits bei der lokalen Paketinstallation.
+Die Ursache blieb offen. Mit getrennter Konsolenausgabe gelangen die
+letzten beiden vollständigen Proben.
+
+| Stand je Gast | Größe der APK in Bytes | Erhaltene Runden | Löschungen im Journal | Bereinigung der Restore-Umgebungen |
+| --- | ---: | ---: | ---: | --- |
+| +352 | 142.707.644 | 2 | 1 | erfolgreich |
+| +353 | 142.724.028 | 3 | 2 | erfolgreich |
+| Zurück auf +352 | 142.707.644 | 4 | 3 | sicher angehalten |
+| Erneut auf +353 | 142.724.028 | 5 | 4 | erfolgreich |
+
+In allen zwölf Phasen stimmten Quellstand, Webversion, Manifest und
+SHA-256-Wert der über HTTPS geladenen Direct-APK. Das angemeldete
+Testkonto konnte die erhaltenen Runden öffnen. Anonyme Zugriffe
+scheiterten mit HTTP 401. Nach jeder verschlüsselten Sicherung löschte
+das Testkonto eine weitere künstliche Heftseite über HTTPS. Bei der
+Wiederherstellung in eine eigene Datenbank entfernte das aktuelle
+authentifizierte Löschjournal jeweils genau das eine noch im Archiv
+vorhandene gelöschte Bild. Ein weiteres Bild blieb abrufbar.
+
+Bei der Rückkehr auf +352 blieb die Restore-Umgebung auf +353. Der
+Monitor meldete dann zusätzlich `restore_runtime_retention_failed`.
+Nach erneuter Aktivierung von +353 blieb nur die in allen Phasen
+beobachtete Warnung `restore_journal_completeness_unverified`.
+Die Gäste hatten keinen externen Netzanschluss. Der Systemdienst,
+der darauf wartete, lief in die Zeitgrenze. Die Prüfungen zeigen
+den Rückweg für dieses Versionspaar auf demselben Datenbankschema.
+Die vollständige Löschhistorie und die Wiederherstellung an einem
+unabhängigen Standort bleiben offen.
+
 ## Rückkehr und erneute Aktivierung von +352 am 21.12.2026
 
 Codex prüfte die Versionen `6bf28301` und `93307f9b` in drei voneinander
