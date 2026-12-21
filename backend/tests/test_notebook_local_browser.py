@@ -222,13 +222,9 @@ def test_notebook_local_browser(api, household, mailbox, monkeypatch, tmp_path):
         assert not thread.is_alive()
 
 
-@pytest.mark.skipif(os.environ.get("NOTEBOOK_LOCAL_BROWSER") != "1", reason="Requires isolated browser opt-in")
-def test_automatic_notebook_round_becomes_openable_in_child_browser(notebook, monkeypatch):
-    """Same saved receipt before and after the date gate; no worker or AI."""
-    from schulpilot import notebook_auto
-    from schulpilot.notebook_auto_models import NotebookAutoIntent
-    from test_notebook_auto_learning_status import counts, prepare
-
+@pytest.fixture
+def automatic_browser(notebook, monkeypatch):
+    """Observe a persisted preparation from a fresh synthetic child session."""
     if settings.environment != "test" or make_url(settings.database_url).get_backend_name() != "sqlite":
         pytest.fail("This test requires the dedicated pytest SQLite database")
     if not settings.web_dir or not (Path(settings.web_dir) / "main.dart.js").is_file():
@@ -238,20 +234,6 @@ def test_automatic_notebook_round_becomes_openable_in_child_browser(notebook, mo
         pytest.fail("A browser read must not call a provider")
 
     monkeypatch.setattr(providers, "request_provider", unexpected_provider)
-    intent_id, _ = prepare(notebook)
-    notebook_auto.advance_one()
-    child_id = notebook.child["id"]
-    source_id = notebook.refs[0]["id"]
-    with DB.begin() as db:
-        intent = db.get(NotebookAutoIntent, intent_id)
-        job = db.get(Job, intent.job_id)
-        unit = db.get(LearningUnit, notebook.old_id)
-        unit.status, unit.completed, unit.not_before = "not_started", None, "9999-12-31"
-        job.status, job.result = "completed", {"unit_id": unit.id}
-        db.add(UnitSource(unit_id=unit.id, material_id=source_id, revision=intent.revision))
-        job_id = job.id
-    baseline = counts(child_id)
-
     sock = socket.socket()
     sock.bind(("127.0.0.1", 0))
     sock.listen(128)
@@ -268,10 +250,10 @@ def test_automatic_notebook_round_becomes_openable_in_child_browser(notebook, mo
         assert server.started
         node = shutil.which("node")
         assert node is not None
-        for state in ("blocked", "ready"):
-            if state == "ready":
-                with DB.begin() as db:
-                    db.get(LearningUnit, notebook.old_id).not_before = None
+
+        def visit(state, job_id=None):
+            child_id = notebook.child["id"]
+            source_id = notebook.refs[0]["id"]
             result = subprocess.run(
                 [node, "qa/notebook_local_browser.mjs"],
                 input=json.dumps({
@@ -286,17 +268,100 @@ def test_automatic_notebook_round_becomes_openable_in_child_browser(notebook, mo
                 env={"PATH": str(Path(node).parent) + ":/usr/bin:/bin", "LANG": "C.UTF-8",
                      "TMPDIR": os.environ.get("TMPDIR", "/tmp")},
             )
-            assert result.returncode == 0, result.stderr[-4000:]
-            assert counts(child_id) == baseline
-            with DB() as db:
-                job = db.get(Job, job_id)
-                assert job.status == "completed" and job.result == {"unit_id": notebook.old_id}
-                assert list(db.scalars(select(Attempt.answer))) == ["Eigene künstliche Altantwort"]
+            if result.returncode:
+                pytest.fail(f"Synthetic browser check failed for {state}")
+
+        yield visit
     finally:
         server.should_exit = True
         thread.join(timeout=10)
         sock.close()
         assert not thread.is_alive()
+
+
+@pytest.mark.skipif(os.environ.get("NOTEBOOK_LOCAL_BROWSER") != "1", reason="Requires isolated browser opt-in")
+def test_automatic_notebook_round_becomes_openable_in_child_browser(notebook, automatic_browser):
+    """Same saved receipt before and after the date gate; no worker or AI."""
+    from schulpilot import notebook_auto
+    from schulpilot.notebook_auto_models import NotebookAutoIntent
+    from test_notebook_auto_learning_status import counts, prepare
+
+    intent_id, _ = prepare(notebook)
+    notebook_auto.advance_one()
+    child_id = notebook.child["id"]
+    source_id = notebook.refs[0]["id"]
+    with DB.begin() as db:
+        intent = db.get(NotebookAutoIntent, intent_id)
+        job = db.get(Job, intent.job_id)
+        unit = db.get(LearningUnit, notebook.old_id)
+        unit.status, unit.completed, unit.not_before = "not_started", None, "9999-12-31"
+        job.status, job.result = "completed", {"unit_id": unit.id}
+        db.add(UnitSource(unit_id=unit.id, material_id=source_id, revision=intent.revision))
+        job_id = job.id
+    baseline = counts(child_id)
+
+    for state in ("blocked", "ready"):
+        if state == "ready":
+            with DB.begin() as db:
+                db.get(LearningUnit, notebook.old_id).not_before = None
+        automatic_browser(state, job_id)
+        assert counts(child_id) == baseline
+        with DB() as db:
+            job = db.get(Job, job_id)
+            assert job.status == "completed" and job.result == {"unit_id": notebook.old_id}
+            assert list(db.scalars(select(Attempt.answer))) == ["Eigene künstliche Altantwort"]
+
+
+@pytest.mark.skipif(os.environ.get("NOTEBOOK_LOCAL_BROWSER") != "1", reason="Requires isolated browser opt-in")
+def test_auto_notebook_failure_opens_source_without_retry_in_child_browser(notebook, automatic_browser, monkeypatch):
+    from schulpilot import notebook_auto, worker
+    from schulpilot.notebook_auto_models import NotebookAutoIntent
+    from test_notebook_auto_learning_status import counts, prepare
+
+    calls = []
+
+    def interrupted(config, function, *args, **kwargs):
+        calls.append(function)
+        raise providers.ProviderError("Die KI hat zu lange gebraucht und abgebrochen. Bitte später erneut versuchen.")
+
+    monkeypatch.setattr(worker, "request_provider", interrupted)
+    child = notebook.child["id"]
+    intent_id, _ = prepare(notebook)
+    with DB.begin() as db:
+        old_answer = db.scalars(select(Attempt)).one()
+        previous = old_answer.id, old_answer.answer
+        db.get(LearningUnit, notebook.old_id).active_seconds = 87
+    automatic_browser("pending")
+    assert counts(child) == (0, 0, 1)
+    notebook_auto.advance_one()
+    with DB() as db:
+        job_id = db.get(NotebookAutoIntent, intent_id).job_id
+        usage = db.scalars(select(Usage).where(Usage.job_id == job_id)).one()
+        assert usage.status == "reserved"
+        reservation = usage.id, usage.reserved_micros
+    automatic_browser("queued", job_id)
+    with DB() as db:
+        assert worker.claim(db) == job_id
+    automatic_browser("running", job_id)
+    assert calls == []
+    worker.process(job_id)
+    notebook_auto.advance_one()
+    automatic_browser("failed", job_id)
+    notebook_auto.advance_one()
+    assert calls == ["unit"]
+    assert counts(child) == (1, 1, 1)
+    with DB() as db:
+        intent = db.get(NotebookAutoIntent, intent_id)
+        assert intent.status == "blocked" and intent.job_id == job_id
+        job = db.get(Job, job_id)
+        assert job.status == "failed" and job.attempts == 1
+        usage = db.scalars(select(Usage).where(Usage.job_id == job_id)).one()
+        assert (usage.id, usage.reserved_micros) == reservation
+        assert usage.status == "failed_unknown" and usage.cost_micros is None
+        saved = db.scalars(select(Attempt)).one()
+        assert saved.unit_id == notebook.old_id and (saved.id, saved.answer) == previous
+        old = db.get(LearningUnit, notebook.old_id)
+        assert old.status == "completed" and old.active_seconds == 87
 
 
 @pytest.mark.skipif(os.environ.get("NOTEBOOK_LOCAL_BROWSER") != "1", reason="Requires isolated browser opt-in")

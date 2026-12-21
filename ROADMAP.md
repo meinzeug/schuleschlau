@@ -506,8 +506,12 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     ausgewählte reguläre Übung. Lesezugriffe erzeugen keine Jobs; ein
     veralteter einfacher Materialstart kann während der automatischen
     Vorbereitung nicht doppelt reservieren. Synthetische Mobil-, Konto- und
-    PostgreSQL-Renntests prüfen die Grenzen. Die echte KI- und Browserabnahme
-    des übergeordneten Ablaufs bleibt offen.
+    PostgreSQL-Renntests prüfen die Grenzen. Der
+    [Chrome-Test](docs/AUTO_ROUND_PLAN_2026_11_28.md) folgt einer einzelnen
+    Seite vom Warten bis zum simulierten Anbieterfehler. Nach erneutem
+    Öffnen führt der Fehlerhinweis zur betroffenen Heftseite. Ein Auftrag,
+    eine Reservierung und die ältere Antwort bleiben erhalten. Weitere
+    Fächer und die gemeinsame Prüfung mit einem echten Anbieter sind offen.
 
 - [ ] **P1 – MediaExplorer als geprüften, wiederverwendbaren Medienkatalog
   integrieren.** Offizielle YouTube-Recherche, weitere Medienarten,
