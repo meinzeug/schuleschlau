@@ -40,6 +40,8 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     vorbereiteten Runden. Das Kind öffnete auf dem Desktop die mobile
     Rückmeldung und anschließend gezielt den zweiten Schritt. Die
     Nummern gleichnamiger Schritte bleiben beim Filtern erhalten.
+    Auch nach einer Lesepause öffnet „Erst selbst probieren“ die
+    Bruchaufgabe. Bis zur ersten Eingabe entsteht kein leerer Entwurf.
     [Lokaler Browsernachweis mit simulierten Anbieterantworten](docs/SUBJECT_ROUND_COUNTS.md#vom-foto-zur-zweiten-mathe-runde-in-flutter-web)
 
   - [x] **Mathematik vom Einstieg bis zur automatischen Folgeetappe prüfen.**

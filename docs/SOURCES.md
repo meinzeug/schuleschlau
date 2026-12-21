@@ -13,6 +13,18 @@ zwei PostgreSQL-Sperrtests wurden übersprungen.
 mit TalkBack 15.0.0.639625893, Emulator 37.2.13.0, Google APIs x86_64,
 API 35, Image-Revision 9, 1080 × 2400 Pixeln und 420 dpi.
 
+## 21.12.2026 · Erste Eingabe in der Lernrunde
+
+Der [Mathe-Fototest](SUBJECT_ROUND_COUNTS.md#vom-foto-zur-zweiten-mathe-runde-in-flutter-web)
+belegte vor der Korrektur im lokalen Chrome einen leeren Entwurf
+während der Einführung. Nach der Änderung gelang die Runde bis zum
+Wiederöffnen im breiten Browser. Zwei der ersten vier
+[Widgettests](../app/test/unit_initial_draft_test.dart) schlugen
+zunächst fehl. Alle sechs Fälle bestanden mit Flutter 3.47.7 und
+Dart 3.13.5. Geprüft wurden auch die teilweise Zuordnung von Paaren,
+das Löschen lokaler und serverseitiger Entwürfe, eine verzögerte
+Speicherung und der Wechsel zur nächsten Aufgabe.
+
 ## 21.12.2026 · Erfolgsdialog beim Android-Update
 
 Auf einem zweiten frischen Pixel-6-Emulator (37.2.13.0, Google APIs
