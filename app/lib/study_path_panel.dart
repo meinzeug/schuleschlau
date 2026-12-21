@@ -449,7 +449,7 @@ class _StudyPathPanelState extends State<StudyPathPanel>
     privateRoutes.clear();
   }
 
-  Future<void> blockDetails(Json block) async {
+  Future<void> blockDetails(Json block, String title) async {
     if (!active || !blocks.any((row) => row['id'] == block['id'])) return;
     final version = generation;
     late DialogRoute<void> route;
@@ -457,7 +457,7 @@ class _StudyPathPanelState extends State<StudyPathPanel>
       context: context,
       builder: (ctx) => AlertDialog(
         scrollable: true,
-        title: Text(block['title'] ?? _phaseLabel(block['phase'])),
+        title: Text(title),
         content: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -655,6 +655,10 @@ class _StudyPathPanelState extends State<StudyPathPanel>
     final completed = (data?['completed_questions'] as num? ?? 0).toInt();
     final ready = (data?['ready_questions'] as num? ?? 0).toInt();
     final current = next;
+    final numbered = state.isChild
+        ? _repeatedTitles(blocks)
+        : const <String, String>{};
+    String titleOf(Json block) => numbered[block['id']] ?? _stepTitle(block);
     final hasDeferred = blocks.any((block) => block['round_deferred'] == true);
     final allCompleted = blocks.every(
       (block) => block['status'] == 'completed',
@@ -905,7 +909,7 @@ class _StudyPathPanelState extends State<StudyPathPanel>
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          current['title'] ?? _phaseLabel(current['phase']),
+                          titleOf(current),
                           style: TextStyle(
                             fontSize: 19,
                             fontWeight: FontWeight.w700,
@@ -945,7 +949,7 @@ class _StudyPathPanelState extends State<StudyPathPanel>
                   )
                 else ...[
                   Text(
-                    current['title'] ?? _phaseLabel(current['phase']),
+                    titleOf(current),
                     style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
                   ),
                   if (!state.isChild) ...[
@@ -1129,18 +1133,14 @@ class _StudyPathPanelState extends State<StudyPathPanel>
                               : _phaseIcon(block['phase']),
                           color: context.palette.teal,
                         ),
-                        title: Text(
-                          block['title'] ?? _phaseLabel(block['phase']),
-                        ),
+                        title: Text(titleOf(block)),
                         subtitle: Wrap(
                           spacing: 6,
                           runSpacing: 6,
                           children: [
                             PlanPill(
                               state.isChild
-                                  ? (block['round_deferred'] == true
-                                        ? 'Zur Seite gelegt'
-                                        : _blockLabel(block['status']))
+                                  ? _childStepStatus(block)
                                   : '${block['label'] ?? _phaseLabel(block['phase'])} · ${block['question_count'] ?? 0} Aufgaben · ${block['round_deferred'] == true ? 'Zur Seite gelegt' : _blockLabel(block['status'])}',
                               tone: block['round_deferred'] == true
                                   ? PlanPillTone.neutral
@@ -1158,7 +1158,7 @@ class _StudyPathPanelState extends State<StudyPathPanel>
                               : Icons.info_outline_rounded,
                         ),
                         onTap: block['unit_id'] == null
-                            ? () => blockDetails(block)
+                            ? () => blockDetails(block, titleOf(block))
                             : () {
                                 if (active &&
                                     blocks.any(
@@ -1282,6 +1282,38 @@ String _studyError(Object error, {bool child = false}) {
   }
   return message ??
       'Der Lernweg konnte gerade nicht geladen werden. Bitte versuche es noch einmal.';
+}
+
+String _stepTitle(Json block) => block['title'] ?? _phaseLabel(block['phase']);
+
+// Use the full path so filtering never renumbers an otherwise identical step.
+Map<String, String> _repeatedTitles(List<Json> steps) {
+  final seen = <String>{};
+  final duplicates = <String>{};
+  String key(Json step) => _stepTitle(step).trim().toLowerCase();
+  for (final step in steps) {
+    final title = key(step);
+    if (!seen.add(title)) duplicates.add(title);
+  }
+  return {
+    for (final (index, step) in steps.indexed)
+      if (step['id'] is String && duplicates.contains(key(step)))
+        step['id'] as String: 'Schritt ${index + 1} · ${_stepTitle(step)}',
+  };
+}
+
+String _childStepStatus(Json block) {
+  if (block['round_deferred'] == true) return 'Zur Seite gelegt';
+  final done = block['completed_questions'];
+  final total = block['question_count'];
+  if (block['status'] == 'ready' &&
+      done is int &&
+      total is int &&
+      done > 0 &&
+      done < total) {
+    return '$done von $total bearbeitet';
+  }
+  return _blockLabel(block['status']);
 }
 
 String _blockLabel(dynamic status) => switch (status) {
