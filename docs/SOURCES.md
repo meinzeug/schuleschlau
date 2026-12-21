@@ -1,3 +1,34 @@
+## 22.12.2026 · Bereitstellung von 1.38.199+354
+
+Für den [Release](STATUS.md) entstand ein neuer Build aus
+[`a041a4b4`](https://github.com/meinzeug/schuleschlau/commit/a041a4b44a406a40ac51391d2748c7d2cd27d2bb)
+mit der [fixierten Toolchain](../toolchain.json), Flutter 3.47.7 und Dart
+3.13.5. Ein früherer Build aus `d670ba76` blieb unveröffentlicht.
+Die vollständige Flutter-Suite auf der VM bestand mit 5.761 Tests und
+19 übersprungenen Fällen. Die 22 [Tests zum Einstieg](../app/test/child_routine_entry_test.dart)
+bestanden zusätzlich in Chrome.
+
+Der [Release-Build](../scripts/build_release.sh) erzeugte Web, signierte
+Direct-APK und Play-Bundle. Die [Bundle-Prüfung](../qa/android_play_update_evidence.py)
+bestätigte den Buildnachweis, die Validierung mit bundletool und die
+Zuordnung zum Play-Updateweg. Die Installationsberechtigung und die
+geprüften Merkmale des direkten APK-Installers fehlten. Die Java-Prüfung
+bestätigte die Signatur mit Warnungen zur selbst signierten, lokal
+nicht vertrauenswürdigen Zertifikatskette und zum fehlenden Zeitstempel.
+Das AAB hatte 115.692.336 Bytes und den SHA-256-Wert
+`1335ca53aa8b305b27d0dd0f3939799c181596565fe123522a08316bfd8ca62b`. Es gab keinen Play-Upload.
+
+Die [lokale HTTPS-Probe](../scripts/tests/test_caddy_release_loopback.py)
+lief mit Caddy 2.6.2 und PostgreSQL 16 für die Folge +353, +354, +353.
+Zwei Anläufe überschritten lokal die Zeitgrenze beim Start der API
+beziehungsweise beim Lesen über TLS. Der dritte bestand mit zusätzlichen
+Laufzeitmessungen bei unveränderten Zeitgrenzen. Die Ursache der beiden
+Zeitüberschreitungen blieb offen. Die Migrationsprobe ab `0046` und drei
+[getrennte Systemproben](ROADMAP_RESTORE_RELEASE_2026_12_06.md#rückkehr-und-erneute-aktivierung-von-354-am-22122026)
+bestanden. Die [Android-Prüfung](ANDROID_UPDATES.md#von-353-auf-354-am-22122026)
+umfasste den öffentlichen Direct-Kanal auf einem Galaxy A52 5G und
+separat auf einem Pixel-6-Emulator.
+
 ## 21.12.2026 · Fotoeinstieg auf der Kinderstartseite
 
 Auf einem Galaxy A52 5G mit Android 14 und der regulären App

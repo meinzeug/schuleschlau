@@ -92,6 +92,29 @@ sind Mindestziele. Ein abgeschlossener Lerntag belegt für sich keine
 fachliche Festigung. Die [separate Abrufprüfung](ROADMAP_RECALL_2026_11_06.md)
 behandelt die drei selbstständigen Prüftage über mindestens sieben Tage.
 
+### Einzelne Heftseite neben einer offenen Rückmeldung
+
+In einer zusätzlichen lokalen Probe am 21.12.2026 ergänzte eine temporäre
+Kopie des [Siebentagetests](../backend/tests/test_seven_day_browser.py)
+die sieben künstlichen Seiten um eine weitere unbestätigte Seite ohne
+Schultag. Der [Browserablauf](../qa/seven_day_browser.mjs) lief mit dem
+Webbuild von `2091d8a2` bei 390 und 1280 Pixeln.
+
+An jedem der sieben Tage öffnete „Heftseite ansehen“ vor dem Check-in
+und nach erneuter Anmeldung dieselbe Seite. „Heutige Seiten scannen“
+war vor dem Check-in sichtbar. Nach „Heute keine neuen Seiten“ öffnete
+„Heutige Heftseiten“ den Fotoassistenten. Der erste Aufruf legte den
+Schultag an. Das erneute Öffnen neben der Rückmeldung zeigte den
+Einstieg „Erste Seite fotografieren“ für denselben Tag.
+
+Nach der Rückkehr zeigte „Rückmeldung ansehen“ den ursprünglichen
+Versuch. Die API verzeichnete sieben verschiedene Tagespläne und
+14 eindeutige Antworten. Die einzelne Seite behielt ihren Status und
+ihre Revision. Es gab keine Anbieteraufträge und keine Verbrauchsbelege.
+Die zusätzlichen Seitenaufrufe gehören zur lokalen Probe. Die festen
+[Navigationstests](../app/test/child_routine_entry_test.dart) verwenden
+Platzhalter für die Zielseiten.
+
 ## Getrennter Android-Versuch am 20.12.2026
 
 Der Lauf verwendete den [lokalen Debug-Einstieg](../app/qa/fraction_device_main.dart)

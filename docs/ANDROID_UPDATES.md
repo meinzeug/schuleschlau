@@ -33,6 +33,40 @@ Das Skript prüft die fixierte Toolchain und den Quellstand und erzeugt `artifac
 
 ## Tatsächliche Prüfung
 
+### Von +353 auf +354 am 22.12.2026
+
+**Galaxy A52 5G mit Android 14.** Beim Kaltstart lud die reguläre App
+das Update selbst. Android ließ die Installation aus dieser Quelle
+bereits zu. Der Systemdialog für SchuleSchlau wurde einmal bestätigt.
+Vor und nach dem Update stimmte der SHA-256-Wert der installierten
+`base.apk` mit dem jeweiligen signierten Build überein.
+
+Die gleiche Kinderanmeldung blieb nach dem Update und einem weiteren
+Kaltstart aktiv. „Rückmeldung ansehen“ zeigte dieselben Texte und
+dieselbe nächste Aktion wie vorher. Der Vergleich lief im Arbeitsspeicher
+ohne Bildschirmaufzeichnung. Die Rückmeldung blieb offen. Die App trennte
+nun „Heftseite ansehen“ von „Heutige Seiten scannen“. Die erste Aktion
+öffnete die gespeicherte Seite. Nach dem Wechsel zum Android-Startbildschirm
+und zurück war derselbe App-Prozess aktiv. Beide Aktionen und die
+Rückmeldung blieben erreichbar.
+
+Dieser ausdrücklich freigegebene Test erforderte weder neue Antworten
+noch eine Fotoabgabe oder eine KI-Anfrage. Er belegt den Erhalt der
+sichtbaren Rückmeldung. Ein Verbindungsabbruch beim Absenden wurde
+[nur im Labor](SUBJECT_ROUND_COUNTS.md#rückmeldung-nach-gestörter-übertragung-auf-android)
+simuliert. Die siebentägige Reise, der Erhalt aller lokalen Entwürfe
+und die Play-Zustellung sind auf diesem Telefon weiter offen.
+
+**Getrennter Emulatorlauf.** Ein frischer Pixel-6-Emulator erhielt
+zunächst die signierte +353 über ADB. Der [Update-Test](../qa/android_update.py)
+beobachtete die automatische Prüfung, den Download und das reguläre
+Android-Update auf +354. Die installierte APK stimmte mit dem
+[veröffentlichten Build](STATUS.md) überein. Drei weitere Prüfungen
+bestätigten die aktuelle Version bei Kaltstart und Hintergrundrückkehr.
+Dieser Lauf verwendete keine Anmeldung. Android 15 mit API 35,
+Google APIs x86_64, 1080 × 2400 Pixel und 420 dpi liefen mit Emulator
+37.2.13.0 und Image-Revision 9. Die Vorgabe nennt 37.2.12 und Revision 7.
+
 ### Von +352 auf +353 am 21.12.2026
 
 Ein frischer Pixel-6-Emulator erhielt zunächst die signierte +352 über

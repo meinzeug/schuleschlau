@@ -274,6 +274,37 @@ Revisionskonflikte bleiben sichtbar. Die Unterbrechung im Browser war
 eine gesonderte lokale Probe. Ein erst nach dem erneuten Abruf eintreffender
 Serverabschluss und ein Verlust auf physischer Hardware bleiben offen.
 
+### Rückmeldung nach gestörter Übertragung auf Android
+
+Am 21.12.2026 begann die Probe mit derselben Elterneinrichtung und zwei
+künstlichen Fotoimporten im lokalen Flutter Web. Nach der automatischen
+Vorbereitung übernahm ein Pixel-6-Emulator mit Android 15 (API 35) die
+erste Runde. Der [separate Testbuild](../app/qa/fraction_device_main.dart)
+von +354 lief im Flugmodus. Die Verbindung zur isolierten API führte
+über ADB und ein nur für diesen Test verwendetes lokales HTTPS-Zertifikat.
+
+Das Kind änderte die letzte Ziffer eines bereits gespeicherten
+Bruchentwurfs und tippte vor Ablauf der 900 Millisekunden auf „Antwort
+prüfen“. Ein temporäres Prüfskript ersetzte erst die erfolgreiche
+API-Antwort durch HTTP 502. Nach mehr als drei Sekunden blieb
+„Gespeicherten Stand laden“ verfügbar. Es gab keinen nachträglichen
+Entwurf und keinen HTTP 409.
+
+Zwei vollständige Wiederholungen zeigten jeweils dreimal „Richtig!“ und
+„Weiter“. Das gelang beim Nachladen, nach dem Kaltstart sowie nach Löschen
+der lokalen Test-App-Daten und erneuter Kinderanmeldung. Die drei
+Lesezugriffe lieferten dieselbe Versuchs-ID. Die [Datenbankprüfung](../backend/tests/test_math_photo_browser.py)
+bestätigte je Lauf einen Schultag, einen Start, eine selbstständig richtige
+Antwort und die sechs ursprünglichen Verbrauchsbelege aus simulierten
+Anbieterantworten. Die zweite Viererrunde blieb unangetastet.
+
+Im ersten Anlauf schlug die Abschlussprüfung nach den drei sichtbaren
+Rückmeldungen fehl. Die genaue Prüfzeile wurde dabei nicht erfasst. Der
+lokale Server bekam in den Wiederholungen mehr Zeit zum Beenden und
+brauchte einmal 11,5 Sekunden, länger als die ursprünglichen zehn.
+Die Störung wurde im lokalen Testaufbau eingespielt. Eine Prüfung
+auf einem physischen Gerät steht aus.
+
 ### Bruchfelder mit geöffneter Android-Tastatur
 
 Am 21.12.2026 lag im Testbuild von `0c466c74` der neu eingeblendete

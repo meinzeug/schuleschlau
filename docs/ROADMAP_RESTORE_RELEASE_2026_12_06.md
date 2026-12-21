@@ -8,6 +8,39 @@ künstliche Releases und, wo genannt, simulierte Dienste. Kein Zugriff auf die
 Produktionsdatenbank, keine Kopie produktiver Sicherungen, kein Deployment
 und kein produktiver Rückweg wurden für diesen Bericht ausgeführt.
 
+## Rückkehr und erneute Aktivierung von +354 am 22.12.2026
+
+Die signierten Builds aus `5526e2f3` und `a041a4b4` liefen zwischen
+dem 21. und 22.12. in drei frischen Ubuntu-24.04-Gästen mit KVM.
+Jeder Gast verwendete ein eigenes Laufwerk, künstliche Daten,
+PostgreSQL 16 mit Schema `0077`, Caddy, API und Worker. Die
+[Uhr des Gasts](#grenzen-der-probe) war vor jedem Wechsel synchronisiert.
+Die Gäste hatten keine Netzwerkkarte. Bei einem früheren Anlauf endete
+die Steuerung in der ersten Phase. Dieser Lauf zählt nicht mit.
+
+| Stand je Gast | Größe der APK in Bytes | Erhaltene Runden | Löschungen im Journal | Bereinigung der Restore-Umgebungen |
+| --- | ---: | ---: | ---: | --- |
+| +353 | 142.724.028 | 2 | 1 | erfolgreich |
+| +354 | 142.724.032 | 3 | 2 | erfolgreich |
+| Zurück auf +353 | 142.724.028 | 4 | 3 | sicher angehalten |
+| Erneut auf +354 | 142.724.032 | 5 | 4 | erfolgreich |
+
+In allen zwölf Phasen stimmten die über HTTPS geladenen APKs, Webbuilds
+und Manifeste mit den geprüften Quellen überein. Der Kinderzugang konnte
+die Runden wieder öffnen. Anonyme Anfragen erhielten HTTP 401. Nach
+jeder verschlüsselten Sicherung löschte der Test eine weitere künstliche
+Heftseite über HTTPS. Das aktuelle authentifizierte Journal entfernte bei
+der Wiederherstellung in eine eigene Datenbank jeweils das noch in der
+Sicherung vorhandene gelöschte Bild. Ein weiteres Bild blieb abrufbar.
+
+Beim Rückwechsel lief die Restore-Umgebung weiterhin auf +354. Die
+Bereinigung hielt an und der Monitor meldete zusätzlich
+`restore_runtime_retention_failed`. Nach erneuter Aktivierung von +354
+blieb nur die durchgehende Warnung
+`restore_journal_completeness_unverified`. Die Bereinigung nach einem
+Rückwechsel, ein unabhängiger Wiederherstellungsort und die vollständige
+Löschhistorie bleiben offen.
+
 ## Rückkehr und erneute Aktivierung von +353 am 21.12.2026
 
 Drei vollständige Proben in frischen Ubuntu-24.04-Gästen mit KVM
