@@ -1362,7 +1362,7 @@ class _SchoolDayScreenState extends State<_SchoolDayContext>
       code: failureCode is String ? failureCode : null,
     );
     final failureHasHomeAction =
-        failed && !technicalFailure && preparation?['can_retry'] != true;
+        failed && !technicalFailure && !canRetryPreparation;
     final unconfirmed = pages.where((page) => page['confirmed'] != true);
     final selectedReview =
         unconfirmed.where((page) => page['id'] == reviewId).firstOrNull ??
@@ -1709,6 +1709,30 @@ class _SchoolDayScreenState extends State<_SchoolDayContext>
     );
   }
 
+  bool get canRetryPreparation {
+    final state = preparation;
+    if (state == null ||
+        state['can_retry'] != true ||
+        state['retry_blocker'] != null) {
+      return false;
+    }
+    if (state['sources_changed'] == true) return true;
+    // A previous access failure needs an explicit, current server check
+    // for the next operation. Older responses can omit the blocker field.
+    return switch (state['error_code']) {
+      'access_changed' =>
+        state.containsKey('retry_blocker') &&
+            switch ((state['phase'], state['retry_kind'])) {
+              ('extract', 'extract') ||
+              ('material_check', 'extract') ||
+              ('material_check', 'package') => true,
+              _ => false,
+            },
+      'quota_exhausted' || 'not_configured' => false,
+      _ => true,
+    };
+  }
+
   Widget childPreparationFailed(BuildContext context) {
     final version = generation, id = day?['id'] as String?;
     final revision = day?['revision'], child = widget.childId;
@@ -1723,7 +1747,10 @@ class _SchoolDayScreenState extends State<_SchoolDayContext>
         preparation?['error'] as String? ??
         day?['last_error'] as String? ??
         error;
-    final isExtract = preparation?['phase'] == 'extract';
+    final isExtract =
+        preparation?['phase'] == 'extract' ||
+        (preparation?['phase'] == 'material_check' &&
+            preparation?['retry_kind'] == 'extract');
     final sourcesChanged = preparation?['sources_changed'] == true;
     final parts = isExtract ? null : packageParts;
     final completed = preparation?['completed_pages'] as int?;
@@ -1731,23 +1758,7 @@ class _SchoolDayScreenState extends State<_SchoolDayContext>
     final blocker = preparation?['retry_blocker'] as Map?;
     final code = blocker?['code'] ?? preparation?['error_code'];
     final blockerMessage = blocker?['message'] as String?;
-    final accessBlocked = const {
-      'quota_exhausted',
-      'access_changed',
-      'not_configured',
-    }.contains(code);
-    // The historic failure is not proof of today's access. The server
-    // emits an explicit null blocker only after evaluating this retry.
-    final photoAccessRestored =
-        isExtract &&
-        code == 'access_changed' &&
-        preparation?['retry_kind'] == 'extract' &&
-        preparation?.containsKey('retry_blocker') == true &&
-        blocker == null;
-    final canRetry =
-        preparation?['can_retry'] == true &&
-        blocker == null &&
-        (sourcesChanged || !accessBlocked || photoAccessRestored);
+    final canRetry = canRetryPreparation;
     final technicalFailure =
         !sourcesChanged &&
         isTechnicalPreparationFailure(
@@ -1772,6 +1783,11 @@ class _SchoolDayScreenState extends State<_SchoolDayContext>
         ? [staleMessage, ?visibleBlocker].join('\n\n')
         : visibleBlocker ??
               switch (code) {
+                'access_changed' when canRetry && !isExtract =>
+                  'Du kannst jetzt die Aufgaben vorbereiten.',
+                'access_changed'
+                    when canRetry && completed == 1 && total == 1 =>
+                  'Die Prüfung deines Fotos steht noch aus.',
                 'quota_exhausted' => 'Neue KI-Inhalte können gerade nicht vorbereitet werden. Mit gespeicherten Aufgaben und Erklärungen kannst du weiterlernen.',
                 'provider_timeout' => 'Die KI hat länger gebraucht als erlaubt. Deine Heftseiten sind da.',
                 'provider_unavailable' => 'Die Verbindung zur Lernhilfe ist gerade unterbrochen. Deine Fotos sind gespeichert.',
@@ -1794,11 +1810,15 @@ class _SchoolDayScreenState extends State<_SchoolDayContext>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         dayStatusCard(
-          eyebrow: 'Deine Fotos sind gespeichert',
+          eyebrow: total == 1
+              ? 'Dein Foto ist gespeichert'
+              : 'Deine Fotos sind gespeichert',
           title: sourcesChanged
               ? 'Eine Heftseite wurde geändert'
               : isExtract
               ? 'Lesen unterbrochen'
+              : canRetry && code == 'access_changed'
+              ? 'Vorbereitung unterbrochen'
               : 'Das hat noch nicht geklappt',
           subtitle: explanation,
 
@@ -1807,7 +1827,7 @@ class _SchoolDayScreenState extends State<_SchoolDayContext>
               : canRetry
               ? retryLabel
               : 'Zur Startseite',
-          status: isExtract && completed != null && total != null
+          status: isExtract && completed != null && total != null && total > 1
               ? Text('$completed von $total Fotos wurden bereits verarbeitet.')
               : parts == null
               ? null

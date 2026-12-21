@@ -542,8 +542,14 @@ def preparation_data(db, day, child=None):
                 can_retry = False
     from .job_failures import generation_availability, message_code
 
-    waiting = next((m for m in source_pages if m.status == "uploaded" and not m.confirmed), None)
-    # Match _advance: OCR first, package only after all sources are confirmed.
+    # A completed OCR can still need its separately reserved image check.
+    # Match _advance: check that reading before processing the next upload.
+    from .material_review import pending_day_check
+
+    check = None
+    if can_retry and current == state.get("sources") and state.get("day_revision") == day.revision:
+        check = pending_day_check(db, day, state, job)
+    waiting = check or next((m for m in source_pages if m.status == "uploaded" and not m.confirmed), None)
     # Reviewing saved OCR is cost-free and must remain possible at any budget.
     retry_kind = "extract" if waiting else "package" if source_pages and all(m.confirmed for m in source_pages) else None
     routing_features = None
@@ -555,6 +561,7 @@ def preparation_data(db, day, child=None):
         next_sources = [waiting] if waiting else source_pages
         routing_features = {
             "errors": 0, "uncertain": 0,
+            "transcription_review": check is not None,
             "extraction_failed": extraction_failed(db, child.id, waiting.id) if waiting else False,
             "poor_image": any(poor_image(m) for m in next_sources),
             "sources_known": bool(next_sources), "source_count": len(next_sources),
@@ -624,18 +631,24 @@ def submit(db, p, day, child, key, *, learning_entry_enabled=False):
     from .material_review import origin
 
     review_origin = origin(db, p, child)
-    policy_changed = bool(review_origin and state.get("review_origin") != review_origin)
     same = state.get("sources") == snapshot and state.get("day_revision") == day.revision
     old_job = db.get(Job, state.get("job_id")) if state.get("job_id") else None
     status = "failed" if state.get("status") == "processing" and old_job and old_job.status == "failed" else state.get("status")
+    prior_origin = state.get("review_origin")
     completed_review = status == "needs_review" and all(m.confirmed for m in source_pages)
-    if previous or (
-        same
-        and not completed_review
-        and not policy_changed
-        and status in ("processing", "needs_review", "needs_photo", "ready", "saved")
-    ):
+    if previous:
         return
+    if same and not completed_review and status in ("processing", "needs_review", "needs_photo", "ready", "saved"):
+        if not review_origin or prior_origin == review_origin:
+            return
+        # A second device cannot take over a processing run between job commits.
+        # Once the worker has stopped it, an explicit retry can bind a new session.
+        if status == "processing":
+            raise HTTPException(409, "Für dich wird gerade noch etwas vorbereitet. Bitte kurz warten.")
+        # A new session alone is not a change to the review policy of a finished day.
+        if (status in ("ready", "saved") and isinstance(prior_origin, dict)
+                and all(prior_origin.get(key) == review_origin[key] for key in ("version", "policy_revision", "family_id"))):
+            return
     if db.scalar(select(Job.id).where(Job.child_id == child.id, Job.status.in_(ACTIVE))):
         raise HTTPException(409, "Für dich wird gerade noch etwas vorbereitet. Bitte kurz warten.")
     repair = None

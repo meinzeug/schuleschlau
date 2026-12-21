@@ -128,6 +128,71 @@ ihre Antwort und 87 Sekunden Lernzeit. Der Test umfasst weder den
 Fotoimport noch einen kostenpflichtigen Aufruf oder eine manuell gewählte
 neue Übung.
 
+### Nach der Abmeldung eine Fotoabgabe fortsetzen · 21.12.2026
+
+Beim Abmelden endet die Berechtigung für die laufende Vorbereitung.
+Wurde vorher ein Schritt gespeichert, bleibt sein Ergebnis erhalten.
+In 1.38.196+351 fehlte nach erneuter Anmeldung in zwei Fällen der Weg
+weiter. Vor der Gegenprüfung meldete die API keinen nächsten Schritt.
+Vor der ersten Aufgabenrunde erkannte Flutter die Freigabe nicht.
+
+Der [Test](../backend/tests/test_photo_logout_resume.py) verwendet ein
+künstliches Mathefoto. Die Abgabe und das Abmelden erfolgen über die
+Kinder-API. Der Worker hält an, bevor er den nächsten Auftrag reserviert.
+In einem frischen [Chrome-Fenster](../qa/seven_day_browser.mjs) meldet sich
+das Kind wieder an, öffnet denselben Schultag und lädt ihn neu. Bis hierhin
+bleibt die Anmeldung der einzige Schreibzugriff des Browsers.
+
+- Nach der ersten Lesung prüft die API, ob die gespeicherte Abschrift
+  genau zu dieser Seite, ihrer Revision und dem Auftrag gehört. Bei
+  automatischer Seitenprüfung berücksichtigt die Zugangskontrolle die
+  Route für die Gegenprüfung. Bei 390 Pixeln geht es mit „Lesen fortsetzen“
+  weiter.
+- Nach der erfolgreichen Gegenprüfung führt „Erneut vorbereiten“ bei
+  1280 Pixeln direkt zur Aufgabenplanung. Das Foto wird kein weiteres Mal
+  gelesen.
+
+Die alte Sitzung bleibt widerrufen. Erst ein ausdrückliches Absenden über
+die neue Sitzung startet die Fortsetzung. Der API-Test prüft zusätzlich
+gesperrten Zugang und einen wiederholten Auftrag mit demselben Schlüssel.
+Pro Fall bleiben zwei simulierte Bildlesungen und ein lokaler Paketauftrag
+mit jeweils einer Abrechnung. Die einzige Runde bleibt ungestartet, ohne
+Antworten und ohne Lernzeit. Damit ist die Wiederaufnahme zwischen zwei
+gespeicherten Schritten geprüft. Die Qualität echter Fotoerkennung und die
+Wiederaufnahme während eines laufenden Anbieteraufrufs sind gesonderte Fragen.
+
+Öffnen zwei Kindersitzungen denselben unterbrochenen Stand, bleibt der
+erste ausdrücklich gestartete Auftrag an seine Sitzung gebunden. Die
+zweite Sitzung kann ihn auch in der Lücke zwischen einem gespeicherten
+Ergebnis und dem nächsten Arbeitsschritt nicht übernehmen. Trifft ihr
+Tipp erst nach Fertigstellung ein, bleiben Status, Revision, Lernplan und
+Auftragskennung unverändert. Eine andere Sitzung allein ändert die
+Einstellung zur Seitenprüfung nicht. Der getrennte Fall einer echten
+Umstellung von manueller auf automatische Prüfung bleibt ausdrücklich
+[getestet](../backend/tests/test_material_auto_review.py).
+
+#### Getrennter Android-Versuch
+
+Auf dem Stand `57f5f191` liefen beide Unterbrechungen zusätzlich in der
+[Android-Testapp](../app/qa/fraction_device_main.dart) 1.38.197+352.
+Der Pixel-6-Emulator verwendete Android 15 (API 35), Google APIs x86_64
+Revision 9, 1080 × 2400 Pixel bei 420 dpi, Google-Play-Dienste 24.23.35
+und Gboard 14.2.09. Das Emulatorprogramm 37.2.13.0 und das Systemabbild
+weichen von den [Projektversionen](../toolchain.json) 37.2.12 und 7 ab.
+Die Debug-App lief im getrennten Paket `de.dorfspy.schulpilot.updateprobe`
+über ADB-Portweiterleitung, lokales HTTPS mit Caddy 2.6.2 und eine
+eigene SQLite-Testdatenbank je Durchlauf.
+
+Nach „Status ansehen“ wurde die App vor dem Fortsetzen beendet und kalt
+gestartet. Die Kindersitzung blieb gültig. Beim zweiten Öffnen war jeweils
+derselbe Schritt sichtbar. Erst der Tipp auf „Lesen fortsetzen“ oder
+„Erneut vorbereiten“ sendete einen Vorbereitungsauftrag. Der Lernweg
+zeigte in beiden Fällen „0 von 2 Aufgaben bearbeitet“. Die Datenbank
+bestätigte je eine ungestartete Runde, zwei simulierte Bildlesungen und
+einen lokalen Paketauftrag. Die Prüfung mit zwei gleichzeitig angemeldeten
+Geräten erfolgte separat über die API. Physische Hardware, echte KI und
+eine Auslieferung über Google Play waren nicht Teil des Versuchs.
+
 ### Weitere Nachweise und Grenzen
 
 Zwischenstand: Für neue abgeschlossene Schultag-Vorbereitungen ist ein

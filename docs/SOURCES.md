@@ -51,6 +51,20 @@ Die [PostgreSQL-Prüfung](../scripts/check_postgres_ci_results.py) verlangt
 beide Abbruchstellen. Testaufbau und Grenzen stehen im
 [Plan für automatische Heftrunden](AUTO_ROUND_PLAN_2026_11_28.md).
 
+## 21.12.2026 · Fotoabgabe nach erneuter Anmeldung
+
+Die [Statusabfrage](../backend/schulpilot/school_preparation.py) verwendet
+die [gespeicherte erste Lesung](../backend/schulpilot/material_review.py).
+Die [Flutter-Ansicht](../app/lib/school_day_screen.dart) wertet die
+aktuelle Entscheidung über die Fortsetzung aus. [Reproduktion und Grenzen](AUTO_ROUND_PLAN_2026_11_28.md)
+mit dem lokalen Webbuild 1.38.196+351 aus `6bf28301` und dem
+Entwicklungsstand 1.38.197+352, Flutter 3.47.7 und Chrome 159.0.8154.112.
+[API und Browser](../backend/tests/test_photo_logout_resume.py) verwenden nur
+synthetische Eingaben und simulierte Bildlesungen.
+Die [Android-Probe](AUTO_ROUND_PLAN_2026_11_28.md#getrennter-android-versuch)
+verwendete den getrennten Debug-Einstieg aus `57f5f191`. Der spätere Schutz
+vor einer verspäteten zweiten Kindersitzung wurde über die API geprüft.
+
 ## 20.12.2026 · Angehaltene Einzelheft-Runde im Kinderzugang
 
 Der [isolierte Test](../backend/tests/test_notebook_local_browser.py)
