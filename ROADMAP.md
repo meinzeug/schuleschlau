@@ -35,6 +35,15 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
   besitzen eigene Pläne. Diese Ausnahmen sind in den
   [Lernvorgaben](docs/SUBJECT_ROUND_COUNTS.md) benannt; der Hauptpunkt bleibt offen.
 
+  - [x] **Mathematik vom Einstieg bis zur automatischen Folgeetappe prüfen.**
+    Am 21.12.2026 prüfte Codex zwei künstliche, bestätigte Heftseiten
+    zum Erweitern von Brüchen. Bei jeder Elternvorgabe von zwei bis fünf
+    Aufgaben hatten beide Runden die gewünschte Länge. Nach erneuter
+    Anmeldung blieb die Rückmeldung zur ersten Antwort erhalten. Die
+    Folgeetappe war noch ungestartet und wies auf die spätere Übung hin.
+    Zwei fehlerhafte Ausgaben führten zu keiner Ersatzrunde.
+    [Testablauf und Grenzen der Simulation](docs/SUBJECT_ROUND_COUNTS.md#zwei-heftseiten-zum-erweitern-von-brüchen)
+
   - [x] **Längere Fotosynthese-Folgerunden aus Einzelbelegen planen.**
     Der isolierte Planer findet je nach bestätigter Seite genau drei, vier
     oder fünf Aufgaben zu unterschiedlichen Aussagen: Lichtaufnahme,

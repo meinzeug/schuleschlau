@@ -1,3 +1,14 @@
+## 21.12.2026 · Mathe-Einstieg und automatische Folgeetappe
+
+[Sechs künstliche Fälle](../backend/tests/test_math_automatic_counts.py)
+prüfen auf dem Stand von `f9987e38` alle vier Fachvorgaben und zwei
+fehlerhafte Ausgaben mit simuliertem HTTP-Transport. Die Beispiele stammen
+aus den [bestehenden Bruchtests](../backend/tests/test_package_fraction_plan_groundwork.py).
+Lokal bestanden mit den Lernweg-, Paket- und Rückmeldungstests 169 Fälle
+auf PostgreSQL 16. SQLite bestand 163 und übersprang die sechs Prüfungen
+der Zeilensperren.
+[Ablauf, Beobachtungen und Grenzen](SUBJECT_ROUND_COUNTS.md#zwei-heftseiten-zum-erweitern-von-brüchen).
+
 ## 21.12.2026 · Getrennte Browserprüfungen in der CI
 
 Im [ersten Versuch von 50725668059](https://github.com/meinzeug/schuleschlau/actions/runs/50725668059/job/156527799827)

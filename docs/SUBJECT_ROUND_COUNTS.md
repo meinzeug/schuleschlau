@@ -158,6 +158,39 @@ sind damit nicht abgenommen. Die optionalen Tests unter
 `test_subject_counts_real_ai_optin.py` laufen nicht ohne ausdrücklichen Opt-in,
 nur mit fest definiertem künstlichem Material und isolierter Testdatenbank.
 
+### Zwei Heftseiten zum Erweitern von Brüchen
+
+Am 21.12.2026 prüfte Codex auf dem Produktstand von `f9987e38` den
+[Weg von zwei bestätigten Seiten zur Folgeetappe](../backend/tests/test_math_automatic_counts.py).
+Beide künstlichen Seiten belegen dieselbe Rechenregel an verschiedenen
+Beispielen. Damit reicht der Stoff nach der normalen Planung für einen
+gemeinsamen Einstieg und eine weitere Etappe. Im früheren Versuch mit
+einer kurzen Seite war nur der Einstieg vorgesehen.
+
+Für jede Vorgabe von zwei bis fünf Aufgaben speicherte das Elternkonto
+die Fachzahl einmal über die API. Das Kind gab die Seiten zusammen ab.
+Der Worker rief die beiden regulären Adapter mit simulierten HTTP-Antworten
+auf. Je ein Auftrag und ein Verbrauchsbeleg gehörten zum Paket und zur
+Folgeetappe. Die Folgeetappe enthielt neue Kombinationen aus Zähler,
+Nenner und Faktor. Beide Runden verwiesen auf die passenden Seitenrevisionen.
+Vor dem Start gab es keine Antwort und keine Lernzeit.
+
+Nach einer richtigen Antwort im Einstieg zeigte eine neue Kindersitzung
+dieselbe Rückmeldung und genau eine bearbeitete Aufgabe. Die Folgeetappe
+blieb ungestartet. Ihr Hinweis auf die zwischenzeitliche Übung war gesetzt.
+Das Öffnen erzeugte keine weiteren Aufträge.
+
+Zwei weitere Fälle verlangten fünf Aufgaben. Einmal lieferte die Simulation
+nur vier. Ein anderes Mal verdoppelte sie Zähler und Nenner der geforderten
+Lösung. Der Wert blieb gleich, die verlangte Erweiterung war falsch.
+Beide Antworten wurden verworfen. Der Einstieg blieb erhalten und der
+fehlgeschlagene Auftrag jeweils einmal abgerechnet. Auch weitere
+Worker-Durchläufe erzeugten keine Ersatzrunde.
+
+Die Prüfung beginnt mit gespeicherten Abschriften und endet an der API.
+Fotoerkennung, tatsächliche Anbieterleistung und Gerätebedienung sind
+gesondert nachzuweisen.
+
 ### Mobiler Elternbrowser
 
 Ein gezielter Chromium-Test bei 390 Pixeln setzte in der Elternansicht
