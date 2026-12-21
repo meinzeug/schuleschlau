@@ -12,6 +12,18 @@ Die [Rückkehrprobe](ROADMAP_RESTORE_RELEASE_2026_12_06.md) verwendete
 Ubuntu 24.04 mit KVM, PostgreSQL 16 und den
 [Aktivierer](../deploy/activate.py) aus demselben Commit.
 
+## 21.12.2026 · Künstlicher Fotomonat in Chrome
+
+[30 Tagesbelege](MONTH_REGRESSION_2026_11_25.md) mit
+[Browserablauf](../qa/photo_school_day.mjs),
+[isolierter Familie](../backend/tests/test_photo_month_browser.py),
+[Testuhr und simulierten Antworten](../backend/tests/test_thirty_school_days.py)
+und [Auswertung](../qa/run_photo_browser_month.py).
+Produktstand `a5667e9b`, Web 1.38.197+352, Flutter 3.47.7, Dart 3.13.5,
+Chrome 159.0.8154.112, Node 22.23.1 und Python 3.12.3.
+Der lokal geprüfte JavaScript-Build ist am SHA-256-Präfix
+`12cf24068bfadb37570d` von `main.dart.js` zu erkennen.
+
 ## 21.12.2026 · Fehlgeschlagene Gegenprüfung über Mitternacht
 
 Im [Lauf auf main](https://github.com/meinzeug/schuleschlau/actions/runs/50690565422/job/156416642009)
