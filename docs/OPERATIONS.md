@@ -25,6 +25,15 @@ zusammen. Ein fehlgeschlagener Prozess, ein Fall in der falschen Gruppe,
 ein Duplikat oder ein fehlender oder übersprungener Fall verhindert die
 Freigabe. Die Zeitgrenze bleibt unverändert.
 
+Der [Mathe-Fototest](../backend/tests/test_math_photo_browser.py) setzt
+die Uhr im isolierten Backend auf 12 Uhr UTC. Seine künstlichen Preis-
+und Modellfreigaben müssen dieselbe Uhr lesen. Im [Lauf vom 21.12.2026](https://github.com/meinzeug/schuleschlau/actions/runs/50811614753/job/156810933060)
+stoppte die Fotoabgabe. Lokal ließ sich der Fehler nach 12:05 Uhr UTC
+wiederholen. Die Freigaben trugen dann eine um mehr als fünf Minuten
+vorausliegende Uhrzeit. Der [Regressionstest](../backend/tests/test_model_routing.py)
+belegt, dass die Routenprüfung weiterhin Zeitstempel ablehnt, die mehr
+als fünf Minuten in der Zukunft liegen oder älter als 31 Tage sind.
+
 Lokal nach dem Webbuild und der Installation der Testabhängigkeiten
 aus dem Projektstamm ausführen. Ohne `--parallel` laufen dieselben
 Tests nacheinander. Beide Varianten benötigen ausschließlich künstliche
