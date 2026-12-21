@@ -12,6 +12,15 @@ Die [Rückkehrprobe](ROADMAP_RESTORE_RELEASE_2026_12_06.md) verwendete
 Ubuntu 24.04 mit KVM, PostgreSQL 16 und den
 [Aktivierer](../deploy/activate.py) aus demselben Commit.
 
+## 21.12.2026 · Lernreise vor dem Versand prüfen
+
+Ausgangsstand `a5667e9b`. [Worker](../backend/schulpilot/study_path.py),
+[Prüfung der ursprünglichen Sitzung](../backend/schulpilot/study_authority.py),
+[Änderungen während der Vorbereitung](../backend/tests/test_study_authority.py)
+und [unterbrochener Auftrag](../backend/tests/test_auto_stage_worker_interruption.py).
+Der [PostgreSQL-Abgleich](../scripts/check_postgres_ci_results.py) verlangt
+alle 15 zusätzlichen Fälle. Sämtliche Anbieterantworten sind simuliert.
+
 ## 21.12.2026 · Fehlgeschlagene Gegenprüfung über Mitternacht
 
 Im [Lauf auf main](https://github.com/meinzeug/schuleschlau/actions/runs/50690565422/job/156416642009)

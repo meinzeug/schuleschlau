@@ -159,6 +159,13 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
   vorbereitung angepasst; Lernbeginn und weitere Antworten bleiben bewusst.
   [Architektur, Reihenfolge und offene Abnahme](docs/AUTO_ROUND_PLAN_2026_11_28.md).
 
+  - [x] **Lernreise nach dem Zusammenstellen der Aufgaben erneut prüfen.**
+    Bei einer zwischenzeitlichen Abmeldung, geänderten Quelle oder
+    entfallenen Freigabe müssen manuell und automatisch angeforderte
+    Etappen vor dem Anbieteraufruf anhalten. Bereits als unterbrochen
+    verbuchte Aufträge behalten ihre Kostenreserve.
+    [Prüfungen und verbleibendes Zeitfenster](docs/AUTOMATIC_EVIDENCE_OBSERVATION.md)
+
   - [x] **Abbruch während der Fotoerkennung und Gegenprüfung abfangen.**
     Der [Prozesstest](backend/tests/test_photo_worker_process_restart.py)
     beendet den Worker während der ersten oder zweiten simulierten Lesung.
