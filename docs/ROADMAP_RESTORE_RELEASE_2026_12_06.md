@@ -8,6 +8,46 @@ künstliche Releases und, wo genannt, simulierte Dienste. Kein Zugriff auf die
 Produktionsdatenbank, keine Kopie produktiver Sicherungen, kein Deployment
 und kein produktiver Rückweg wurden für diesen Bericht ausgeführt.
 
+## Rückkehr und erneute Aktivierung von +351 am 21.12.2026
+
+Drei vollständige Läufe in getrennten Ubuntu-24.04-Gästen verwendeten die
+Webdateien und signierten Direct-APKs aus `92754e92` und `6bf28301`. Der
+erste Stand entsprach der öffentlichen Version vor der Freigabe. Für den
+zweiten Stand hatte der Gast eine eigene Release-ID. Alle Läufe prüften
+die ersten drei Schritte, der dritte Lauf zusätzlich den vierten.
+
+| Phase | Direct-APK in Bytes | Erhaltene Runden | Probelauf für die Restore-Umgebungen |
+| --- | ---: | ---: | --- |
+| 1.38.195+350 | 142.707.640 | 1 | erfolgreich |
+| 1.38.196+351 | 142.707.644 | 2 | erfolgreich |
+| Zurück auf +350 | 142.707.640 | 3 | abweichende Quelle abgewiesen |
+| Erneut auf +351 | 142.707.644 | 4 | erfolgreich, kein Löschkandidat |
+
+In jeder Phase blieb das Schema bei `0077`. Über HTTPS auf Loopback wurden
+Web-Einstieg, Skripte, Version, Manifest und vollständiger APK-Download
+abgeglichen. Die regulären API- und Worker-Dienste liefen aus dem jeweiligen
+Release. Alle künstlichen Runden waren angemeldet erreichbar und anonym
+gesperrt. Der Aktivierer lief mit unveränderter Startfrist.
+
+Nach dem kompatiblen Rückwechsel blieb die neuere Restore-Umgebung aktiv.
+Im dritten Gast verweigerte auch `prune_restore_runtimes.py --apply` die
+abweichende Quelle mit Exit 2. Beide Umgebungen blieben erhalten und die
+Release-Sperre war frei. Nach erneuter Aktivierung des bereits geprüften
++351-Stands ohne Rollback-Option stimmten Anwendung und Restore-Umgebung
+wieder überein. Erst der anschließende Start von
+`schulpilot-restore-retention.service` bestätigte die erfolgreiche Prüfung
+des Dienstes. Das ist kein allgemeiner Nachweis für eine sichere
+Bereinigung während eines Rückwechsels.
+
+Die Gäste hatten nur Loopback und keine bestätigte Zeitsynchronisation.
+In zwei Gästen bestätigte das Dienstjournal den fehlenden Restore-Bericht
+als Grund für den Stopp der **Backup**-Bereinigung. Die Netzwerkwartezeit
+lief ab. Der Monitor meldete `backup_stale`, `restore_rehearsal_missing`
+und `disk_space`. Zwei weitere Starts endeten bereits beim Einrichten des
+Gasts. Alle Versuche verwendeten temporäre Gaststeuerung und künstliche
+Daten. Die getrennte technische Wiederherstellungsprobe auf dem Server
+ist im [Produktionsstand](STATUS.md) dokumentiert.
+
 ## Rückwegprobe mit dem Live-Versionspaar am 20.12.2026
 
 Zwei getrennte Ubuntu-24.04-Gäste unter QEMU 8.2.2 mit KVM durchliefen

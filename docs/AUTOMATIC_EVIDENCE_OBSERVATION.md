@@ -132,6 +132,38 @@ PostgreSQL-Fälle decken Pause und das Anzeigen passender Lerntipps ab; eine
 widerrufene Sitzung speichert weder Aktionsmarker noch Pause. Andere
 Endpunkte und die vollständige Evidenzversion bleiben separat zu prüfen.
 
+## Lernreise direkt vor dem Anbieteraufruf erneut prüfen
+
+Bei einer manuell angeforderten oder automatisch vorbereiteten Etappe
+kann sich der Zugang ändern, während der Worker den bestätigten Stoff
+und die bisherigen Fragen zusammenstellt. Die erste Prüfung in
+`study_path.process` bleibt bestehen. Vor dem Aufruf liest der Worker
+den laufenden Auftrag in einer neuen Datenbanktransaktion und vergleicht
+ihn mit dem anfangs geladenen Auftrag. Er prüft die ursprüngliche
+Sitzung, die Familienberechtigung, Quellen, Lernplanung, Tarif,
+Reservierung, Modellroute, Notfallstopp und Datenschutzfreigabe erneut.
+Die Transaktion endet vor dem externen Aufruf. Die Prüfungen vor dem
+Speichern der neuen Runde bleiben bestehen.
+
+Die [Prüfung der Lernreise](../backend/tests/test_study_authority.py)
+speichert während der Vorbereitung jeweils eine Änderung in einer zweiten
+Transaktion. Sie umfasst Abmeldung, abgelaufenen Familienzugang,
+Quellenkorrektur, weggefallenen Tarif, geänderte Anbieterrevision,
+Notfallstopp und entzogene Datenschutzfreigabe. Der Test verlangt für
+beide Arten der Vorbereitung null Aufrufe, keine neue Runde und genau
+eine Abrechnung als `failed_not_sent` mit null Kosten.
+
+Hat die [Auftragsüberwachung](../backend/tests/test_auto_stage_worker_interruption.py)
+den laufenden Auftrag inzwischen wegen Zeitüberschreitung beendet, bleibt
+die vorherige Buchung `failed_unknown` mit voller Reserve erhalten.
+Die wiederholte Verarbeitung darf weder erneut abrechnen noch einen
+Versand auslösen. Bestehende Antworten bleiben gespeichert.
+
+Die Prüfung erkennt bereits gespeicherte Änderungen. Zwischen der letzten
+Datenbankabfrage und dem Transport bleibt ein Zeitfenster. Eine erst
+während des Aufrufs entzogene Berechtigung kann die Übermittlung nicht
+rückgängig machen. Die tatsächliche Nutzung bleibt abrechenbar.
+
 ## Für einen belastbaren Versionszähler noch abzudecken
 
 Die zwei Beobachtungen vor dem Anbieteraufruf umfassen nun auch die
@@ -239,6 +271,57 @@ atomare Aktualitätsgarantie und ersetzt keinen Versionszähler.
 
 ## Vorsichtiger Hinweis vor einer Runde
 
+### Kinderansicht auf zwei Geräten am 21.12.2026
+
+Der [Browsertest](../qa/notebook_local_browser.mjs) öffnet zwei automatisch
+vorbereitete Etappen mit jeweils fünf Aufgaben im selben Fach. Beide
+entstehen mit simulierten Anbieterantworten. Beim ersten Öffnen gibt es
+keinen Hinweis. Das Kind startet bei 390 × 900 Pixeln die erste Runde,
+beantwortet eine Frage und lädt die Seite erneut. Beim Öffnen der zweiten
+Runde erscheint der Hinweis auf einen möglicherweise geänderten Lernstand.
+Auch nach einer neuen Anmeldung bei 1280 × 900 Pixeln passt er in den
+sichtbaren Bereich. Die zweite Runde bleibt ungestartet. Der erste
+Antwortversuch und die ältere Übung mit 87 Sekunden bleiben erhalten.
+Der [Datenbankvergleich](../backend/tests/test_notebook_local_browser.py)
+umfasst Aufträge, Reservierungen und Verbrauchszähler.
+
+Eine zusätzliche Geräteprobe mit demselben künstlichen Aufbau ließ die
+zweite Runde schon **vor** der Webantwort auf einem Android-Emulator
+geöffnet. Auf dem Stand `cf698abd` erschien der kurze Hinweis beim
+anschließenden Start über den Schaltflächen „Erst selbst probieren“ und
+„Hilfe“. Beide waren zeitweise verdeckt. Das war auch im
+[Widgettest](../app/test/prepared_round_notice_test.dart) bei 390 × 844
+Pixeln mit einfacher und 1,8-facher Schriftgröße reproduzierbar.
+
+Der [Aufgabenraum](../app/lib/unit_screen.dart) zeigt eine erstmals beim
+Start erkannte Änderung jetzt im scrollbaren Inhalt. Der Hinweis bleibt
+über die bisherige Einblenddauer hinaus lesbar. Die nächste Aktion oder
+das Neuladen räumt ihn weg. Ein bereits vor dem Start angezeigter Hinweis
+erscheint beim Start kein zweites Mal. Die Aussage bleibt vorsichtig.
+
+Beim erneuten Versuch blieb „Weltraum 2“ nach dem Öffnen auf Android
+ungestartet. Chrome speicherte in „Weltraum 1“ eine Antwort und öffnete
+die zweite Runde in beiden Breiten. Erst der Tipp auf „Einheit starten“
+in der weiterhin offenen Android-Ansicht löste dort einen Start aus.
+Im Bildschirmbild waren der Hinweis oberhalb des Einstiegs, die Hauptaktion
+und „Hilfe“ gleichzeitig sichtbar. Das Hilfemenü ließ sich öffnen und über
+„Zurück zur Aufgabe“ schließen. Der gespeicherte Versuch der ersten Runde
+blieb unverändert. Die zweite Runde enthielt keine Antwort. Es blieb bei
+zwei simulierten Anfragen, zwei abgeschlossenen Aufträgen und ihren
+ursprünglichen Verbrauchsbelegen.
+
+Die lokale Geräteprobe lief mit der separaten Debug-App
+`de.dorfspy.schulpilot.updateprobe`, SQLite, Caddy 2.6.2 über lokales HTTPS
+und ADB-Portweiterleitung. Das virtuelle Pixel 6 verwendete Android 15,
+API 35, Google APIs x86_64 Revision 9 und 1080 × 2400 Pixel bei 420 dpi.
+Emulator 37.2.13.0 und Image-Revision 9 weichen von den Projektvorgaben
+37.2.12 und 7 ab. Ein Emulatorstart stürzte vor der Installation ab.
+Der erfolgreiche Durchlauf verwendete ein neues virtuelles Gerät.
+Diese Beobachtung gilt weder als Hardwareabnahme noch als Nachweis
+eines echten Anbieteraufrufs.
+
+### Bedeutung und Grenzen des Hinweises
+
 Nur im Kinderzugang einer noch nicht begonnenen, unbeantworteten automatischen
 Etappe mit eindeutig zuordenbarem abgeschlossenem Auftrag zeigt ein erkannter
 Markerunterschied einen vorsichtigen Hinweis. Er blockiert den Start nicht;
@@ -260,7 +343,7 @@ Geräte bleibt bestehen. Das ist keine Abnahme aller Schreibaktionen.
 Beim ausdrücklichen Start wird der private Marker für eine noch nicht
 begonnene Runde direkt vor deren Aktivierung erneut beobachtet. Wenn erst nach
 dem Öffnen der Rundenansicht eine Änderung erkennbar wurde, meldet die App sie
-kurz und lässt das Kind fortfahren. Der Start löst keine neue KI-Erzeugung aus.
+im Aufgabenraum und lässt das Kind fortfahren. Der Start löst keine neue KI-Erzeugung aus.
 Eine PostgreSQL-Prüfung lässt zwischen Ansicht und Startbeobachtung eine andere
 Transaktion eine Antwort speichern. Dies belegt diesen konkreten Fall, keine
 Atomarität: Eine spätere Änderung nach der Beobachtung kann weiterhin

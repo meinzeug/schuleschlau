@@ -31,6 +31,10 @@ REQUIRED_LIFECYCLE_TESTS = {
      f"test_photo_worker_kill_excludes_page_without_retry[{stage}]")
     for stage in ("first", "countercheck")
 } | {
+    ("backend.tests.test_photo_logout_resume",
+     f"test_logout_needs_current_access_and_one_explicit_submission[{stage}]")
+    for stage in ("before-countercheck", "before-package")
+} | {
     ("backend.tests.test_restore_push_consent", "test_postgresql_backup_0046_real_migration_and_restore"),
     ("backend.tests.test_nonfinite_attempt_time",
      "test_affected_round_stays_readable_with_unknown_attempt_and_assessment_times[nan]"),
@@ -118,6 +122,12 @@ REQUIRED_LIFECYCLE_TESTS = {
 } | {
     ("backend.tests.test_coaching_stages", f"test_waiting_coach_practice_rechecks_revoked_session[{replay}]")
     for replay in (False, True)
+} | {
+    ("backend.tests.test_auto_stage_worker_interruption", "test_reaped_automatic_stage_stops_before_transport"),
+} | {
+    ("backend.tests.test_study_authority", f"test_revalidate_after_stage_payload_assembly[{change}-{mode}]")
+    for mode in ("manual", "automatic")
+    for change in ("logout", "family", "source", "access", "provider", "stop", "consent")
 } | {
     ("backend.tests.test_study_path", f"test_waiting_study_path_writer_rechecks_access[{access}-{route}]")
     for access in ("revoked", "expired")

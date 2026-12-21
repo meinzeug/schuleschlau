@@ -36,7 +36,7 @@ async function expectFile(path) {
   }
   throw new Error('Simulated test worker did not finish in time');
 }
-let phase = 'setup', page, readyUnit;
+let phase = 'setup', page, readyUnit, reopenedAttempt;
 let startRequests=0, confirmRequests=0;
 const mixedPackages=[];
 const mixedAnswers = new Map();
@@ -51,6 +51,23 @@ let previewOpenCheck=false, previewWriteCount=0;
 try {
   const uploads = [];
   const prepared = [];
+  async function reopenFirstAnswer(width,answerPath,attempt) {
+    await page.close();
+    page=await ctx.newPage();
+    await page.setViewportSize({width,height:844});
+    const path='/api/units/'+readyUnit;
+    const opened=page.waitForResponse(r=>r.request().method()==='GET' && new URL(r.url()).pathname===path);
+    opened.catch(()=>{});
+    await open('/unit/'+readyUnit);
+    const reopened=await (await opened).json();
+    assert.match(attempt,/^[a-f0-9]{32}$/);
+    assert.equal(reopened.pending_feedback.attempt_id,attempt);
+    assert.deepEqual(reopened.questions.flatMap(q=>q.attempts.map(a=>a.id)),[attempt]);
+    await reveal(page.getByText('Richtig!',{exact:true}));
+    await reveal(page.getByRole('button',{name:'Weiter',exact:true}));
+    assert.equal(mixedAnswers.get(answerPath).length,1);
+    return reopened.pending_feedback.attempt_id;
+  }
   async function answerPrivateRound(initial) {
     const unit = await (await initial).json();
     assert.equal(unit.status,'not_started');
@@ -78,18 +95,7 @@ try {
     await reveal(page.getByText('Richtig!',{exact:true}));
     phase='private-round-reopen';
     for (const width of [390,1280]) {
-      await page.close();
-      page=await ctx.newPage();
-      await page.setViewportSize({width,height:844});
-      const opened=page.waitForResponse(r=>r.request().method()==='GET' && new URL(r.url()).pathname===path);
-      opened.catch(()=>{});
-      await open('/unit/'+readyUnit);
-      const reopened=await (await opened).json();
-      assert.equal(reopened.pending_feedback.attempt_id,saved.result.attempt_id);
-      assert.deepEqual(reopened.questions.flatMap(q=>q.attempts.map(a=>a.id)),[saved.result.attempt_id]);
-      await reveal(page.getByText('Richtig!',{exact:true}));
-      await reveal(button('Weiter'));
-      assert.equal(mixedAnswers.get(answerPath).length,1);
+      await reopenFirstAnswer(width,answerPath,saved.result.attempt_id);
       await page.screenshot({path:screens+'/private-round-reopened-'+width+'.png'});
     }
   }
@@ -122,7 +128,15 @@ try {
     const [numerator,denominator]=prior.answer.split('/');
     await type('Zähler',numerator);
     await type('Nenner',denominator);
-    assert.equal((await sendAnswer(prior,prior.answer)).outcome,'correct');
+    const priorResult=await sendAnswer(prior,prior.answer);
+    assert.equal(priorResult.outcome,'correct');
+    if (staleSource) {
+      phase='mixed-answer-reopen-corrected-source';
+      await reveal(page.getByText('Richtig!',{exact:true}));
+      const path='/api/units/'+readyUnit+'/questions/'+prior.id+'/answer';
+      reopenedAttempt=await reopenFirstAnswer(1280,path,priorResult.attempt_id);
+      return;
+    }
     await tap(button('Weiter'));
     phase='mixed-answer-transition';
     const bridge=button('Erklärung ansehen');
@@ -437,7 +451,11 @@ try {
     await tap(selectPhotos);
     await (await picker).setFiles(photos[width === 390 ? 0 : 1]);
     phase='crop-'+width;
-    await tap(page.getByRole('button',{name:`Foto ${width === 390 ? 1 : 2} bearbeiten`,exact:true}));
+    // The local draft can appear while Flutter is still saving it. Wait for
+    // the enabled control before scrolling or sending a single pointer click.
+    const editPhoto=page.getByRole('button',{name:`Foto ${width === 390 ? 1 : 2} bearbeiten`,exact:true,disabled:false});
+    await editPhoto.waitFor({state:'visible',timeout:20000});
+    await tap(editPhoto);
     await page.getByRole('button',{name:'Foto übernehmen',exact:true}).waitFor({timeout:30000});
     await tap(page.getByRole('button',{name:'Foto übernehmen',exact:true}));
     await page.getByRole('button',{name:'Fotos abgeben',exact:true}).waitFor({timeout:30000});
@@ -531,7 +549,7 @@ try {
     if (privatePilot) {
       const notice = /Diese Vorbereitung ist für dein Konto gerade nicht freigeschaltet/;
       await reveal(page.getByLabel(notice).or(page.getByText(notice)));
-      assert.equal(await page.getByRole('button',{name:'Lesen fortsetzen',exact:true}).count(),0);
+      assert.equal(await page.getByRole('button',{name:/Lesen fortsetzen|Erneut vorbereiten/}).count(),0);
     }
     if (pendingReopen || privatePilot) {
       // No page can poll the API while the server processes the upload.
@@ -662,8 +680,10 @@ try {
         assert.equal((await retried).status(),202);
         assert.equal(mixedPackages.length,2);
         assert.equal(startRequests,0);
-        console.log(JSON.stringify({passed:true,uploads,packages:mixedPackages}));
-      } else {
+        const retryPath=screens+'/queued-mixed-retry.json';
+        await writeFile(retryPath+'.tmp',JSON.stringify(mixedPackages[1]),{mode:0o600});
+        await rename(retryPath+'.tmp',retryPath);
+      }
       phase='mixed-package-ready';
       await expectFile(screens+'/mixed-ready-id');
       readyUnit=(await readFile(screens+'/mixed-ready-id','utf8')).trim();
@@ -674,12 +694,12 @@ try {
       await reveal(page.getByRole('button',{name:'Einheit starten',exact:true}));
       assert.equal(startRequests,0);
       await page.screenshot({path:screens+'/mixed-package-ready-390.png'});
-      if (solveMixed) await solveReadyMixed();
-      }
+      if (solveMixed || staleSource) await solveReadyMixed();
     }
     }
   }
-  if (!staleSource) console.log(JSON.stringify({passed:true,buttonBoxes,uploads,preparation:prepared[0],readyUnit,
+  console.log(JSON.stringify({passed:true,buttonBoxes,uploads,preparation:prepared[0],readyUnit,
+    packages:mixedPackages,reopenedAttempt,
     confirmRequests,startRequests,resumedPending,submitRequests:prepared.length}));
   }
 } catch (error) {

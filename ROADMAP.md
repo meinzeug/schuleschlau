@@ -35,6 +35,15 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
   besitzen eigene Pläne. Diese Ausnahmen sind in den
   [Lernvorgaben](docs/SUBJECT_ROUND_COUNTS.md) benannt; der Hauptpunkt bleibt offen.
 
+  - [x] **Mathematik vom Einstieg bis zur automatischen Folgeetappe prüfen.**
+    Am 21.12.2026 prüfte Codex zwei künstliche, bestätigte Heftseiten
+    zum Erweitern von Brüchen. Bei jeder Elternvorgabe von zwei bis fünf
+    Aufgaben hatten beide Runden die gewünschte Länge. Nach erneuter
+    Anmeldung blieb die Rückmeldung zur ersten Antwort erhalten. Die
+    Folgeetappe war noch ungestartet und wies auf die spätere Übung hin.
+    Zwei fehlerhafte Ausgaben führten zu keiner Ersatzrunde.
+    [Testablauf und Grenzen der Simulation](docs/SUBJECT_ROUND_COUNTS.md#zwei-heftseiten-zum-erweitern-von-brüchen)
+
   - [x] **Längere Fotosynthese-Folgerunden aus Einzelbelegen planen.**
     Der isolierte Planer findet je nach bestätigter Seite genau drei, vier
     oder fünf Aufgaben zu unterschiedlichen Aussagen: Lichtaufnahme,
@@ -159,6 +168,13 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
   vorbereitung angepasst; Lernbeginn und weitere Antworten bleiben bewusst.
   [Architektur, Reihenfolge und offene Abnahme](docs/AUTO_ROUND_PLAN_2026_11_28.md).
 
+  - [x] **Lernreise nach dem Zusammenstellen der Aufgaben erneut prüfen.**
+    Bei einer zwischenzeitlichen Abmeldung, geänderten Quelle oder
+    entfallenen Freigabe müssen manuell und automatisch angeforderte
+    Etappen vor dem Anbieteraufruf anhalten. Bereits als unterbrochen
+    verbuchte Aufträge behalten ihre Kostenreserve.
+    [Prüfungen und verbleibendes Zeitfenster](docs/AUTOMATIC_EVIDENCE_OBSERVATION.md)
+
   - [x] **Abbruch während der Fotoerkennung und Gegenprüfung abfangen.**
     Der [Prozesstest](backend/tests/test_photo_worker_process_restart.py)
     beendet den Worker während der ersten oder zweiten simulierten Lesung.
@@ -175,6 +191,15 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     unbegonnene Runde, drei Abrechnungen und keine Lernzeit.
     [Versuch mit künstlichen Daten](docs/AUTO_ROUND_PLAN_2026_11_28.md)
 
+  - [x] **Auf eine zwischenzeitliche Antwort in einer anderen Runde hinweisen.**
+    Das Kind öffnet die zweite vorbereitete Etappe nach einer Antwort
+    im selben Fach. Bei 390 und 1280 Pixeln erscheint der Hinweis vor dem
+    Start. Meldet der Server die Änderung erst beim Start, bleiben
+    Hauptaktion und Hilfe erreichbar. Der
+    [Vergleich](docs/AUTOMATIC_EVIDENCE_OBSERVATION.md#kinderansicht-auf-zwei-geräten-am-21122026)
+    berücksichtigt erkennbare Änderungen. Ein lückenloser Versionszähler
+    für sämtliche Lernaktivitäten bleibt offen.
+
   - [x] **Nach der ersten Lesung bei geschlossenem Tab weiterarbeiten.**
     Zwei künstliche Chrome-Fälle öffnen die wartende Abgabe erneut und
     schließen alle Tabs, bevor der Worker läuft. Nach einer abgeschlossenen
@@ -184,6 +209,13 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     Fotografieren erhalten. Kein ungeprüfter Text wird zum Lernstoff.
     Der [Nachweis](docs/AUTO_ROUND_PLAN_2026_11_28.md) gilt für den
     Wiedereinstieg im selben Prozess mit simulierten Anbieterantworten.
+
+  - [x] **Abgegebene Fotos nach einer Abmeldung bewusst weiterverarbeiten.**
+    Nach der erneuten Kinderanmeldung kann das Kind die ausstehende
+    Gegenprüfung oder die Aufgabenplanung fortsetzen, sofern der Zugang
+    wieder freigeschaltet ist. Öffnen und Neuladen erzeugen keinen Auftrag.
+    Der [Chrome-Nachweis](docs/AUTO_ROUND_PLAN_2026_11_28.md) mit
+    künstlichem Material umfasst eine mobile und eine Desktop-Ansicht.
 
   **20.12.2026, Codex, Teilprüfung auf Basis von `d218d5ef`:** Der
   [Browserfall mit Worker-Schleife](backend/tests/test_photo_local_browser.py)
@@ -410,8 +442,11 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     Vorbereitung bereits eingeplant war. Aus der alten Fassung wurde keine
     Lernrunde veröffentlicht. Der Kindzugang zeigte die Änderung und
     reservierte erst nach bewusstem Tippen genau einen neuen Auftrag mit
-    der aktuellen Revision. Die Probe startete keine Lernrunde und rief
-    keinen Anbieter auf; sie prüft nicht die Ausführung des neuen Auftrags.
+    der aktuellen Revision. Im [erweiterten Browserfall](docs/AUTO_ROUND_PLAN_2026_11_28.md#korrigierte-heftseite-am-21122026)
+    erstellt der Worker aus genau dieser Fassung eine lokale Mathe-Runde.
+    Nach einem bewussten Start und einer Antwort bei 390 Pixeln zeigt
+    ein neuer Tab bei 1280 Pixeln denselben Versuch. Kein weiterer
+    Auftrag, keine doppelte Antwort und kein externer Anbieteraufruf.
 
   - [x] **Mathefoto und gemischte Zahl in einem echten Android-Emulator prüfen.**
     Auf einem getrennten Android-35-Testpaket führte das Matheheft über die
@@ -2748,11 +2783,19 @@ Bei der Bestandsaufnahme vom 31.10. waren physische Android- und aktuelle sichtb
   der Elternvorgaben absolvierte ein künstliches Kinderkonto in Flutter Web
   [sieben simulierte Lerntage](docs/SEVEN_DAY_BROWSER_2026_12_20.md).
   In beiden Bildschirmbreiten blieben Schultage, Antworten und Rückmeldungen
-  über Neuanmeldung und Neuladen erhalten. Der Monat mit Fotos bleibt offen.
+  über Neuanmeldung und Neuladen erhalten. Der Fotomonat folgte am 21.12.
   Im separaten Android-15-Emulatorversuch blieb eine Kindersitzung über
   14 Kaltstarts erhalten. Der vollständige zweite Durchlauf verwendete
   eine längere Verbindungsdauer am lokalen Testserver. Ein physisches Gerät
   und die Ursache der Warnungen im ersten Versuch bleiben offen.
+
+  - [x] **30 künstliche Fototage im mobilen Flutter Web prüfen.**
+    Zwei getrennte Läufe mit je einer Elterneinstellung, 60 neuen
+    Kindersitzungen und 60 gespeicherten Antworten bestanden. Nach den
+    Uploads war der Browser geschlossen. Die getrennten Tagesrunden,
+    Anschlussübungen und 120 simulierten Aufträge je Lauf sind im
+    [Tagesbericht](docs/MONTH_REGRESSION_2026_11_25.md) beschrieben.
+    Echte Anbieterleistung und langfristige Lernwirkung bleiben offen.
 
   - [x] **30 künstliche Schultage über API und Worker wiederholbar prüfen.**
     Dreißig getrennte synthetische Fotos aus zwei Fächern durchlaufen je
@@ -2763,9 +2806,8 @@ Bei der Bestandsaufnahme vom 31.10. waren physische Android- und aktuelle sichtb
     Ein geprüftes Runner-Skript ergänzt Fälle für Unterbrechung, Mitternacht,
     Quellenänderung, freiwilliges Lernen und Nachholen. Die Testuhr ist auf
     die dokumentierten Domänenpfade beschränkt; die globale Anbieterperiode
-    bleibt an der Hostuhr. Die 30 Tage wurden nicht durchgehend im mobilen
-    Browser bedient, und echte OCR, echte KI und fachliche Lehrplanabdeckung
-    sind nicht nachgewiesen. Der Hauptpunkt bleibt deshalb offen.
+    bleibt an der Hostuhr. Dieser API-Lauf enthält keine Browserbedienung.
+    Echte OCR, echte KI und fachliche Lehrplanabdeckung sind offen. Der Hauptpunkt bleibt deshalb offen.
     [Testplan und Grenzen](docs/MONTH_REGRESSION_2026_11_25.md).
 
     Wiederholung am 26.11.2026 auf isoliertem PostgreSQL: elf Fälle bestanden,
@@ -3307,6 +3349,13 @@ Bestandteil des bestehenden Buildvertrags.
   überein. Ein physischer Androidtest und die gesonderte Prüfung künftiger
   Toolchain-Warnungen sind dadurch nicht ersetzt.
 - [ ] **P0 – Deployment und Rückkehr belegen**
+
+  - [x] **Nach der Rückkehr auf +350 erneut +351 im Gast aktivieren.**
+    Die Bereinigung lehnte die abweichende Restore-Quelle bei +350 ab.
+    Beide Umgebungen blieben erhalten. Als nach erneuter Aktivierung
+    von +351 Anwendung und Restore-Umgebung wieder zusammenpassten,
+    gelang der Dienstlauf. Alle vier künstlichen Runden blieben
+    [erreichbar und geschützt](docs/ROADMAP_RESTORE_RELEASE_2026_12_06.md).
 
   - [x] **Web und signierte APK beim Rückwechsel im Gast prüfen.**
     Die ausgelieferten Dateien für +349 und +350 stimmten mit dem

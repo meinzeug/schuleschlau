@@ -1,6 +1,7 @@
 // Deterministic failure cases supplement the actual-Chrome network guard test.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {inspect} from 'node:util';
 import {restrictBrowserNetwork, closeRestrictedBrowserContext} from './browser_network_guard.mjs';
 
 const origin = 'http://127.0.0.1:1234';
@@ -206,7 +207,8 @@ test('handler failures are recorded and cause cleanup to fail', async () => {
   await c.handler(route({request() { throw new Error('fixture request failure'); }, async abort() { throw new Error('already closed'); }}));
   await assert.rejects(closeRestrictedBrowserContext(c), error => {
     assert(error instanceof AggregateError);
-    assert.match(error.errors[0].message, /fixture request failure/);
+    assert.match(error.errors[0].message, /checking request/);
+    assert(!inspect(error, {depth: null}).includes('fixture request failure'));
     return true;
   });
   assert.equal(c.closed, true);
@@ -220,4 +222,47 @@ test('failure to go offline fails closed and attempts to close context', async (
   await assert.rejects(closeRestrictedBrowserContext(c), /Taking browser offline timed out/);
   assert.equal(unroute, false);
   assert.equal(c.closed, true);
+});
+
+
+test('a reset fails the test without publishing Playwright call logs', async () => {
+  const marker = 'private fixture marker';
+  const c = context();
+  let requests = 0;
+  await restrictBrowserNetwork(c, origin);
+  await c.handler(route({
+    request: () => ({url: () => origin + '/api/answers', method: () => 'POST'}),
+    async fetch(options) {
+      requests++;
+      assert.equal(options.maxRetries, 0);
+      throw Object.assign(new Error('route.fetch: read ECONNRESET ' + marker), {
+        code: 'ECONNRESET', cause: new Error(marker),
+      });
+    },
+  }));
+  await assert.rejects(closeRestrictedBrowserContext(c), error => {
+    assert(error instanceof AggregateError);
+    assert(!inspect(error, {depth: null}).includes(marker));
+    assert.match(error.errors[0].message, /ECONNRESET/);
+    return true;
+  });
+  assert.equal(requests, 1);
+});
+
+test('observer and cleanup failures contain no raw diagnostics', async () => {
+  const marker = 'private fixture marker';
+  const fail = () => { throw new Error(marker); };
+  const clean = error => {
+    assert(!inspect(error, {depth: null}).includes(marker));
+    return true;
+  };
+  const c = context();
+  await restrictBrowserNetwork(c, origin, {observeResponse: fail});
+  await c.handler(route({async fetch() { return {status: () => 200}; }}));
+  await assert.rejects(closeRestrictedBrowserContext(c), clean);
+  for (const step of ['setOffline', 'unrouteAll', 'close']) {
+    const other = context({[step]: fail});
+    await restrictBrowserNetwork(other, origin);
+    await assert.rejects(closeRestrictedBrowserContext(other), clean);
+  }
 });

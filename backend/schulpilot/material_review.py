@@ -726,6 +726,30 @@ def hold_failed(db, material, job, current_origin):
     audit(db, current_origin["user_id"], "material.auto_check_retained", job.id)
 
 
+def pending_day_check(db, day, state, job):
+    """Identify a saved first reading for a read-only retry estimate."""
+    origin = state.get("review_origin")
+    if (not isinstance(origin, dict) or state.get("phase") != "extract" or not job or job.kind != "extract"
+            or job.child_id != day.child_id or job.status != "completed" or job.payload.get(KEY)
+            or job.payload.get("school_day_id") != day.id or job.payload.get("preparation_id") != state.get("run_id")
+            or job.payload.get("auto_review_origin") != origin or policy(db)["mode"] != "automatic"):
+        return None
+    # Fetch one complete page for the snapshot comparison. Day listings
+    # intentionally load only metadata for the other pages.
+    page = db.scalar(select(Material).where(
+        Material.id == job.payload.get("material_id"), Material.child_id == day.child_id,
+        Material.school_day_id == day.id, Material.revision == job.payload.get("material_revision"),
+    ))
+    if (not page or page.confirmed or page.status == "uploaded" or page.purpose != "notebook"
+            or _existing(db, page) or held(db, page)):
+        return None
+    try:
+        first, _ = _first(db, page)
+    except ProviderError:
+        return None
+    return page if first.id == job.id else None
+
+
 def advance_day(db, day, child, family, state, materials):
     authority(db, child.id, state["review_origin"])
     for material in materials:

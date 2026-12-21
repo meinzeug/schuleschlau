@@ -12,6 +12,7 @@ import socket
 import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from time import monotonic
 from types import SimpleNamespace
 
 from conftest import HEADERS
@@ -115,10 +116,8 @@ def run_one():
     return job_id
 
 
-def test_thirty_individual_synthetic_school_days(pipeline, monkeypatch, tmp_path, request):
-    child = pipeline["child"]
-    clock = {"date": school_dates()[0], "case": CASES[0]}
-
+def install_month_clock(clock, monkeypatch, request, *, order_answers=False):
+    """Only for the synthetic month. Incoming loopback HTTP needs no outbound connect."""
     def no_network(*_args, **_kwargs):
         raise AssertionError("The artificial month test cannot access the network")
 
@@ -141,9 +140,12 @@ def test_thirty_individual_synthetic_school_days(pipeline, monkeypatch, tmp_path
         if name.startswith("schulpilot.") and getattr(module, "now", None) is original_now:
             monkeypatch.setattr(module, "now", test_now)
     # Attempt.created stores the original function as a SQLAlchemy default.
+    # Preserve the order of real browser submissions on the same simulated day.
+    began = monotonic()
+
     def stamp_attempt(_mapper, _connection, attempt):
         if attempt.created is None:
-            attempt.created = test_now()
+            attempt.created = test_now() + (monotonic() - began if order_answers else 0)
 
     event.listen(Attempt, "before_insert", stamp_attempt)
     request.addfinalizer(lambda: event.remove(Attempt, "before_insert", stamp_attempt))
@@ -152,12 +154,9 @@ def test_thirty_individual_synthetic_school_days(pipeline, monkeypatch, tmp_path
     monkeypatch.setattr(learning, "local_day", lambda _: clock["date"])
     # Rate windows progress with the isolated test date, never the host clock.
     monkeypatch.setattr(security, "time", SimpleNamespace(time=test_now))
-    with DB.begin() as db:
-        db.get(Child, child["id"]).preferences = {"weekdays": list(range(5)), "daily_minutes": 30,
-            "weekly_minutes": 150, "session_minutes": 10, "quiet_start": 0, "quiet_end": 0}
-        family = db.get(Family, pipeline["parent"]["families"][0]["id"])
-        family.call_limit, family.budget_micros = 500, 50_000_000
 
+
+def install_month_transports(clock, monkeypatch):
     provider_calls = []
     coach_calls = []
 
@@ -183,6 +182,21 @@ def test_thirty_individual_synthetic_school_days(pipeline, monkeypatch, tmp_path
         return Result(data, 12, 30, None if unknown else 0, cost_source="unknown" if unknown else "reported")
 
     monkeypatch.setattr(coaching, "request_provider", coach_provider)
+    return provider_calls, coach_calls
+
+
+def test_thirty_individual_synthetic_school_days(pipeline, monkeypatch, tmp_path, request):
+    child = pipeline["child"]
+    clock = {"date": school_dates()[0], "case": CASES[0]}
+
+    install_month_clock(clock, monkeypatch, request)
+    with DB.begin() as db:
+        db.get(Child, child["id"]).preferences = {"weekdays": list(range(5)), "daily_minutes": 30,
+            "weekly_minutes": 150, "session_minutes": 10, "quiet_start": 0, "quiet_end": 0}
+        family = db.get(Family, pipeline["parent"]["families"][0]["id"])
+        family.call_limit, family.budget_micros = 500, 50_000_000
+
+    provider_calls, coach_calls = install_month_transports(clock, monkeypatch)
     records = []
     with TestClient(app, headers=HEADERS) as kid, TestClient(app, headers=HEADERS) as second:
         for number, current in enumerate(school_dates(), start=1):

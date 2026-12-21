@@ -80,14 +80,120 @@ und 120 unterschiedliche abgeschlossene Aufträge. Pro Lauf blieb genau
 eine Kostenangabe unbekannt. Alle Anbieterantworten waren simuliert.
 Die temporären Berichte wurden nach dem Abgleich entfernt.
 
-## Noch nicht abgenommen
+## 30 Fototage in Flutter Web am 21.12.2026
 
-Der API-Lauf bedient die regulären HTTP-Schnittstellen über `TestClient`. Ein
-zusätzlicher mobiler Browserlauf mit künstlichen Providerantworten wurde auf
-Nutzerwunsch nach 28 abgeschlossenen Tagen angehalten; er ist keine vollständige
-30-Tage-Abnahme. Vorherige Versuche scheiterten an instabilen Fokus- und
-Tabwechseln im Testtreiber. Der Nutzer verlangt stattdessen einen erneuten
-Alltagstest mit echten, regulär reservierten KI-Aufrufen im Browser und dem
-Konto von Juna Fee. Unterschiedliche reale Schulthemen, echte Anbieterergebnisse,
-Elternnoten und eine vollständige Lernstandswirkung sind durch den hier
-dokumentierten API-Lauf nicht belegt. Deshalb bleibt der Hauptpunkt offen.
+Zwei isolierte Durchläufe mit dem Produktstand `a5667e9b` erreichten
+den 30. Schultag. Der zweite Durchlauf prüfte zusätzlich die einzelnen
+Quellenrevisionen, Aufgabenzuordnungen und Rückmeldungsmarker. Datum,
+Fach, Hilfe bei der ersten Aufgabe, Ergebnis der zweiten Aufgabe und
+alle 120 simulierten Kostenangaben stimmten zwischen den Läufen überein.
+
+Die künstliche Familie speicherte in Chrome einmal die Elternvorgaben
+für alle Wochentage mit fünf Minuten täglich, 35 Minuten wöchentlich
+und fünf Minuten pro Runde. Erinnerungen und Push waren ausgeschaltet.
+Anschließend meldete sich ausschließlich das Kind an. Je Tag verwendete
+es zwei getrennte Chrome-Prozesse mit Touch bei 390 × 900 Pixeln.
+
+1. Auf der Startseite die heutigen Heftseiten öffnen, über die Dateiauswahl
+   ein künstliches Foto laden, den Zuschnitt übernehmen und die Fotos abgeben.
+   Danach endet der erste Browserprozess.
+2. Der Test ruft die regulären Worker-Schritte einzeln auf. Zwei simulierte
+   Lesungen bestätigen die Seite. Ein Paketauftrag bereitet genau einen
+   Teil mit zwei Aufgaben vor. Die gespeicherte Runde hat noch keine
+   Antwort und keine Lernzeit.
+3. Das Kind meldet sich neu an, öffnet den abgegebenen Schultag und startet
+   die vorbereitete Runde. Nach jeder Antwort lädt es die Ansicht neu.
+   Die Rückmeldung muss zum selben Versuch gehören. Erst ein Tipp auf
+   „Weiter“ oder „Ergebnis ansehen“ bestätigt sie.
+4. Ein separater, simulierter Rückblick schließt den Ablauf ab. In diesem
+   Test entstehen 30 zusätzliche, ungestartete Anschlussübungen. Jede
+   gehört genau einer abgeschlossenen Runde. Sie erzeugen keine weiteren
+   Antwortversuche oder Aufträge.
+
+Pro Durchlauf blieben 30 verschiedene Schultage, 30 unterschiedliche
+Fotos mit bestätigter Revision 2, 30 abgeschlossene Tagesrunden und
+60 Antworten erhalten. Alle 60 Rückmeldungen wurden bestätigt.
+15 erste Antworten hatten einen ausdrücklich angeforderten Hinweis.
+Die zweite Aufgabe folgte jeweils auf das Öffnen der Erklärung und
+zählt hier als unterstützt. Sechs freie Antworten blieben unklar.
+Der erste Lauf enthielt 15 selbstständig richtige und 39 unterstützt
+richtige Antworten. Es gab keine Push-Zustellung und keinen externen
+Anbieteraufruf.
+
+### Tagesbelege des zweiten Durchlaufs
+
+Jede Nummer bezeichnet die im Test erzeugte Seite. Die beiden Lesungen
+meldeten jeweils 17 künstliche Kosteneinheiten, das Paket 23. Beim
+Rückblick blieben gemeldete Null und fehlender Betrag getrennt.
+Das sind ausschließlich Testwerte. Der 11. und 21. September sowie die
+Wochenenden waren ausgelassen. Dafür entstanden keine Tagesrunden.
+
+| Seite | Datum 2026 | Fach | Hinweis bei Aufgabe 1 | Aufgabe 2 | Rückblick |
+| ---: | --- | --- | --- | --- | --- |
+| 1 | 01.09. | Geographie | nein | richtig | 0 |
+| 2 | 02.09. | Geschichte | ja | richtig | 0 |
+| 3 | 03.09. | Geographie | nein | richtig | 0 |
+| 4 | 04.09. | Geschichte | ja | richtig | 0 |
+| 5 | 07.09. | Geographie | nein | unklar | 0 |
+| 6 | 08.09. | Geschichte | ja | richtig | 0 |
+| 7 | 09.09. | Geographie | nein | richtig | unbekannt |
+| 8 | 10.09. | Geschichte | ja | richtig | 0 |
+| 9 | 14.09. | Geographie | nein | richtig | 0 |
+| 10 | 15.09. | Geschichte | ja | unklar | 0 |
+| 11 | 16.09. | Geographie | nein | richtig | 0 |
+| 12 | 17.09. | Geschichte | ja | richtig | 0 |
+| 13 | 18.09. | Geographie | nein | richtig | 0 |
+| 14 | 22.09. | Geschichte | ja | richtig | 0 |
+| 15 | 23.09. | Geographie | nein | unklar | 0 |
+| 16 | 24.09. | Geschichte | ja | richtig | 0 |
+| 17 | 25.09. | Geographie | nein | richtig | 0 |
+| 18 | 28.09. | Geschichte | ja | richtig | 0 |
+| 19 | 29.09. | Geographie | nein | richtig | 0 |
+| 20 | 30.09. | Geschichte | ja | unklar | 0 |
+| 21 | 01.10. | Geographie | nein | richtig | 0 |
+| 22 | 02.10. | Geschichte | ja | richtig | 0 |
+| 23 | 05.10. | Geographie | nein | richtig | 0 |
+| 24 | 06.10. | Geschichte | ja | richtig | 0 |
+| 25 | 07.10. | Geographie | nein | unklar | 0 |
+| 26 | 08.10. | Geschichte | ja | richtig | 0 |
+| 27 | 09.10. | Geographie | nein | richtig | 0 |
+| 28 | 12.10. | Geschichte | ja | richtig | 0 |
+| 29 | 13.10. | Geographie | nein | richtig | 0 |
+| 30 | 14.10. | Geschichte | ja | unklar | 0 |
+
+### Wiederholung und Grenzen
+
+Mit aktivierter Backend-Testumgebung, den gesperrten Abhängigkeiten
+in `qa/`, lokalem Chrome und dem JavaScript-Webbuild aus dem Projektstamm
+ausführen. Der lange Browsermonat läuft auf ausdrücklichen Aufruf.
+Das Werkzeug prüft JUnit und die 30 Tagesbelege. Es gibt nur synthetische
+Ergebnisse und den Fingerabdruck des Webbuilds aus und entfernt sein
+temporäres Verzeichnis.
+
+```sh
+python -m pytest -q qa/test_run_photo_browser_month.py
+python -u qa/run_photo_browser_month.py --web-dir app/build/web
+```
+
+Der Browser sprach ausschließlich mit dem lokalen Testserver. Die
+Testdatenbank war jeweils ein neues SQLite. Der Test hält den
+simulierten Schultag fest und erhält für gespeicherte Antworten die
+Reihenfolge der Eingaben. Die Anbieterperiode folgt weiterhin der
+Hostuhr. Der Test misst keine Lernzeit, echte OCR, fachliche Wirksamkeit,
+Zustellung auf Geräten oder echte Gebühren. Eine eigene Prüfung des
+regulären Worker-Dienstes steht im [Plan zu automatischen Runden](AUTO_ROUND_PLAN_2026_11_28.md).
+
+Die getrennten API-Prüfungen bestanden auf SQLite und PostgreSQL 16
+mit jeweils elf Fällen. Neun Tests des API-Auswertungswerkzeugs
+und zehn des Browser-Auswertungswerkzeugs bestanden ebenfalls.
+
+## Früherer Browserversuch und offene Abnahme mit realem Anbieter
+
+Der frühere mobile Browserlauf mit künstlichen Anbieterantworten wurde
+nach 28 Tagen auf Nutzerwunsch angehalten. Vorherige Versuche scheiterten
+an instabilen Fokus- und Tabwechseln im Testtreiber. Der neue Auftrag
+vom 20.12.2026 beschränkt diese Tests auf künstliche Materialien und
+geeignete Testkonten. Der Monat mit regulär reservierten echten
+Anbieteraufrufen bleibt offen. Ebenso offen sind die breite fachliche
+Abdeckung, die Einbeziehung von Elternnoten und die langfristige
+Lernstandsentwicklung.

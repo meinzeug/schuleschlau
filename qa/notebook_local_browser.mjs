@@ -139,6 +139,21 @@ async function checkSchoolStageAnswer() {
     const actual=mutations.slice(from).filter(entry=>!allow.some(item=>sameMutation(entry,item)));
     assert.deepEqual(actual,expected,phase);
   }
+  const notice='Dein Lernstand könnte sich seit der Vorbereitung geändert haben. Du kannst diese Runde trotzdem machen.';
+  const changedText=()=>page.getByText(notice,{exact:true}).or(page.getByLabel(notice,{exact:true}));
+  function checkObservation(unit,changed) {
+    assert.equal(unit.practice_evidence_may_have_changed,changed ? true : undefined);
+    assert(!/automatic_evidence_observation|practice-evidence-marker/.test(JSON.stringify(unit)));
+  }
+  async function expectNotice(unit) {
+    checkObservation(unit,true);
+    const label=changedText();
+    await label.waitFor({timeout:25000});
+    const box=await label.boundingBox();
+    const {width,height}=page.viewportSize();
+    assert(box && box.width>0 && box.height>0 && box.x>=0 && box.y>=0 &&
+      box.x+box.width<=width && box.y+box.height<=height,'notice must fit in the viewport');
+  }
   async function openStage(stage) {
     await open(target);
     const plan=await api(planPath);
@@ -196,6 +211,9 @@ async function checkSchoolStageAnswer() {
   phase='school-stage-answer-open-first';
   await login('test-child',390);
   const firstUnit=await openStage(first);
+  checkObservation(firstUnit,false);
+  checkObservation(await api(unitPath(second)),false);
+  assert.equal(await changedText().count(),0);
   expectMutations(0,[]);
   const question=firstUnit.questions[0];
   assert.equal(question.id,'q1');
@@ -254,10 +272,21 @@ async function checkSchoolStageAnswer() {
   cursor=mutations.length;
   const secondUnit=await openStage(second);
   assert.notEqual(secondUnit.questions[0].prompt,question.prompt);
+  await expectNotice(secondUnit);
   const plan=await api(planPath);
   assert.equal(plan.blocks.find(b=>b.id===first.block).completed_questions,1);
   assert.equal(plan.blocks.find(b=>b.id===second.block).completed_questions,0);
+  // Check a separate signed-in desktop context before starting anything.
+  await closeContext();
   expectMutations(cursor,[],[heartbeat]);
+  phase='school-stage-change-notice-desktop';
+  cursor=mutations.length;
+  await login('test-child',1280);
+  const desktop=await openStage(second);
+  await expectNotice(desktop);
+  assert.deepEqual((await api(unitPath(first))).questions.flatMap(q=>q.attempts),saved);
+  await closeContext();
+  expectMutations(cursor,[]);
   assert.deepEqual(serverErrors,[]);
   assert.deepEqual(pageErrors,[]);
   process.stdout.write('One school stage answer persisted after reload; already prepared next stage opened without starting\n');

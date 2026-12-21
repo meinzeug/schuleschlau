@@ -1,3 +1,87 @@
+## 21.12.2026 · Mathe-Einstieg und automatische Folgeetappe
+
+[Sechs künstliche Fälle](../backend/tests/test_math_automatic_counts.py)
+prüfen auf dem Stand von `f9987e38` alle vier Fachvorgaben und zwei
+fehlerhafte Ausgaben mit simuliertem HTTP-Transport. Die Beispiele stammen
+aus den [bestehenden Bruchtests](../backend/tests/test_package_fraction_plan_groundwork.py).
+Lokal bestanden mit den Lernweg-, Paket- und Rückmeldungstests 169 Fälle
+auf PostgreSQL 16. SQLite bestand 163 und übersprang die sechs Prüfungen
+der Zeilensperren.
+[Ablauf, Beobachtungen und Grenzen](SUBJECT_ROUND_COUNTS.md#zwei-heftseiten-zum-erweitern-von-brüchen).
+
+## 21.12.2026 · Getrennte Browserprüfungen in der CI
+
+Im [ersten Versuch von 50725668059](https://github.com/meinzeug/schuleschlau/actions/runs/50725668059/job/156527799827)
+meldete pytest alle 49 Browserfälle als bestanden. Der gesamte Job
+erreichte trotzdem die Zeitgrenze. Der [lokale Runner](../qa/run_notebook_local_browser.py)
+und seine [Prüfungen](../qa/test_run_notebook_local_browser.py) verwenden
+dieselben 15 Testauswahlen mit zwei getrennten Berichten in der CI.
+[Aufruf und Prüfkriterien](OPERATIONS.md#browserprüfungen-für-den-webbuild).
+
+Im ersten parallelen Probelauf zeigten sich ein Verbindungsfehler
+beim Öffnen der Fotoseite und ein Abbruch beim Zuschnitt. Ein separater
+Versuch mit Playwright 1.64.0 und Uvicorn 0.54.0 auf localhost verglich
+je 40 Paare einfacher GETs im Abstand von etwa fünf Sekunden.
+Bei fünf Sekunden Leerlauf brachen sieben zweite Abrufe mit
+`ECONNRESET` ab, bei 150 Sekunden kamen alle an. Es gab keine
+Wiederholungen. Das belegt einen möglichen Auslöser, die Ursache des
+ursprünglichen Abbruchs ist ungesichert. Der
+[lokale Fotoserver](../backend/tests/test_photo_local_browser.py)
+verwendet jetzt dieselbe Leerlaufdauer wie der Test der Lernwoche.
+Der [Fototest](../qa/photo_local_browser.mjs) wartet vor dem einzigen
+Klick zum Zuschneiden, bis der Knopf sichtbar und aktiv ist.
+
+Der vollständige lokale Folgelauf auf zwei logischen CPU-Kernen
+bestand mit 17 und 32 Fällen in zusammen 17 Minuten und 57 Sekunden
+Wandzeit. Gemessen wurde der Browserteil mit vorhandenem Webbuild.
+Die sieben Prüfungen des Browser-Runners und 25 Prüfungen der
+Flutter-Aufteilung bestanden ebenfalls.
+
+## 21.12.2026 · Release 1.38.196+351
+
+[Produktionsabgleich](STATUS.md) zu `6bf28301` mit dem
+[Release-Build](../scripts/build_release.sh), Flutter 3.47.7,
+Dart 3.13.5, [Manifestprüfung](../scripts/android_manifest.py)
+und [Play-Prüfung](../qa/android_play_update_evidence.py).
+Das Play-Bundle hat 115.684.716 Bytes und den SHA-256-Wert
+`2f96aa3d9eefb91ec1233745142160e084fbde403db7aafc6aa0f5433616cd2e`.
+Für das [Direct-Update](ANDROID_UPDATES.md) lief der Emulator 37.2.13.0
+mit Android 15, API 35, Google APIs x86_64, Image-Revision 9.
+Die [Rückkehrprobe](ROADMAP_RESTORE_RELEASE_2026_12_06.md) verwendete
+Ubuntu 24.04 mit KVM, PostgreSQL 16 und den
+[Aktivierer](../deploy/activate.py) aus demselben Commit.
+
+## 21.12.2026 · Geschützte Browserdiagnosen
+
+[Netzwerkschutz](../qa/browser_network_guard.mjs) und
+[Abrufübung](../qa/recall_mobile_browser.mjs) mit
+[isoliertem Testserver](../backend/tests/test_recall_mobile_browser.py).
+Ausgangsstand des beobachteten Abbruchs war `f9987e38`. Die
+[Einzelprüfungen](../qa/test_browser_network_guard_unit.mjs) und der
+[Chrome-Test](../qa/test_browser_network_guard.mjs) liefen mit Node 22.23.1
+und Chrome 159.0.8154.112. [Ergebnis und Grenzen](NOTEBOOK_BROWSING_ACCEPTANCE_2026_11_24.md).
+
+## 21.12.2026 · Künstlicher Fotomonat in Chrome
+
+[30 Tagesbelege](MONTH_REGRESSION_2026_11_25.md) mit
+[Browserablauf](../qa/photo_school_day.mjs),
+[isolierter Familie](../backend/tests/test_photo_month_browser.py),
+[Testuhr und simulierten Antworten](../backend/tests/test_thirty_school_days.py)
+und [Auswertung](../qa/run_photo_browser_month.py).
+Produktstand `a5667e9b`, Web 1.38.197+352, Flutter 3.47.7, Dart 3.13.5,
+Chrome 159.0.8154.112, Node 22.23.1 und Python 3.12.3.
+Der lokal geprüfte JavaScript-Build ist am SHA-256-Präfix
+`12cf24068bfadb37570d` von `main.dart.js` zu erkennen.
+
+## 21.12.2026 · Lernreise vor dem Versand prüfen
+
+Ausgangsstand `a5667e9b`. [Worker](../backend/schulpilot/study_path.py),
+[Prüfung der ursprünglichen Sitzung](../backend/schulpilot/study_authority.py),
+[Änderungen während der Vorbereitung](../backend/tests/test_study_authority.py)
+und [unterbrochener Auftrag](../backend/tests/test_auto_stage_worker_interruption.py).
+Der [PostgreSQL-Abgleich](../scripts/check_postgres_ci_results.py) verlangt
+alle 15 zusätzlichen Fälle. Sämtliche Anbieterantworten sind simuliert.
+
 ## 21.12.2026 · Fehlgeschlagene Gegenprüfung über Mitternacht
 
 Im [Lauf auf main](https://github.com/meinzeug/schuleschlau/actions/runs/50690565422/job/156416642009)
@@ -36,6 +120,38 @@ und die [automatische Seitenprüfung](../backend/schulpilot/material_review.py).
 Die [PostgreSQL-Prüfung](../scripts/check_postgres_ci_results.py) verlangt
 beide Abbruchstellen. Testaufbau und Grenzen stehen im
 [Plan für automatische Heftrunden](AUTO_ROUND_PLAN_2026_11_28.md).
+
+## 21.12.2026 · Fotoabgabe nach erneuter Anmeldung
+
+Die [Statusabfrage](../backend/schulpilot/school_preparation.py) verwendet
+die [gespeicherte erste Lesung](../backend/schulpilot/material_review.py).
+Die [Flutter-Ansicht](../app/lib/school_day_screen.dart) wertet die
+aktuelle Entscheidung über die Fortsetzung aus. [Reproduktion und Grenzen](AUTO_ROUND_PLAN_2026_11_28.md)
+mit dem lokalen Webbuild 1.38.196+351 aus `6bf28301` und dem
+Entwicklungsstand 1.38.197+352, Flutter 3.47.7 und Chrome 159.0.8154.112.
+[API und Browser](../backend/tests/test_photo_logout_resume.py) verwenden nur
+synthetische Eingaben und simulierte Bildlesungen.
+Die [Android-Probe](AUTO_ROUND_PLAN_2026_11_28.md#getrennter-android-versuch)
+verwendete den getrennten Debug-Einstieg aus `57f5f191`. Der spätere Schutz
+vor einer verspäteten zweiten Kindersitzung wurde über die API geprüft.
+
+## 21.12.2026 · Geänderter Lernstand beim Rundenstart
+
+[Prüfaufbau und Grenzen](AUTOMATIC_EVIDENCE_OBSERVATION.md#kinderansicht-auf-zwei-geräten-am-21122026)
+mit der [automatischen Vorbereitung](../backend/tests/test_notebook_local_browser.py),
+der [Startprüfung](../backend/tests/test_prepared_round_start_evidence.py),
+dem [Webablauf](../qa/notebook_local_browser.mjs) und dem
+[Android-Testeinstieg](../app/qa/fraction_device_main.dart).
+Ausgangspunkt `cf698abd`, lokaler Entwicklungsstand 1.38.197+352,
+Flutter 3.47.7 und Chrome 159.0.8154.112.
+
+## 21.12.2026 · Lernrunde aus einer korrigierten Heftseite
+
+[Wiederaufnahme](AUTO_ROUND_PLAN_2026_11_28.md#korrigierte-heftseite-am-21122026)
+mit der [künstlichen Bruchseite](../testdata/notebook_synthetic/brueche-gemischt.jpg),
+[Worker und Datenbankvergleich](../backend/tests/test_photo_local_browser.py)
+sowie [Chrome-Ablauf](../qa/photo_local_browser.mjs). Basis `a5667e9b`,
+lokaler Webbuild 1.38.197+352, Flutter 3.47.7 und Chrome 159.0.8154.112.
 
 ## 20.12.2026 · Angehaltene Einzelheft-Runde im Kinderzugang
 

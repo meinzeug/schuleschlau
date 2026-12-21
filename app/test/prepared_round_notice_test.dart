@@ -84,9 +84,11 @@ void main() {
       find.byKey(const ValueKey('prepared-round-evidence-notice')),
       findsNothing,
     );
+    expect(find.textContaining('Dein Lernstand könnte'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
+  final sizes = ValueVariant<double>({1, 1.8});
   testWidgets(
     'a newly observed change is shown after starting without blocking',
     (tester) async {
@@ -94,7 +96,10 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
+      tester.platformDispatcher.textScaleFactorTestValue = sizes.currentValue!;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       var started = false;
+      var introduced = false;
       final requests = <http.Request>[];
       Map<String, dynamic> unit() => {
         'id': 'unit',
@@ -105,7 +110,7 @@ void main() {
         'synthetic': false,
         'provider': 'fixture',
         'model': 'fixture',
-        'introduction_seen': true,
+        'introduction_seen': introduced,
         'explanation': 'Künstliche Erklärung',
         'practice_evidence_may_have_changed': started,
         'questions': [
@@ -125,6 +130,7 @@ void main() {
           client: MockClient((request) async {
             requests.add(request);
             if (request.url.path.endsWith('/start')) started = true;
+            if (request.url.path.endsWith('/introduction')) introduced = true;
             return http.Response(
               jsonEncode(unit()),
               200,
@@ -167,7 +173,27 @@ void main() {
         find.byKey(const ValueKey('prepared-round-evidence-notice')),
         findsNothing,
       );
+      final notice = find.textContaining('Dein Lernstand könnte');
+      final help = find.byKey(const ValueKey('learning-help'));
+      expect(
+        tester.getBottomLeft(notice).dy,
+        lessThan(tester.getTopLeft(start).dy),
+      );
+      expect(start.hitTestable(), findsOneWidget);
+      expect(help.hitTestable(), findsOneWidget);
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(notice, findsOneWidget);
+      await tester.tap(start);
+      await tester.pumpAndSettle();
+      expect(introduced, isTrue);
+      expect(notice, findsNothing);
+      expect(
+        requests.where((r) => r.url.path.endsWith('/start')),
+        hasLength(1),
+      );
       expect(tester.takeException(), isNull);
     },
+    variant: sizes,
   );
 }

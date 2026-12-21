@@ -1,5 +1,6 @@
 """No external provider: real stored submission and before/after guards."""
 import copy
+import json
 
 import pytest
 from schulpilot.db import DB, Child, Job, LearningUnit, Session, Usage, User, now
@@ -79,3 +80,60 @@ def test_real_study_queue_binds_server_identity_and_valid_job_still_completes(st
     with DB() as db:
         assert db.get(Job, job_id).status == "completed"
         assert db.scalar(select(func.count()).select_from(LearningUnit)) == 1
+
+
+@pytest.mark.parametrize("automatic", [False, True], ids=["manual", "automatic"])
+@pytest.mark.parametrize("change", ["logout", "family", "source", "access", "provider", "stop", "consent"])
+def test_revalidate_after_stage_payload_assembly(study, stage_transport, monkeypatch, automatic, change):
+    """Another transaction commits after the initial read, before any provider request."""
+    from schulpilot import unit_multiples_common
+    from schulpilot.db import Family, Installation, Material, ProviderConfig
+    from schulpilot.school_preparation import advance_auto_rounds
+    from schulpilot.security import encrypt
+    from test_study_path import arm_automatic_rounds
+
+    if automatic:
+        arm_automatic_rounds(study)
+        assert advance_auto_rounds(study["day_id"])
+    else:
+        queued(study)
+    original = unit_multiples_common.with_history
+    committed = []
+
+    def assemble(payload, prompts):
+        prepared = original(payload, prompts)
+        if change == "logout":
+            assert study["client"].post("/api/auth/logout").status_code == 200
+        else:
+            with DB.begin() as other:
+                if change == "source":
+                    other.get(Material, study["materials"][0]).revision += 1
+                elif change == "family":
+                    other.get(Family, study["parent"]["families"][0]["id"]).expires = int(now()) - 1
+                elif change == "access":
+                    other.get(Family, study["parent"]["families"][0]["id"]).commerce_required = True
+                elif change == "provider":
+                    other.get(ProviderConfig, 1).revision += 1
+                elif change == "stop":
+                    other.get(ProviderConfig, 1).emergency_stop = True
+                else:
+                    site = other.get(Installation, 1)
+                    site.encrypted_settings = encrypt(json.dumps({"real_data_approved": False}))
+                    site.revision += 1
+        committed.append(True)
+        return prepared
+
+    monkeypatch.setattr(unit_multiples_common, "with_history", assemble)
+    job_id = finish()
+    assert committed == [True]
+    assert len(stage_transport["calls"]) == 0
+    if automatic:
+        advance_auto_rounds(study["day_id"])
+        assert not advance_auto_rounds(study["day_id"])
+    with DB() as db:
+        job = db.scalars(select(Job)).one()
+        assert job.id == job_id and job.status == "failed"
+        assert not db.scalar(select(LearningUnit.id))
+        usage = db.scalars(select(Usage)).one()
+        assert usage.job_id == job_id and usage.status == "failed_not_sent" and usage.settlement_version == 1
+        assert usage.cost_source == "cancelled" and usage.cost_micros == 0

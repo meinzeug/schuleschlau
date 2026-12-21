@@ -43,6 +43,32 @@ bleiben gesperrt. Ungültige Hakenantworten und Fehler bei der Bereinigung
 lassen den Test fehlschlagen. Synthetische Screenshots und Daten liegen nur
 im temporären Testverzeichnis und sind keine Produktionsdaten.
 
+## Fehlerausgaben der Browserprüfungen am 21.12.2026
+
+Ein lokaler Durchlauf der Abrufübung scheiterte beim Verbindungsabbruch
+mit `ECONNRESET`. Der Browser gab im verschachtelten Playwright-Fehler
+Anfrageheader der isolierten Testfamilie aus. Die lokale Ausgabe wurde
+gelöscht. Das betraf ausschließlich den künstlichen Prüflauf.
+
+Der gemeinsame Netzwerkschutz meldet bei solchen Fehlern den Arbeitsschritt
+und gegebenenfalls einen bekannten Fehlercode. Er übernimmt weder den
+ursprünglichen Fehler noch dessen Anhänge. Auch Fehler beim Schließen
+bleiben wirksam. Die Abrufübung gibt nur die Phase und eine feste
+Fehlerkategorie weiter. Das Browserpasswort wird für jeden Lauf erzeugt
+und nur über die Standardeingabe an den Testtreiber übergeben. Wie im
+Sieben-Tage-Test hält der lokale Server
+eine ungenutzte Verbindung für den Gerätewechsel bis zu 150 Sekunden
+offen. Die Ursache des Verbindungsabbruchs ist damit nicht bewiesen.
+Die Produktionseinstellungen und die Fristen für Anfragen bleiben unverändert.
+
+Zwei zusätzliche Prüfungen erzeugen Fehler mit einem künstlichen Prüftext
+beim Transport, beim Lesen der Antwort und beim Aufräumen. Beide schlugen vor der
+Änderung fehl. Danach bestanden alle 13 Einzeltests. Der Test mit echtem
+Chrome unterbricht einen POST nach Empfang eines markierten Testheaders.
+Der Server erhält die Anfrage genau einmal. Die Browserprüfung muss den
+Fehler erkennen und den Prüftext aus der gesamten Fehlerausgabe
+fernhalten. Der Test verbindet sich ausschließlich mit lokalen Servern.
+
 ## Ergebnisse
 
 - Der zusammenhängende lokale Browser-Runner bestand mit sechs Fällen ohne
