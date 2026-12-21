@@ -45,6 +45,10 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     Im [Android-Emulator](docs/SUBJECT_ROUND_COUNTS.md#bruchfelder-mit-geöffneter-android-tastatur)
     blieben beide Felder nach der ersten Ziffer an derselben Stelle.
     Kaltstart und Neuanmeldung zeigten dieselbe gespeicherte Antwort.
+    Ging die [Übertragung der Rückmeldung](docs/SUBJECT_ROUND_COUNTS.md#verlorene-rückmeldung-nach-dem-speichern)
+    nach der Speicherung verloren, zeigte Flutter Web beim Neuladen und
+    beim bewussten erneuten Prüfen denselben Versuch. Der zweite
+    Lernschritt blieb ungestartet.
     [Lokaler Browsernachweis mit simulierten Anbieterantworten](docs/SUBJECT_ROUND_COUNTS.md#vom-foto-zur-zweiten-mathe-runde-in-flutter-web)
 
   - [x] **Mathematik vom Einstieg bis zur automatischen Folgeetappe prüfen.**

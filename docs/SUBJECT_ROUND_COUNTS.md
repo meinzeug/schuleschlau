@@ -237,6 +237,43 @@ Entwurfsaufruf. Die Aktion gelang auf Anhieb. Der Server prüft die
 Revision unverändert. Ein vorhandener Entwurf lässt sich weiterhin
 bewusst löschen, auch während die erste Speicherung noch läuft.
 
+### Verlorene Rückmeldung nach dem Speichern
+
+Am 21.12.2026 unterbrach ein lokaler Test die erste Rückmeldung nach
+einer Bruchantwort. Eine temporäre Kopie des [Browser-Treibers](../qa/browser_network_guard.mjs)
+ließ die Anfrage bis zur erfolgreichen Antwort der isolierten API
+laufen. Erst dann brach sie die Übertragung an Flutter ab. Vor dem
+nächsten Tippen wartete der Test drei Sekunden. Das Konto, beide Bilder
+und die Anbieterantworten waren künstlich.
+
+Im Webbuild `1.38.198+353` war der Versuch bereits gespeichert. Dadurch
+war auch der Entwurf abgeschlossen. Die App sendete dieselbe Eingabe mit
+der alten Entwurfsrevision. Die API lehnte das mit HTTP 409 ab. Die App
+meldete eine Änderung auf einem anderen Gerät, obwohl nur ein Browser
+geöffnet war.
+
+Mit `1.38.199+354` blieb die Eingabe lokal erhalten. Bei ungeklärtem
+Ergebnis sendete die App für diese Eingabe weder einen Entwurf noch eine
+weitere Antwort von selbst. Zwei getrennte Durchläufe begannen bei
+390 Pixeln.
+
+- „Gespeicherten Stand laden“ zeigte die Rückmeldung über einen Lesezugriff.
+- „Antwort prüfen“ verwendete denselben Antwortschlüssel. Der Server lieferte
+  den bereits gespeicherten Versuch.
+
+Nach erneuter Anmeldung bei 1280 Pixeln gehörte die Rückmeldung in beiden
+Fällen zu genau diesem Versuch. Die Datenbank enthielt je einen Schultag,
+zwei Runden mit je vier Aufgaben, genau eine Antwort und die ursprünglichen
+sechs Verbrauchsbelege. Der zweite Lernschritt blieb ungestartet.
+
+Die [Flutter-Tests](../app/test/answer_retry_identity_test.dart) prüfen
+zusätzlich die Wiederholung einer falschen Antwort, HTTP 408 und 502
+sowie eine abgelehnte Eingabe mit HTTP 422. Eine eindeutige Ablehnung und
+neue Eingaben erlauben weiter die normale Entwurfsspeicherung. Echte
+Revisionskonflikte bleiben sichtbar. Die Unterbrechung im Browser war
+eine gesonderte lokale Probe. Ein erst nach dem erneuten Abruf eintreffender
+Serverabschluss und ein Verlust auf physischer Hardware bleiben offen.
+
 ### Bruchfelder mit geöffneter Android-Tastatur
 
 Am 21.12.2026 lag im Testbuild von `0c466c74` der neu eingeblendete
