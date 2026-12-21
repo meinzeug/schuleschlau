@@ -7,10 +7,11 @@ import httpx
 import pytest
 from fastapi import HTTPException
 from pydantic import ValidationError
+from schulpilot import db as database
 from schulpilot import providers
 from schulpilot.ai_accounting import allocate_fee, response_metrics
 from schulpilot.config import settings
-from schulpilot.db import DB, ChildCostBucket, CreditPurchase, Family, Job, ProviderConfig, Usage, UsageBucket, now, uid
+from schulpilot.db import DB, ChildCostBucket, CreditPurchase, Family, Job, ProviderConfig, Usage, UsageBucket, uid
 from schulpilot.model_routing import RoutingPolicy, choose_tier, features_for, job_config, select_route
 from schulpilot.providers import ProviderError, Result, reserve, settle
 from sqlalchemy import func, select
@@ -18,16 +19,18 @@ from test_providers import configured
 
 
 def policy():
+    # Browser journeys can replace the domain clock after this module was imported.
+    checked_at = int(database.now())
     routes = {}
     for tier, model, reserve_cost in [('luna', 'openai/gpt-6-luna', 10000), ('sol', 'openai/gpt-6.1-sol', 20000)]:
         routes[tier] = dict(model=model, upstreams=['azure'], input_per_million_micros=100000,
             output_per_million_micros=500000, max_output_tokens=1000, reserve_micros=reserve_cost,
             image_capable=True, capability_evidence='Synthetic supported parameters',
             pricing_evidence='Synthetic price ceiling', privacy_evidence='Synthetic ZDR route and disabled workspace logging',
-            evaluated=True, under13_approved=True, verified_at=int(now()))
+            evaluated=True, under13_approved=True, verified_at=checked_at)
     return dict(version=1, enabled=True, revision='test-policy-1', routes=routes,
         budget=dict(eur_per_usd='1', fx_evidence='Synthetic conservative bound, not a market quote',
-            fx_checked_at=int(now()), fee_reserve_bps=800))
+            fx_checked_at=checked_at, fee_reserve_bps=800))
 
 
 def setup_policy(family_id, *, hard=None):
@@ -44,6 +47,31 @@ def setup_policy(family_id, *, hard=None):
         cfg.production_block_reason = ''
         family = db.get(Family, family_id)
         family.call_limit, family.budget_micros = 1000, 1000000
+
+
+def test_photo_policy_uses_the_simulated_day_and_enforces_freshness(monkeypatch, request):
+    from datetime import date
+
+    from schulpilot import model_routing
+    from test_thirty_school_days import install_month_clock
+
+    install_month_clock({"date": date(2024, 2, 29)}, monkeypatch, request)
+    config = ProviderConfig(provider="openrouter", routing_policy=policy(),
+                            reserve_micros=100000, max_output_tokens=4096)
+    route = select_route(config, "extract")
+    model_routing.validate_ready(route, image=True)
+    now = int(model_routing.now())
+    assert config.routing_policy["budget"]["fx_checked_at"] == now
+    assert {r["verified_at"] for r in config.routing_policy["routes"].values()} == {now}
+
+    # The fixture must not disable validation of either timestamp.
+    for section, field in (("budget", "fx_checked_at"), ("route", "verified_at")):
+        for delta in (301, -(31 * 86400 + 1)):
+            changed = select_route(config, "extract")
+            model_routing.selection(changed)[section][field] = now + delta
+            with pytest.raises(HTTPException) as raised:
+                model_routing.validate_ready(changed, image=True)
+            assert raised.value.status_code == 503
 
 
 def test_routes_use_recorded_need_and_do_not_fall_back(api, household):

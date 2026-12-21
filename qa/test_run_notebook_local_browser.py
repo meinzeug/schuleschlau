@@ -1,7 +1,9 @@
 """The opt-in notebook runner must not inherit provider or database settings."""
 
 import importlib.util
+import subprocess
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -75,7 +77,7 @@ class LocalRunnerSafety(unittest.TestCase):
         build = workflow.index("flutter build web --release --no-pub --no-web-resources-cdn --csp")
         install = workflow.index("npm ci --ignore-scripts --no-audit --no-fund", build)
         contract = workflow.index("python -m unittest discover -s qa -p test_run_notebook_local_browser.py", install)
-        run = workflow.index("python qa/run_notebook_local_browser.py --web-dir app/build/web", contract)
+        run = workflow.index("python qa/run_notebook_local_browser.py --web-dir app/build/web --parallel", contract)
         self.assertLess(build, install)
         self.assertLess(install, contract)
         self.assertLess(contract, run)
@@ -99,6 +101,7 @@ class LocalRunnerSafety(unittest.TestCase):
             command,
         )
         self.assertIn("backend/tests/test_seven_day_browser.py", command)
+        self.assertIn("backend/tests/test_math_photo_browser.py", command)
         self.assertIn(
             "backend/tests/test_photo_logout_resume.py::test_child_explicitly_resumes_after_logout_in_browser",
             command,
@@ -107,6 +110,42 @@ class LocalRunnerSafety(unittest.TestCase):
         self.assertNotIn("backend/tests/test_auto_round_service_loop.py", command)
         self.assertEqual(run.call_args.kwargs["env"]["NOTEBOOK_LOCAL_BROWSER"], "1")
         self.assertEqual(str(validate.call_args.args[0]), command[command.index("--junitxml") + 1])
+
+    def test_parallel_runs_have_separate_storage_and_both_must_succeed(self):
+        for fail in (False, True):
+            with self.subTest(fail=fail), tempfile.TemporaryDirectory() as parent:
+                (Path(parent) / "main.dart.js").touch()
+                started = threading.Barrier(2, timeout=5)
+                commands = {}
+
+                def process(command, *, cwd, env, check):
+                    root = Path(env["TMPDIR"])
+                    self.assertTrue(root.is_dir() and check)
+                    self.assertNotIn("TEST_DATABASE_URL", env)
+                    self.assertEqual(root / "browser-results.xml", Path(command[-1]))
+                    self.assertIn("no:cacheprovider", command)
+                    commands[root] = tuple(value for value in command if value.startswith("backend/tests/"))
+                    started.wait()
+                    if fail and root.name == "0":
+                        raise subprocess.CalledProcessError(1, command)
+                    self.assertTrue(root.is_dir())
+
+                with (
+                    patch("sys.argv", [str(path), "--web-dir", parent, "--scratch-root", parent, "--parallel"]),
+                    patch.object(runner, "shutil_node", return_value="/local/node"),
+                    patch.object(runner.subprocess, "run", side_effect=process),
+                    patch.object(runner, "check_results") as validate,
+                ):
+                    if fail:
+                        with self.assertRaises(subprocess.CalledProcessError):
+                            runner.main()
+                        validate.assert_not_called()
+                    else:
+                        runner.main()
+                        validate.assert_called_once_with(*(root / "browser-results.xml" for root in sorted(commands)))
+                self.assertEqual(tuple(commands[root] for root in sorted(commands)), runner.GROUPS)
+                self.assertFalse(set(runner.GROUPS[0]) & set(runner.GROUPS[1]))
+                self.assertFalse(any(root.exists() for root in commands))
 
     def test_required_results_are_present_passed_and_unique(self):
         worker_browser = ("test_auto_round_service_loop", "test_worker_prepared_round_is_ready_in_real_child_browser")
@@ -122,6 +161,7 @@ class LocalRunnerSafety(unittest.TestCase):
             ("test_notebook_local_browser", "test_two_automatically_prepared_school_stages_in_child_browser"),
             ("test_notebook_local_browser", "test_automatically_prepared_school_stage_answer_survives_reload"),
             week,
+            ("test_math_photo_browser", "test_two_math_photos_prepare_both_rounds_in_flutter_web"),
             resume_check,
             resume_package,
             ("test_recall_mobile_browser", "test_synthetic_recall_journey_across_web_widths"),
@@ -164,6 +204,29 @@ class LocalRunnerSafety(unittest.TestCase):
             ("test_auth_local_browser", "test_cold_start_links_and_logout_in_two_web_sizes"),
             ("test_auth_local_browser", "test_auth_browser_rejects_external_database_before_import"),
         )
+        with tempfile.TemporaryDirectory() as scratch:
+            reports = [Path(scratch) / f"{n}.xml" for n in range(2)]
+            parts = [ElementTree.Element("testsuite") for _ in reports]
+            first = {Path(test.split("::")[0]).stem for test in runner.GROUPS[0]}
+            for module, name in cases:
+                ElementTree.SubElement(parts[0 if module in first else 1], "testcase", classname=module, name=name)
+            for block, report in zip(parts, reports, strict=True):
+                ElementTree.ElementTree(block).write(report)
+            runner.check_results(*reports)
+            with self.assertRaises(RuntimeError):
+                runner.check_results(*reversed(reports))
+            with self.assertRaises(RuntimeError):
+                runner.check_results(reports[0], reports[0])
+            parts[1].append(parts[0][0])
+            ElementTree.ElementTree(parts[1]).write(reports[1])
+            with self.assertRaises(RuntimeError):
+                runner.check_results(*reports)
+            parts[1].remove(parts[0][0])
+            ElementTree.SubElement(parts[1][0], "skipped")
+            ElementTree.ElementTree(parts[1]).write(reports[1])
+            with self.assertRaises(RuntimeError):
+                runner.check_results(*reports)
+
         automatic = ("test_notebook_local_browser", "test_automatic_notebook_round_becomes_openable_in_child_browser")
         stopped = ("test_notebook_local_browser", "test_auto_notebook_failure_opens_source_without_retry_in_child_browser")
         biology = ("test_biology_study_browser", "test_longer_photosynthesis_retry_and_reopen_at_390px")

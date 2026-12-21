@@ -158,6 +158,171 @@ sind damit nicht abgenommen. Die optionalen Tests unter
 `test_subject_counts_real_ai_optin.py` laufen nicht ohne ausdrücklichen Opt-in,
 nur mit fest definiertem künstlichem Material und isolierter Testdatenbank.
 
+### Zwei Heftseiten zum Erweitern von Brüchen
+
+Am 21.12.2026 prüfte Codex auf dem Produktstand von `f9987e38` den
+[Weg von zwei bestätigten Seiten zur Folgeetappe](../backend/tests/test_math_automatic_counts.py).
+Beide künstlichen Seiten belegen dieselbe Rechenregel an verschiedenen
+Beispielen. Damit reicht der Stoff nach der normalen Planung für einen
+gemeinsamen Einstieg und eine weitere Etappe. Im früheren Versuch mit
+einer kurzen Seite war nur der Einstieg vorgesehen.
+
+Für jede Vorgabe von zwei bis fünf Aufgaben speicherte das Elternkonto
+die Fachzahl einmal über die API. Das Kind gab die Seiten zusammen ab.
+Der Worker rief die beiden regulären Adapter mit simulierten HTTP-Antworten
+auf. Je ein Auftrag und ein Verbrauchsbeleg gehörten zum Paket und zur
+Folgeetappe. Die Folgeetappe enthielt neue Kombinationen aus Zähler,
+Nenner und Faktor. Beide Runden verwiesen auf die passenden Seitenrevisionen.
+Vor dem Start gab es keine Antwort und keine Lernzeit.
+
+Nach einer richtigen Antwort im Einstieg zeigte eine neue Kindersitzung
+dieselbe Rückmeldung und genau eine bearbeitete Aufgabe. Die Folgeetappe
+blieb ungestartet. Ihr Hinweis auf die zwischenzeitliche Übung war gesetzt.
+Das Öffnen erzeugte keine weiteren Aufträge.
+
+Zwei weitere Fälle verlangten fünf Aufgaben. Einmal lieferte die Simulation
+nur vier. Ein anderes Mal verdoppelte sie Zähler und Nenner der geforderten
+Lösung. Der Wert blieb gleich, die verlangte Erweiterung war falsch.
+Beide Antworten wurden verworfen. Der Einstieg blieb erhalten und der
+fehlgeschlagene Auftrag jeweils einmal abgerechnet. Auch weitere
+Worker-Durchläufe erzeugten keine Ersatzrunde.
+
+Die Prüfung beginnt mit gespeicherten Abschriften und endet an der API.
+Fotoerkennung, tatsächliche Anbieterleistung und Gerätebedienung sind
+gesondert nachzuweisen.
+
+### Vom Foto zur zweiten Mathe-Runde in Flutter Web
+
+Im [Browsertest](../backend/tests/test_math_photo_browser.py) am
+21.12.2026 wählte das Elternkonto bei 390 Pixeln vier Aufgaben für
+Mathematik und speicherte die Lernvorgaben einmal. Alle weiteren
+Eingaben erfolgten im Kinderzugang. Das Kind wählte zwei künstliche
+Fotos im Dateidialog, bestätigte den Zuschnitt des ersten Fotos und
+gab beide zusammen ab. Beim Schließen von Chrome gab es genau einen
+Schultag und einen wartenden Auftrag.
+
+Der Worker verarbeitete beide Seiten bei geschlossenem Browser. Der
+Test verglich die Prüfsumme jeder übertragenen Bildkopie mit der
+gespeicherten Seite. Jedes Bild kam zweimal vor. Danach entstanden
+ein Einstieg mit beiden Quellen und eine weitere Etappe mit einer
+Quelle, jeweils auf der bestätigten Revision. Die sechs simulierten
+Anfragen liefen durch die regulären Adapter. Es gab sechs
+Verbrauchsbelege, zwei unbegonnene Runden mit je vier Aufgaben,
+keine Antworten und keine Lernzeit.
+
+Im Webbuild von `1.38.197+352` waren beide Schaltflächen auch nach
+einer richtigen Antwort als „Brüche Bereit“ beschriftet. Die erste
+führte wieder zur gespeicherten Rückmeldung. Nur die Position in der
+Liste unterschied sie von der zweiten Schaltfläche.
+
+Der Webbuild von `1.38.198+353` nummerierte beide Schritte. Der Test
+öffnete bei 390 Pixeln Schritt 1, startete die Runde und trug Zähler
+und Nenner ein. Eine neue Anmeldung bei 1280 Pixeln zeigte dieselbe
+Rückmeldung. Der Lernweg meldete eine bearbeitete und sieben offene
+Aufgaben. In der Liste stand bei Schritt 1 „1 von 4 bearbeitet“ und
+bei Schritt 2 „Bereit“. Der Klick auf Schritt 2 öffnete die zweite
+Runde mit dem Hinweis auf die zwischenzeitliche Übung. Sie blieb
+ungestartet. Zwei weitere Worker-Durchläufe änderten weder die sechs
+Buchungen noch die einzige Antwort.
+
+Der [Browserablauf](../qa/photo_school_day.mjs) wartet bei der
+Einführung 1,2 Sekunden. Damit überschreitet er die Speicherfrist von
+900 Millisekunden. Mit dem Webcode von `fdf689dc` führte schon das
+Lesen zu einem leeren Entwurf. Traf diese Änderung zwischen dem Abruf
+des Lernschritts und der Wahl von „Erst selbst probieren“ ein, lehnte
+die API die inzwischen veraltete Revision ab.
+
+Mit der Korrektur beobachtete der Test bis zur ersten Eingabe keinen
+Entwurfsaufruf. Die Aktion gelang auf Anhieb. Der Server prüft die
+Revision unverändert. Ein vorhandener Entwurf lässt sich weiterhin
+bewusst löschen, auch während die erste Speicherung noch läuft.
+
+### Bruchfelder mit geöffneter Android-Tastatur
+
+Am 21.12.2026 lag im Testbuild von `0c466c74` der neu eingeblendete
+Knopf „Eingabe zurücksetzen“ zwischen der Frage und dem Zähler. Die
+erste Ziffer verschob beide Felder. Ein Tipp an der bisherigen Stelle
+des Nenners ließ den Fokus im Zähler. Die Eingabe ließ sich vor dem
+Abschicken korrigieren. Zurücksetzen und Wiederherstellen stehen jetzt
+unter den Eingabefeldern. Die [vier Widgettests](../app/test/unit_fraction_input_position_test.dart)
+prüfen die Feldgrenzen, den Tipp an der alten Position und beide
+Korrekturschritte. Beim ersten Durchlauf mit großer Schrift musste der
+Test das Feld zunächst sichtbar scrollen. Danach zeigten alle vier Fälle
+vor der Änderung eine Verschiebung und bestanden mit der Korrektur.
+
+Der zweite Geräteversuch verwendete einen neuen künstlichen Haushalt.
+Die [lokale Mathe-Fotoreise](../backend/tests/test_math_photo_browser.py)
+lieferte den Aufbau. Ein temporärer Testadapter ersetzte nur den letzten
+Browserabschnitt durch die manuelle Android-Bedienung. Die Eltern stellten
+einmal in Chrome vier Aufgaben ein. Die zwei künstlichen Fotos wurden im
+Kinderzugang in Chrome hochgeladen. Die erste Prüfung des lokalen
+HTTPS-Zugangs war zuvor abgebrochen. Ein separater, gegen das lokale
+Zertifikat geprüfter Abruf bestätigte den Zugang vor der Geräteprüfung.
+
+1. Im [Android-Testbuild](../app/qa/fraction_device_main.dart) als Kind
+   anmelden und über „Heutige Heftseiten“, „Mit diesen Seiten weiter“ und
+   „Alle Lernschritte“ den ersten von zwei „Brüche“-Schritten öffnen.
+   Einheit starten, die Einführung lesen und „Erst selbst probieren“
+   wählen. Beide Prüfzeitpunkte ergaben null gespeicherte Entwürfe.
+2. Bei sichtbarem Gboard die erste Ziffer tippen. Vor und nach dieser
+   Eingabe lagen die Mittelpunkte der Felder bei (304, 1168) und
+   (304, 1341) in physischen Pixeln. Auch die vier Grenzen je Feld
+   stimmten überein. Der Tipp auf die bisherige Mitte des Nenners
+   fokussierte ihn. Erst mit dem Fokuswechsel scrollte die App die
+   Felder etwas nach oben. Den Nenner über Gboard eingeben und bei
+   sichtbarer Tastatur „Antwort prüfen“ wählen.
+3. Den Prozess beenden und kalt starten. „Rückmeldung ansehen“ zeigte
+   „Richtig!“ und „Weiter“. Danach nur den Speicher des Testpakets
+   leeren und erneut anmelden. Der Lernweg meldete eine von acht
+   Aufgaben. Schritt 2 zeigte den Hinweis auf zwischenzeitliche Übung.
+   Den Schritt ohne Start verlassen, indem der Testprozess erneut
+   beendet wird. Nach dem Kaltstart dieselbe Rückmeldung öffnen.
+
+Der abschließende Abgleich bestätigte einen Schultag, zwei Schritte mit
+je vier Aufgaben, genau einen Start und dieselbe selbstständig richtige
+Antwort. Zwei Entwurfsstände blieben von der Antwort getrennt. Auch
+nach zwei weiteren Worker-Durchläufen gab es dieselben sechs simulierten
+Verbrauchsbelege. Der erste Schritt war aktiv, der zweite ungestartet.
+
+Im früheren Versuch führte der ausdrückliche Rückweg aus der ersten
+Runde zum gespeicherten Zustand `paused`. Die für einen Kaltstart
+vorgesehene Abschlussprüfung auf `active` schlug dort fehl. Die
+Datenbank enthielt genau eine Pause, einen Start und eine richtige
+Antwort. Der zweite Versuch prüfte den Kaltstart ohne diese Aktion.
+Die simulierte Uhr erlaubt hier keine Aussage zur gemessenen Lernzeit.
+Die native Fotoauswahl, echte Anbieter und physische Geräte sind durch
+diesen kombinierten Ablauf nicht geprüft.
+
+Das ist ein lokaler Test mit SQLite, einem künstlichen Haushalt und
+festen HTTP-Antworten. Die Qualität einer tatsächlichen Fotoerkennung
+oder einer extern erzeugten Aufgabe lässt sich daraus nicht ableiten.
+
+### Gleichnamige Lernschritte auf Android
+
+Eine lokale Variante der [Beispielansicht](../app/test/fixtures/study_path_preview.dart)
+enthielt zwei vorbereitete Schritte mit dem Titel „Brüche“. Die erste
+Runde hatte eine von vier bearbeiteten Aufgaben, die zweite keine.
+Jede Zielseite zeigte ihre eigene Beispielkennung. Der Test nutzte
+das separate Debug-Paket `.updateprobe` auf einem frischen Pixel-6-Emulator
+im Flugmodus. Die Lernansicht las die Antworten aus einem lokalen
+`MockClient`. Der reguläre Updatecheck meldete erwartungsgemäß die
+fehlende Verbindung.
+
+Mit aktivem TalkBack öffnete ein Doppeltipp „Alle Lernschritte“.
+Zwei Wischgesten nach rechts bewegten den sichtbaren Fokus nacheinander
+auf Schritt 1 und Schritt 2. Der Doppeltipp öffnete die zweite
+Beispielrunde. Nach der Rückkehr ließ sich die erste Runde getrennt
+auswählen und öffnen. Bei Android-Schriftfaktor 2,0 waren beide
+Fokusrahmen und die vollständigen Beschriftungen sichtbar. Der native
+Bedienungshilfenbaum meldete „Schritt 1 · Brüche 1 von 4 bearbeitet“
+und „Schritt 2 · Brüche Bereit“ als anklickbare Schaltflächen.
+
+Der [Widgettest](../app/test/study_path_repeated_titles_test.dart)
+prüft zusätzlich die Nummern nach einer Suche. Schritt 2 behält seine
+Nummer, auch wenn Schritt 1 ausgeblendet ist. Die native Prüfung
+umfasste Gesten und Navigation. Ton, angemeldeter Betrieb, physische
+Hardware und eine vollständige Barrierefreiheitsprüfung bleiben offen.
+
 ### Mobiler Elternbrowser
 
 Ein gezielter Chromium-Test bei 390 Pixeln setzte in der Elternansicht

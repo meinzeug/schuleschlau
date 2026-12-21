@@ -7,10 +7,36 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+
+# Both groups run the same selectors as the serial workflow. Keep the two
+# long child journeys separate from the photo picker and household tests.
+GROUPS = (
+    (
+        "backend/tests/test_notebook_local_browser.py",
+        "backend/tests/test_auto_round_service_loop.py::test_worker_prepared_round_is_ready_in_real_child_browser",
+        "backend/tests/test_seven_day_browser.py",
+        "backend/tests/test_math_photo_browser.py",
+        "backend/tests/test_photo_logout_resume.py::test_child_explicitly_resumes_after_logout_in_browser",
+        "backend/tests/test_recall_mobile_browser.py",
+        "backend/tests/test_biology_study_browser.py",
+        "backend/tests/test_physics_circuit_entry_browser.py",
+    ),
+    (
+        "backend/tests/test_preferences_browser_cas.py",
+        "backend/tests/test_notification_cross_device_browser.py",
+        "backend/tests/test_schulbuddy_local_browser.py",
+        "backend/tests/test_photo_local_browser.py",
+        "backend/tests/test_photo_mixed_answer_browser.py",
+        "backend/tests/test_homework_clarify_local_browser.py",
+        "backend/tests/test_parent_multichild_acceptance.py",
+        "backend/tests/test_auth_local_browser.py",
+    ),
+)
 
 
 def test_environment(web_dir, scratch, path):
@@ -66,6 +92,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--web-dir", required=True, type=Path, help="Locally built Flutter web release directory")
     parser.add_argument("--scratch-root", type=Path, help="Optional parent for disposable test directory")
+    parser.add_argument("--parallel", action="store_true", help="Run two isolated Chrome groups concurrently")
     parser.add_argument("--keep-failed", action="store_true",
                         help="Keep artificial test screenshots, temporary data and JUnit on failure only")
     args = parser.parse_args()
@@ -73,38 +100,39 @@ def main():
     if not (web_dir / "main.dart.js").is_file():
         parser.error("web directory needs a local main.dart.js")
     with browser_scratch(args.scratch_root, args.keep_failed) as scratch:
-        try:
-            validate_browser_scratch(Path(scratch))
-        except ValueError as exc:
-            parser.error(str(exc))
-        subprocess.run(
-            [
-                sys.executable, "-m", "pytest", "-v",
-                "backend/tests/test_notebook_local_browser.py",
-                "backend/tests/test_auto_round_service_loop.py::test_worker_prepared_round_is_ready_in_real_child_browser",
-                "backend/tests/test_seven_day_browser.py",
-                "backend/tests/test_photo_logout_resume.py::test_child_explicitly_resumes_after_logout_in_browser",
-                "backend/tests/test_recall_mobile_browser.py",
-                "backend/tests/test_biology_study_browser.py",
-                "backend/tests/test_physics_circuit_entry_browser.py",
-                "backend/tests/test_preferences_browser_cas.py",
-                "backend/tests/test_notification_cross_device_browser.py",
-                "backend/tests/test_schulbuddy_local_browser.py",
-                "backend/tests/test_photo_local_browser.py",
-                "backend/tests/test_photo_mixed_answer_browser.py",
-                "backend/tests/test_homework_clarify_local_browser.py",
-                "backend/tests/test_parent_multichild_acceptance.py",
-                "backend/tests/test_auth_local_browser.py",
-                "--tb=short", "-ra", "--junitxml", str(Path(scratch) / "browser-results.xml"),
-            ],
-            cwd=ROOT,
-            env=test_environment(web_dir, Path(scratch), str(Path(shutil_node()).parent) + ":" + os.defpath),
-            check=True,
-        )
-        check_results(Path(scratch) / "browser-results.xml")
+        groups = GROUPS if args.parallel else (GROUPS[0] + GROUPS[1],)
+        roots = [scratch / str(n) for n in range(2)] if args.parallel else [scratch]
+        for root in roots:
+            try:
+                validate_browser_scratch(root)
+            except ValueError as exc:
+                parser.error(str(exc))
+            if args.parallel:
+                root.mkdir(mode=0o700)
+        path = str(Path(shutil_node()).parent) + os.pathsep + os.defpath
+
+        def run(root, tests):
+            report = root / "browser-results.xml"
+            # With -v the two processes can print a result between another
+            # test's name and status. Print complete names in the summary.
+            output = ["-q", "-rA", "--show-capture=no"] if args.parallel else ["-v", "-ra"]
+            subprocess.run(
+                [sys.executable, "-m", "pytest", *output, "-p", "no:cacheprovider", *tests,
+                 "--tb=short", "--junitxml", str(report)],
+                cwd=ROOT, env=test_environment(web_dir, root, path), check=True,
+            )
+            return report
+
+        if args.parallel:
+            # Join both subprocesses, including on failure, before removing scratch.
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                reports = list(pool.map(run, roots, groups))
+            check_results(*reports)
+        else:
+            check_results(run(scratch, groups[0]))
 
 
-def check_results(path):
+def check_results(path, second=None):
     """Refuse a successful process that omitted or skipped a required journey."""
     from xml.etree import ElementTree
 
@@ -117,6 +145,7 @@ def check_results(path):
         ("test_notebook_local_browser", "test_automatically_prepared_school_stage_answer_survives_reload"),
         ("test_auto_round_service_loop", "test_worker_prepared_round_is_ready_in_real_child_browser"),
         ("test_seven_day_browser", "test_seven_days_with_one_parent_setup_in_flutter_web"),
+        ("test_math_photo_browser", "test_two_math_photos_prepare_both_rounds_in_flutter_web"),
         ("test_photo_logout_resume", "test_child_explicitly_resumes_after_logout_in_browser[before-countercheck]"),
         ("test_photo_logout_resume", "test_child_explicitly_resumes_after_logout_in_browser[before-package]"),
         ("test_recall_mobile_browser", "test_synthetic_recall_journey_across_web_widths"),
@@ -159,13 +188,17 @@ def check_results(path):
         ("test_auth_local_browser", "test_cold_start_links_and_logout_in_two_web_sizes"),
         ("test_auth_local_browser", "test_auth_browser_rejects_external_database_before_import"),
     }
-    root = ElementTree.parse(path).getroot()
     seen = set()
-    for case in root.iter("testcase"):
-        key = (case.get("classname", "").split(".")[-1], case.get("name"))
-        if key not in required or key in seen or any(case.find(tag) is not None for tag in ("skipped", "failure", "error")):
-            raise RuntimeError(f"Incomplete or unexpected browser test result: {key}")
-        seen.add(key)
+    reports = (path,) if second is None else (path, second)
+    for index, report in enumerate(reports):
+        modules = {Path(test.split("::")[0]).stem for test in GROUPS[index]}
+        for case in ElementTree.parse(report).iter("testcase"):
+            key = (case.get("classname", "").split(".")[-1], case.get("name"))
+            if second is not None and key[0] not in modules:
+                raise RuntimeError(f"Browser result belongs to a different group: {key}")
+            if key not in required or key in seen or any(case.find(tag) is not None for tag in ("skipped", "failure", "error")):
+                raise RuntimeError(f"Incomplete or unexpected browser test result: {key}")
+            seen.add(key)
     if seen != required:
         raise RuntimeError(f"Missing browser test results: {sorted(required - seen)}")
 

@@ -16,6 +16,18 @@ REQUIRED_EXAM_ROLE_TEST = (
     "backend.tests.test_exam_reviews", "test_parallel_parent_role_confirmations_have_one_winner"
 )
 REQUIRED_LIFECYCLE_TESTS = {
+    ("backend.tests.test_push_refresh", name)
+    for name in (
+        "test_parent_delivery_authority_after_refresh[revoked]",
+        "test_parent_delivery_authority_after_refresh[membership]",
+        "test_parent_delivery_authority_after_refresh[approval]",
+        "test_child_round_delivery_after_refresh[consent]",
+        "test_child_round_delivery_after_refresh[source]",
+        "test_expired_synthetic_validation_is_not_submitted",
+        "test_incoming_call_after_refresh[binding]",
+        "test_late_unregistered_response_keeps_replaced_device",
+    )
+} | {
     ("backend.tests.test_job_interruption_race_roadmap", name)
     for name in (
         "test_interrupted_package_never_publishes_a_late_provider_result",
@@ -83,6 +95,10 @@ REQUIRED_LIFECYCLE_TESTS = {
 } | {
     ("backend.tests.test_automatic_evidence_guard", f"test_grade_revision_during_automatic_preparation[{when}]")
     for when in ("building_payload", "provider_call")
+} | {
+    ("backend.tests.test_automatic_evidence_guard",
+     f"test_new_evidence_before_dispatch_never_sends_an_obsolete_stage[{event}]")
+    for event in ("answer", "hint", "explanation")
 } | {
     ("backend.tests.test_grade_planning_writer_lock", f"test_grade_writer_rechecks_revoked_parent_after_child_lock[{action}]")
     for action in ("create", "edit", "settings", "goal")

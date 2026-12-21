@@ -8,6 +8,42 @@ prüfen. Das aktuelle Direct-Artefakt heißt `artifacts/schulpilot-android.apk`;
 Anweisungen zu früheren Test-APK-Namen oder einem kostenlosen Standard nicht
 unbesehen auf bestehende Installationen anwenden.
 
+## Browserprüfungen für den Webbuild
+
+Der [Browserlauf auf main](https://github.com/meinzeug/schuleschlau/actions/runs/50725668059/job/156527799827)
+meldete in seinem ersten Versuch alle 49 Fälle als bestanden. Trotzdem
+beendete GitHub den Job beim Ablauf der 25 Minuten. Der Job umfasst
+außerdem die Installation der Werkzeuge, die Analyse und den Webbuild.
+
+Die CI führt die Browserfälle in zwei parallelen Prozessen auf demselben
+Runner aus. Beide verwenden den frisch erzeugten Webbuild, aber getrennte
+Testverzeichnisse und SQLite-Datenbanken. Die Gruppe mit der Lernwoche
+und den Abrufübungen umfasst mit dem Mathe-Fototest 18 Fälle. Die Gruppe mit Fotoauswahl,
+Elternansichten und Anmeldung umfasst 32 Fälle. Der
+[Runner](../qa/run_notebook_local_browser.py) prüft beide JUnit-Berichte
+zusammen. Ein fehlgeschlagener Prozess, ein Fall in der falschen Gruppe,
+ein Duplikat oder ein fehlender oder übersprungener Fall verhindert die
+Freigabe. Die Zeitgrenze bleibt unverändert.
+
+Der [Mathe-Fototest](../backend/tests/test_math_photo_browser.py) setzt
+die Uhr im isolierten Backend auf 12 Uhr UTC. Seine künstlichen Preis-
+und Modellfreigaben müssen dieselbe Uhr lesen. Im [Lauf vom 21.12.2026](https://github.com/meinzeug/schuleschlau/actions/runs/50811614753/job/156810933060)
+stoppte die Fotoabgabe. Lokal ließ sich der Fehler nach 12:05 Uhr UTC
+wiederholen. Die Freigaben trugen dann eine um mehr als fünf Minuten
+vorausliegende Uhrzeit. Der [Regressionstest](../backend/tests/test_model_routing.py)
+belegt, dass die Routenprüfung weiterhin Zeitstempel ablehnt, die mehr
+als fünf Minuten in der Zukunft liegen oder älter als 31 Tage sind.
+
+Lokal nach dem Webbuild und der Installation der Testabhängigkeiten
+aus dem Projektstamm ausführen. Ohne `--parallel` laufen dieselben
+Tests nacheinander. Beide Varianten benötigen ausschließlich künstliche
+Testdaten und keine Anbieterzugänge.
+
+```sh
+python -m unittest discover -s qa -p test_run_notebook_local_browser.py
+python qa/run_notebook_local_browser.py --web-dir app/build/web --parallel
+```
+
 ## Fehlgeschlagene Flutter-Prüfung wiederholen
 
 Zuerst den betroffenen Schritt und den Quellstand prüfen. Bei einem

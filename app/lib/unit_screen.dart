@@ -95,6 +95,7 @@ class _UnitScreenState extends State<UnitScreen> with WidgetsBindingObserver {
   Timer? coachingPoll;
   Timer? draftTimer;
   bool savingDraft = false, draftOffline = false, draftConflict = false;
+  bool hasDraftToClear = false;
   bool submittingAnswer = false;
   Completer<void>? draftDone;
   String? savedDraftSignature;
@@ -352,6 +353,7 @@ class _UnitScreenState extends State<UnitScreen> with WidgetsBindingObserver {
       authenticationPaused = state.authenticationPending;
       savedDraftSignature = pendingDraftKey = pendingDraftSignature = null;
       draftOffline = draftConflict = false;
+      hasDraftToClear = false;
       needsTimeBaseline = true;
       breakDismissed = false;
       clockAnchor = null;
@@ -457,6 +459,12 @@ class _UnitScreenState extends State<UnitScreen> with WidgetsBindingObserver {
         : q['type'] == 'match'
         ? (q['options'] as List).map((label) => matches[label] ?? '').join(';')
         : text.text;
+    // Reading the introduction can trigger autosave. A first empty PUT
+    // would advance the revision used by the child's next learning action.
+    final empty = q['type'] == 'match'
+        ? matches.values.every((value) => value.isEmpty)
+        : answer.isEmpty;
+    if (empty && !hasDraftToClear) return null;
     return {
       'question_id': q['id'],
       'answer': answer,
@@ -500,6 +508,7 @@ class _UnitScreenState extends State<UnitScreen> with WidgetsBindingObserver {
       return;
     }
     savingDraft = true;
+    hasDraftToClear = true;
     final completed = Completer<void>();
     draftDone = completed;
     try {
@@ -600,6 +609,7 @@ class _UnitScreenState extends State<UnitScreen> with WidgetsBindingObserver {
       } else {
         text.text = answer;
       }
+      hasDraftToClear = true;
       speechAnswer = draft['input_method'] == 'speech';
       if (!useLocal) savedDraftSignature = draftSnapshot()?.toString();
     });
@@ -629,6 +639,7 @@ class _UnitScreenState extends State<UnitScreen> with WidgetsBindingObserver {
       unit = latest;
       restoreFeedback(latest);
       draftConflict = draftOffline = false;
+      if (!keepMine) hasDraftToClear = false;
       savedDraftSignature = pendingDraftKey = pendingDraftSignature = null;
     });
     if (keepMine) {
@@ -966,6 +977,7 @@ class _UnitScreenState extends State<UnitScreen> with WidgetsBindingObserver {
         text.clear();
         updatingDraft = false;
         resetInput = null;
+        hasDraftToClear = false;
         savedDraftSignature = pendingDraftKey = pendingDraftSignature = null;
       }
       return;
@@ -974,6 +986,7 @@ class _UnitScreenState extends State<UnitScreen> with WidgetsBindingObserver {
     questionId = next?['id'];
     matchUndo.clear();
     matchUndoSignature = null;
+    hasDraftToClear = false;
     savedDraftSignature = pendingDraftKey = pendingDraftSignature = null;
     draftOffline = draftConflict = false;
     resetInput = null;
@@ -2726,6 +2739,7 @@ class _UnitScreenState extends State<UnitScreen> with WidgetsBindingObserver {
       return Panel(child: MathText('Deine Antworten sind gespeichert.'));
     }
     final canInput = capturedInputGuard(q);
+    final hasTextInput = q['type'] == 'short' || q['type'] == 'gap';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -2875,34 +2889,7 @@ class _UnitScreenState extends State<UnitScreen> with WidgetsBindingObserver {
                 Focus(focusNode: answerAreaFocus, child: matchingBoard(q)),
               if (q['type'] == 'grouped')
                 Focus(focusNode: answerAreaFocus, child: groupedBoard(q)),
-              if (!awaitingContinue &&
-                  (choice != null ||
-                      matches.isNotEmpty ||
-                      text.text.isNotEmpty ||
-                      resetInput != null))
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    TextButton.icon(
-                      onPressed:
-                          actionBusy ||
-                              (text.text.isEmpty &&
-                                  choice == null &&
-                                  matches.isEmpty)
-                          ? null
-                          : () => clearInput(u, q),
-                      icon: const Icon(Icons.restart_alt_rounded),
-                      label: const Text('Eingabe zurücksetzen'),
-                    ),
-                    if (resetInput?['question_id'] == q['id'])
-                      TextButton.icon(
-                        onPressed: actionBusy ? null : () => undoInput(u, q),
-                        icon: const Icon(Icons.undo_rounded),
-                        label: const Text('Eingabe wiederherstellen'),
-                      ),
-                  ],
-                ),
-              if (q['type'] == 'short' || q['type'] == 'gap') ...[
+              if (hasTextInput) ...[
                 if (expectsComparisonSign(q))
                   Focus(
                     focusNode: answerAreaFocus,
@@ -2941,6 +2928,36 @@ class _UnitScreenState extends State<UnitScreen> with WidgetsBindingObserver {
                     scrollPadding: EdgeInsets.all(20),
                     decoration: InputDecoration(labelText: 'Deine Antwort'),
                   ),
+              ],
+              // Showing reset or undo must not move the next field under a tap.
+              if (!awaitingContinue &&
+                  (choice != null ||
+                      matches.isNotEmpty ||
+                      text.text.isNotEmpty ||
+                      resetInput != null))
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    TextButton.icon(
+                      onPressed:
+                          actionBusy ||
+                              (text.text.isEmpty &&
+                                  choice == null &&
+                                  matches.isEmpty)
+                          ? null
+                          : () => clearInput(u, q),
+                      icon: const Icon(Icons.restart_alt_rounded),
+                      label: const Text('Eingabe zurücksetzen'),
+                    ),
+                    if (resetInput?['question_id'] == q['id'])
+                      TextButton.icon(
+                        onPressed: actionBusy ? null : () => undoInput(u, q),
+                        icon: const Icon(Icons.undo_rounded),
+                        label: const Text('Eingabe wiederherstellen'),
+                      ),
+                  ],
+                ),
+              if (hasTextInput) ...[
                 if (!expectsFraction(q) && !expectsComparisonSign(q))
                   Builder(
                     builder: (_) {

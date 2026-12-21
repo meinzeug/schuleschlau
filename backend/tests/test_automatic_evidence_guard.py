@@ -187,6 +187,55 @@ def test_auto_change_while_payload_is_built_does_not_call_provider(study, stage_
     assert stage_transport["calls"] == []
 
 
+@pytest.mark.parametrize("event", ["answer", "hint", "explanation"])
+def test_new_evidence_before_dispatch_never_sends_an_obsolete_stage(
+    study, stage_transport, monkeypatch, event,
+):
+    with DB.begin() as db:
+        previous = make_practice(db, study["child"]["id"])
+        unit = db.get(LearningUnit, previous)
+        unit.status = "active"
+        unit.questions = [{**unit.questions[0], "hints": ["Lies den ersten Satz."]}]
+        if event != "answer":
+            add_attempt(db, previous)
+    arm_automatic_rounds(study)
+    assert advance_auto_rounds(study["day_id"])
+
+    dispatch = study_path._check_stage_dispatch
+    saved = []
+
+    def save_then_check(*args, **kwargs):
+        # A second transaction commits between prompt assembly and the final
+        # access check. Use the normal endpoints and keep provider traffic fake.
+        path = f"/api/units/{previous}"
+        client = study["client"]
+        if event == "answer":
+            response = client.post(path + "/questions/evidence/answer", json={"answer": "nein"})
+        elif event == "hint":
+            response = client.post(path + "/questions/evidence/hint")
+        else:
+            response = client.post(path + "/explanation", json={"question_id": "evidence"})
+        saved.append(response.status_code)
+        return dispatch(*args, **kwargs)
+
+    monkeypatch.setattr(study_path, "_check_stage_dispatch", save_then_check)
+    job_id = finish()
+    assert saved == [200]
+    assert len(stage_transport["calls"]) == 0
+    advance_auto_rounds(study["day_id"])
+    assert not advance_auto_rounds(study["day_id"])
+    with DB() as db:
+        job = db.get(Job, job_id)
+        assert job.status == "failed" and "Lernstand" in job.error
+        assert list(db.scalars(select(Job.id).where(Job.kind == "study_block"))) == [job_id]
+        usage = db.scalars(select(Usage).where(Usage.job_id == job_id)).one()
+        assert (usage.status, usage.cost_micros) == ("failed_not_sent", 0)
+        assert list(db.scalars(select(LearningUnit.id))) == [previous]
+        assert db.scalars(select(Attempt.unit_id)).one() == previous
+        if event != "answer":
+            assert db.scalars(select(Activity.unit_id).where(Activity.kind == event)).one() == previous
+
+
 @pytest.mark.parametrize("change_when", ["building_payload", "provider_call"])
 def test_grade_revision_during_automatic_preparation(
     api, study, stage_transport, monkeypatch, change_when,

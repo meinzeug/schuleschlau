@@ -77,6 +77,14 @@ class PostgresCiResultsTest(unittest.TestCase):
                 check.REQUIRED_LIFECYCLE_TESTS,
             )
 
+    def test_late_evidence_cases_are_explicitly_required(self):
+        for event in ("answer", "hint", "explanation"):
+            self.assertIn(
+                ("backend.tests.test_automatic_evidence_guard",
+                 f"test_new_evidence_before_dispatch_never_sends_an_obsolete_stage[{event}]"),
+                check.REQUIRED_LIFECYCLE_TESTS,
+            )
+
     def test_stage_dispatch_cases_are_explicitly_required(self):
         for mode in ("manual", "automatic"):
             for change in ("logout", "family", "source", "access", "provider", "stop", "consent"):
@@ -88,6 +96,14 @@ class PostgresCiResultsTest(unittest.TestCase):
             ("backend.tests.test_auto_stage_worker_interruption", "test_reaped_automatic_stage_stops_before_transport"),
             check.REQUIRED_LIFECYCLE_TESTS,
         )
+
+    def test_push_refresh_revocations_are_required(self):
+        names = {name for module, name in check.REQUIRED_LIFECYCLE_TESTS
+                 if module == "backend.tests.test_push_refresh"}
+        self.assertIn("test_parent_delivery_authority_after_refresh[revoked]", names)
+        self.assertIn("test_child_round_delivery_after_refresh[consent]", names)
+        self.assertIn("test_expired_synthetic_validation_is_not_submitted", names)
+        self.assertIn("test_incoming_call_after_refresh[binding]", names)
 
     def test_account_assertion_cases_are_explicitly_required(self):
         expected = {

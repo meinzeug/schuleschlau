@@ -164,6 +164,36 @@ Datenbankabfrage und dem Transport bleibt ein Zeitfenster. Eine erst
 während des Aufrufs entzogene Berechtigung kann die Übermittlung nicht
 rückgängig machen. Die tatsächliche Nutzung bleibt abrechenbar.
 
+### Neue Antwort oder Hilfe vor dem Versand am 21.12.2026
+
+Bei `82bd8b3e` konnte eine zweite Anfrage nach dem Zusammenstellen
+der Aufgaben eine Antwort speichern, einen Hinweis abrufen oder eine
+Erklärung öffnen. Der Worker prüfte vor dem Versand zwar den Zugang
+erneut, hatte den Lernstand aber schon in der früheren Transaktion
+verglichen. In allen drei Fällen erreichte die Anfrage den simulierten
+Anbieter. Erst vor dem Speichern fiel die Änderung auf.
+
+Bei automatischen Folgeetappen mit Anbieteraufruf vergleicht der
+[Worker](../backend/schulpilot/study_path.py) den Lernstand jetzt am
+Anfang der letzten Transaktion vor dem Versand. Die Zahl der Vergleiche
+bleibt gleich. Da das Lesen einer langen Historie dauern kann, prüft
+der Worker danach weiterhin den Auftrag, die Anmeldung, die
+Quellen, die Planung, die Anbieterfreigabe und die Reservierung.
+Rein lokal erzeugte Etappen behalten ihren Vergleich beim Zusammenstellen.
+Die Prüfung beim Speichern bleibt für beide Wege erhalten.
+
+Die [drei Regressionstests](../backend/tests/test_automatic_evidence_guard.py)
+verwenden die regulären Kinderendpunkte. Die zweite Transaktion beendet
+ihre Änderung vor der letzten Versandprüfung. Danach bleibt die alte
+Runde mit der Antwort und gegebenenfalls der zusätzlichen Hilfe erhalten.
+Der neue Auftrag endet einmal mit `failed_not_sent` und Kosten von null.
+Auch zwei weitere Prüfungen der Warteschlange erzeugen keinen Ersatzauftrag.
+
+Das Zeitfenster zwischen der letzten Beobachtung und dem Versand bleibt
+offen. Entsteht eine Antwort erst während des Aufrufs, wird das veraltete
+Ergebnis weiterhin verworfen und die bereits entstandene Nutzung gebucht.
+Der Vergleich garantiert keine atomare Aktualität über alle Schreibwege.
+
 ## Für einen belastbaren Versionszähler noch abzudecken
 
 Die zwei Beobachtungen vor dem Anbieteraufruf umfassen nun auch die

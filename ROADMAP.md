@@ -35,6 +35,27 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
   besitzen eigene Pläne. Diese Ausnahmen sind in den
   [Lernvorgaben](docs/SUBJECT_ROUND_COUNTS.md) benannt; der Hauptpunkt bleibt offen.
 
+  - [x] **Zwei gleichnamige Mathe-Runden nach der Fotoabgabe öffnen.**
+    Die Elternvorgabe von vier Aufgaben galt in beiden automatisch
+    vorbereiteten Runden. Das Kind öffnete auf dem Desktop die mobile
+    Rückmeldung und anschließend gezielt den zweiten Schritt. Die
+    Nummern gleichnamiger Schritte bleiben beim Filtern erhalten.
+    Auch nach einer Lesepause öffnet „Erst selbst probieren“ die
+    Bruchaufgabe. Bis zur ersten Eingabe entsteht kein leerer Entwurf.
+    Im [Android-Emulator](docs/SUBJECT_ROUND_COUNTS.md#bruchfelder-mit-geöffneter-android-tastatur)
+    blieben beide Felder nach der ersten Ziffer an derselben Stelle.
+    Kaltstart und Neuanmeldung zeigten dieselbe gespeicherte Antwort.
+    [Lokaler Browsernachweis mit simulierten Anbieterantworten](docs/SUBJECT_ROUND_COUNTS.md#vom-foto-zur-zweiten-mathe-runde-in-flutter-web)
+
+  - [x] **Mathematik vom Einstieg bis zur automatischen Folgeetappe prüfen.**
+    Am 21.12.2026 prüfte Codex zwei künstliche, bestätigte Heftseiten
+    zum Erweitern von Brüchen. Bei jeder Elternvorgabe von zwei bis fünf
+    Aufgaben hatten beide Runden die gewünschte Länge. Nach erneuter
+    Anmeldung blieb die Rückmeldung zur ersten Antwort erhalten. Die
+    Folgeetappe war noch ungestartet und wies auf die spätere Übung hin.
+    Zwei fehlerhafte Ausgaben führten zu keiner Ersatzrunde.
+    [Testablauf und Grenzen der Simulation](docs/SUBJECT_ROUND_COUNTS.md#zwei-heftseiten-zum-erweitern-von-brüchen)
+
   - [x] **Längere Fotosynthese-Folgerunden aus Einzelbelegen planen.**
     Der isolierte Planer findet je nach bestätigter Seite genau drei, vier
     oder fünf Aufgaben zu unterschiedlichen Aussagen: Lichtaufnahme,
@@ -164,7 +185,11 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     entfallenen Freigabe müssen manuell und automatisch angeforderte
     Etappen vor dem Anbieteraufruf anhalten. Bereits als unterbrochen
     verbuchte Aufträge behalten ihre Kostenreserve.
-    [Prüfungen und verbleibendes Zeitfenster](docs/AUTOMATIC_EVIDENCE_OBSERVATION.md)
+    Vor dem Versand einer automatischen Folgeetappe fallen jetzt auch
+    neu gespeicherte Antworten, Hinweise und Erklärungen auf, die vor
+    der letzten Prüfung eingegangen sind. In drei künstlichen Fällen
+    blieben der externe Aufruf und die Kosten aus.
+    [Prüfungen und verbleibendes Zeitfenster](docs/AUTOMATIC_EVIDENCE_OBSERVATION.md#neue-antwort-oder-hilfe-vor-dem-versand-am-21122026)
 
   - [x] **Abbruch während der Fotoerkennung und Gegenprüfung abfangen.**
     Der [Prozesstest](backend/tests/test_photo_worker_process_restart.py)
@@ -3352,6 +3377,14 @@ Bestandteil des bestehenden Buildvertrags.
   Toolchain-Warnungen sind dadurch nicht ersetzt.
 - [ ] **P0 – Deployment und Rückkehr belegen**
 
+  - [x] **Rückwechsel zwischen +352 und +351 mit signierten APKs prüfen.**
+    Am 21.12.2026 bestätigte Codex in drei isolierten Gästen die
+    Reihenfolge +351, +352, +351, +352. Die APKs waren gleich groß.
+    Der vollständige Hash stimmte jeweils mit dem vorgesehenen Build
+    überein. Alle vier künstlichen Runden blieben im eigenen Konto
+    erreichbar und anonym gesperrt.
+    [Versuche mit `6bf28301` und `93307f9b`](docs/ROADMAP_RESTORE_RELEASE_2026_12_06.md#rückkehr-und-erneute-aktivierung-von-352-am-21122026)
+
   - [x] **Nach der Rückkehr auf +350 erneut +351 im Gast aktivieren.**
     Die Bereinigung lehnte die abweichende Restore-Quelle bei +350 ab.
     Beide Umgebungen blieben erhalten. Als nach erneuter Aktivierung
@@ -3900,6 +3933,13 @@ Bestandteil des bestehenden Buildvertrags.
   Prüflauf noch nicht sicher belegen; auch die geschützte Lernrundennavigation
   war damals offen. Beides wurde später wie oben beschrieben nachgeprüft.
   [Einzelheiten](docs/ANDROID_PUSH_2026_11_05.md).
+
+  - [x] **Widerrufe während der Push-Anmeldung berücksichtigen.**
+    Die [lokale Versandprüfung](docs/NOTIFICATIONS.md#freigabe-nach-der-google-anmeldung-erneut-prüfen)
+    kontrolliert nach der OAuth-Erneuerung noch einmal denselben Auftrag,
+    das Ziel und die Berechtigung. Sie verwendet einen simulierten
+    Transport. Ein Widerruf nach der letzten Prüfung kann einen bereits
+    begonnenen Versand weiterhin nicht zurückholen.
 
   - [x] **Android-Emulator: sichtbare Hintergrundzustellung nach App-Stopp.**
     Mit einem künstlichen Kinderkonto wurde eine neutrale Firebase-Nachricht

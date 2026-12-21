@@ -451,7 +451,11 @@ try {
     await tap(selectPhotos);
     await (await picker).setFiles(photos[width === 390 ? 0 : 1]);
     phase='crop-'+width;
-    await tap(page.getByRole('button',{name:`Foto ${width === 390 ? 1 : 2} bearbeiten`,exact:true}));
+    // The local draft can appear while Flutter is still saving it. Wait for
+    // the enabled control before scrolling or sending a single pointer click.
+    const editPhoto=page.getByRole('button',{name:`Foto ${width === 390 ? 1 : 2} bearbeiten`,exact:true,disabled:false});
+    await editPhoto.waitFor({state:'visible',timeout:20000});
+    await tap(editPhoto);
     await page.getByRole('button',{name:'Foto übernehmen',exact:true}).waitFor({timeout:30000});
     await tap(page.getByRole('button',{name:'Foto übernehmen',exact:true}));
     await page.getByRole('button',{name:'Fotos abgeben',exact:true}).waitFor({timeout:30000});
