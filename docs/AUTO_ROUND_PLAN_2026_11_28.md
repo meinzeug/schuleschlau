@@ -103,6 +103,31 @@ Antwort und 17 Sekunden Lernzeit blieb unverändert. Beide Fälle bestanden
 mit SQLite und einem isolierten PostgreSQL 16. Sie prüfen den API- und
 Workerablauf. Es gab keinen externen Modellaufruf.
 
+### Fehlgeschlagene Einzelheft-Runde in Chrome am 20.12.2026
+
+Der [Browserfall](../backend/tests/test_notebook_local_browser.py)
+`test_auto_notebook_failure_opens_source_without_retry_in_child_browser`
+beginnt mit einer bestätigten künstlichen Mathematikseite ohne Schultag.
+Er verwendet den regulären Planer und die Übernahme des Auftrags durch
+den Worker in einer separaten SQLite-Datenbank. Die vier Ansichten öffnen
+jeweils eine neue Kindersitzung.
+
+1. Vor der Reservierung bleibt ein Antippen bei 390 Pixeln im Fach.
+   Es gibt noch keinen Auftrag und keinen Verbrauchseintrag.
+2. Der reservierte Auftrag öffnet bei 390 Pixeln die wartende Vorbereitung.
+   Nach der Übernahme durch den Worker zeigt die Desktopansicht bei 1280
+   Pixeln die laufende Vorbereitung desselben Auftrags.
+3. Ein simulierter Anbieterabbruch hält die Vorbereitung an. Bei 390 Pixeln
+   führt „Heftseite ansehen“ auch nach erneutem Laden zur ursprünglichen
+   Seite. Alle drei Statusansichten bieten keinen Lernstart an.
+
+Es blieb bei einer simulierten Anfrage. Die ursprüngliche Reservierung war
+mit unbekannten Kosten vermerkt. Auch ein weiterer Durchlauf des Planers
+legte keinen neuen Auftrag an. Die abgeschlossene ältere Runde behielt
+ihre Antwort und 87 Sekunden Lernzeit. Der Test umfasst weder den
+Fotoimport noch einen kostenpflichtigen Aufruf oder eine manuell gewählte
+neue Übung.
+
 ### Weitere Nachweise und Grenzen
 
 Zwischenstand: Für neue abgeschlossene Schultag-Vorbereitungen ist ein

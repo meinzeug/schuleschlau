@@ -8,6 +8,23 @@ prüfen. Das aktuelle Direct-Artefakt heißt `artifacts/schulpilot-android.apk`;
 Anweisungen zu früheren Test-APK-Namen oder einem kostenlosen Standard nicht
 unbesehen auf bestehende Installationen anwenden.
 
+## Fehlgeschlagene Flutter-Prüfung wiederholen
+
+Zuerst den betroffenen Schritt und den Quellstand prüfen. Bei einem
+Fehler in der Anwendung oder im Test den korrigierten Stand erneut prüfen
+lassen. Soll derselbe Commit noch einmal geprüft werden, in GitHub Actions
+**alle Jobs** des Laufs wiederholen. Auf der Kommandozeile genügt
+`gh run rerun <Laufnummer>` ohne `--failed`.
+
+Die [Abschlussprüfung](../scripts/run_flutter_shard.py) vergleicht die
+Berichte aller drei Flutter-Testgruppen mit Commit, Laufnummer und
+Versuchsnummer. Bei einer Teilwiederholung können bestandene Testgruppen
+ihre alten Berichte behalten. Das führt auch nach erfolgreichem Browsertest
+zu `stale_incomplete_or_different_source_receipt`, wie beim
+[zweiten Versuch des Laufs 50690565422](https://github.com/meinzeug/schuleschlau/actions/runs/50690565422/attempts/2).
+Bei dieser Meldung auch Quellstand und Vollständigkeit kontrollieren.
+Erst den erfolgreichen Gesamtstand für die Freigabe verwenden.
+
 ## Lernpläne und Aufgabenraum1.25.0+96 · 23.10.2026
 
 Aktiv `20261023T061617Z-a02314d`, Schema0031, alle fünf Dienste aktiv.

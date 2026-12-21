@@ -111,6 +111,7 @@ class LocalRunnerSafety(unittest.TestCase):
             ("test_notebook_local_browser", "test_notebook_local_browser"),
             ("test_notebook_local_browser", "test_notebook_browser_rejects_external_database_before_import"),
             ("test_notebook_local_browser", "test_automatic_notebook_round_becomes_openable_in_child_browser"),
+            ("test_notebook_local_browser", "test_auto_notebook_failure_opens_source_without_retry_in_child_browser"),
             ("test_notebook_local_browser", "test_two_automatically_prepared_school_stages_in_child_browser"),
             ("test_notebook_local_browser", "test_automatically_prepared_school_stage_answer_survives_reload"),
             week,
@@ -155,6 +156,7 @@ class LocalRunnerSafety(unittest.TestCase):
             ("test_auth_local_browser", "test_auth_browser_rejects_external_database_before_import"),
         )
         automatic = ("test_notebook_local_browser", "test_automatic_notebook_round_becomes_openable_in_child_browser")
+        stopped = ("test_notebook_local_browser", "test_auto_notebook_failure_opens_source_without_retry_in_child_browser")
         biology = ("test_biology_study_browser", "test_longer_photosynthesis_retry_and_reopen_at_390px")
         biology_auto = ("test_biology_study_browser", "test_automatic_photosynthesis_retry_and_reopen_at_390px")
         transfer = ("test_biology_study_browser", "test_photosynthesis_transfer_answer_reopens_at_390px")
@@ -177,7 +179,7 @@ class LocalRunnerSafety(unittest.TestCase):
         changed_reservation = ("test_photo_local_browser", "test_child_browser_rejects_changed_bounded_reservation_after_second_read")
         with tempfile.TemporaryDirectory() as scratch:
             path = Path(scratch) / "results.xml"
-            for defect in (None, "missing_week", "skipped_week", "missing", "missing_automatic", "missing_private_pilot", "skipped_private_pilot", "missing_worker_browser", "skipped_worker_browser", "missing_biology", "missing_biology_auto", "missing_transfer", "skipped_transfer", "missing_circuit", "missing_circuit_auto", "missing_distinct_photo", "skipped_distinct_photo", "missing_photo_prepare", "missing_photo_worker", "skipped_photo_prepare", "skipped_photo_worker", "missing_photo_review", "skipped_photo_review", "missing_notebook_photo_entry", "skipped_notebook_photo_entry", "missing_recovery", "skipped_recovery", "missing_parent_photo_review", "skipped_parent_photo_review", "missing_photo_mixed", "skipped_photo_mixed", "missing_photo_mixed_solve", "skipped_photo_mixed_solve", "missing_photo_double", "skipped_photo_double", "missing_photo_minimal_intro", "skipped_photo_minimal_intro", "missing_bounded_photo", "missing_changed_reservation", "missing_photo_double_failure", "skipped_photo_double_failure", "duplicate", "skipped", "failure", "error", "unexpected"):
+            for defect in (None, "missing_week", "skipped_week", "missing", "missing_automatic", "missing_stopped", "skipped_stopped", "missing_private_pilot", "skipped_private_pilot", "missing_worker_browser", "skipped_worker_browser", "missing_biology", "missing_biology_auto", "missing_transfer", "skipped_transfer", "missing_circuit", "missing_circuit_auto", "missing_distinct_photo", "skipped_distinct_photo", "missing_photo_prepare", "missing_photo_worker", "skipped_photo_prepare", "skipped_photo_worker", "missing_photo_review", "skipped_photo_review", "missing_notebook_photo_entry", "skipped_notebook_photo_entry", "missing_recovery", "skipped_recovery", "missing_parent_photo_review", "skipped_parent_photo_review", "missing_photo_mixed", "skipped_photo_mixed", "missing_photo_mixed_solve", "skipped_photo_mixed_solve", "missing_photo_double", "skipped_photo_double", "missing_photo_minimal_intro", "skipped_photo_minimal_intro", "missing_bounded_photo", "missing_changed_reservation", "missing_photo_double_failure", "skipped_photo_double_failure", "duplicate", "skipped", "failure", "error", "unexpected"):
                 with self.subTest(defect=defect):
                     root = ElementTree.Element("testsuites")
                     suite = ElementTree.SubElement(root, "testsuite")
@@ -185,6 +187,7 @@ class LocalRunnerSafety(unittest.TestCase):
                     for group, name in selected:
                         if (defect == "missing_week" and (group, name) == week
                                 or defect == "missing_automatic" and (group, name) == automatic
+                                or defect == "missing_stopped" and (group, name) == stopped
                                 or defect == "missing_worker_browser" and (group, name) == worker_browser
                                 or defect == "missing_biology" and (group, name) == biology
                                 or defect == "missing_biology_auto" and (group, name) == biology_auto
@@ -211,6 +214,7 @@ class LocalRunnerSafety(unittest.TestCase):
                         if (defect == "skipped_transfer" and (group, name) == transfer
                                 or defect == "skipped_week" and (group, name) == week
                                 or defect == "skipped_worker_browser" and (group, name) == worker_browser
+                                or defect == "skipped_stopped" and (group, name) == stopped
                                 or defect == "skipped_distinct_photo" and (group, name) == distinct_photo
                                 or defect == "skipped_photo_prepare" and (group, name) == photo_prepare
                                 or defect == "skipped_photo_worker" and (group, name) == photo_worker
