@@ -810,6 +810,29 @@ def _longer_entry_answered(db, day, child):
             and history[0]["independent_tasks"] + history[0]["assisted_tasks"] == 2)
 
 
+def _check_stage_dispatch(job_id, binding, config):
+    """Check committed changes after assembling the prompt. Never hold a lock across the call."""
+    from .commerce import usage_terms
+    from .providers import external_allowed
+
+    with DB() as db:
+        job = db.get(Job, job_id)
+        if not job or job.status != "running" or job.kind != "study_block" or (job.child_id, job.payload) != binding:
+            raise ProviderError("Die Vorbereitung dieser Etappe ist nicht mehr aktuell.")
+        _, child, _, _ = job_context(db, job)
+        usage_terms(db, db.get(Family, child.family_id), enforce=True)
+        usage = db.scalar(select(Usage).where(Usage.job_id == job_id))
+        current = job_config(db, job, "unit")
+        expected = (config.provider, config.model, config.revision)
+        if (not usage or usage.status != "reserved" or usage.child_id != child.id
+                or usage.family_id != child.family_id or usage.function != "unit"
+                or (usage.provider, usage.model, usage.config_revision) != expected
+                or (current.provider, current.model, current.revision) != expected
+                or selection(current) != selection(config)):
+            raise ProviderError("Die KI-Einstellungen wurden geändert. Bitte erneut vorbereiten.")
+        external_allowed(current, db=db)
+
+
 def process(job_id):
     from .learning_sources import failure_billing
 
@@ -928,6 +951,7 @@ def process(job_id):
             payload = with_history(payload, previous_prompts)
             values = {c.name: getattr(config, c.name) for c in ProviderConfig.__table__.columns}
             route_snapshot = copy.deepcopy(selection(config))
+            binding = (job.child_id, job.payload)
             if automatic:
                 # Catch evidence observed to change while the provider payload
                 # was assembled. This is not an atomic proof: another device
@@ -945,9 +969,10 @@ def process(job_id):
         if local_plan is not None:
             result = Result(local_data, 0, 0, 0, cost_source="cancelled")
         else:
-            provider_requested = True
             request_config = ProviderConfig(**values)
             request_config._selected_route = route_snapshot
+            _check_stage_dispatch(job_id, binding, request_config)
+            provider_requested = True
             result = request_provider(request_config, "unit", payload)
         data = s.UnitOutput.model_validate(result.data).model_dump()
         from .providers import is_mathematics, validate_choice_variety

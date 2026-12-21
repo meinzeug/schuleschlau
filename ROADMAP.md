@@ -159,6 +159,13 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
   vorbereitung angepasst; Lernbeginn und weitere Antworten bleiben bewusst.
   [Architektur, Reihenfolge und offene Abnahme](docs/AUTO_ROUND_PLAN_2026_11_28.md).
 
+  - [x] **Lernreise nach dem Zusammenstellen der Aufgaben erneut prüfen.**
+    Bei einer zwischenzeitlichen Abmeldung, geänderten Quelle oder
+    entfallenen Freigabe müssen manuell und automatisch angeforderte
+    Etappen vor dem Anbieteraufruf anhalten. Bereits als unterbrochen
+    verbuchte Aufträge behalten ihre Kostenreserve.
+    [Prüfungen und verbleibendes Zeitfenster](docs/AUTOMATIC_EVIDENCE_OBSERVATION.md)
+
   - [x] **Abbruch während der Fotoerkennung und Gegenprüfung abfangen.**
     Der [Prozesstest](backend/tests/test_photo_worker_process_restart.py)
     beendet den Worker während der ersten oder zweiten simulierten Lesung.
@@ -426,8 +433,11 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     Vorbereitung bereits eingeplant war. Aus der alten Fassung wurde keine
     Lernrunde veröffentlicht. Der Kindzugang zeigte die Änderung und
     reservierte erst nach bewusstem Tippen genau einen neuen Auftrag mit
-    der aktuellen Revision. Die Probe startete keine Lernrunde und rief
-    keinen Anbieter auf; sie prüft nicht die Ausführung des neuen Auftrags.
+    der aktuellen Revision. Im [erweiterten Browserfall](docs/AUTO_ROUND_PLAN_2026_11_28.md#korrigierte-heftseite-am-21122026)
+    erstellt der Worker aus genau dieser Fassung eine lokale Mathe-Runde.
+    Nach einem bewussten Start und einer Antwort bei 390 Pixeln zeigt
+    ein neuer Tab bei 1280 Pixeln denselben Versuch. Kein weiterer
+    Auftrag, keine doppelte Antwort und kein externer Anbieteraufruf.
 
   - [x] **Mathefoto und gemischte Zahl in einem echten Android-Emulator prüfen.**
     Auf einem getrennten Android-35-Testpaket führte das Matheheft über die

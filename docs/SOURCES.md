@@ -24,6 +24,15 @@ Chrome 159.0.8154.112, Node 22.23.1 und Python 3.12.3.
 Der lokal geprüfte JavaScript-Build ist am SHA-256-Präfix
 `12cf24068bfadb37570d` von `main.dart.js` zu erkennen.
 
+## 21.12.2026 · Lernreise vor dem Versand prüfen
+
+Ausgangsstand `a5667e9b`. [Worker](../backend/schulpilot/study_path.py),
+[Prüfung der ursprünglichen Sitzung](../backend/schulpilot/study_authority.py),
+[Änderungen während der Vorbereitung](../backend/tests/test_study_authority.py)
+und [unterbrochener Auftrag](../backend/tests/test_auto_stage_worker_interruption.py).
+Der [PostgreSQL-Abgleich](../scripts/check_postgres_ci_results.py) verlangt
+alle 15 zusätzlichen Fälle. Sämtliche Anbieterantworten sind simuliert.
+
 ## 21.12.2026 · Fehlgeschlagene Gegenprüfung über Mitternacht
 
 Im [Lauf auf main](https://github.com/meinzeug/schuleschlau/actions/runs/50690565422/job/156416642009)
@@ -86,6 +95,14 @@ dem [Webablauf](../qa/notebook_local_browser.mjs) und dem
 [Android-Testeinstieg](../app/qa/fraction_device_main.dart).
 Ausgangspunkt `cf698abd`, lokaler Entwicklungsstand 1.38.197+352,
 Flutter 3.47.7 und Chrome 159.0.8154.112.
+
+## 21.12.2026 · Lernrunde aus einer korrigierten Heftseite
+
+[Wiederaufnahme](AUTO_ROUND_PLAN_2026_11_28.md#korrigierte-heftseite-am-21122026)
+mit der [künstlichen Bruchseite](../testdata/notebook_synthetic/brueche-gemischt.jpg),
+[Worker und Datenbankvergleich](../backend/tests/test_photo_local_browser.py)
+sowie [Chrome-Ablauf](../qa/photo_local_browser.mjs). Basis `a5667e9b`,
+lokaler Webbuild 1.38.197+352, Flutter 3.47.7 und Chrome 159.0.8154.112.
 
 ## 20.12.2026 · Angehaltene Einzelheft-Runde im Kinderzugang
 

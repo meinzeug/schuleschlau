@@ -330,13 +330,21 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
                             if _browser_signal(package, browser):
                                 receipt = json.loads(package.read_text())
                                 if stale_source:
-                                    _reject_browser_stale_package(parent_api, receipt, observed['upload'])
+                                    monkeypatch.setattr(worker, 'request_provider', unexpected_provider)
+                                    original_usage = _reject_browser_stale_package(
+                                        parent_api, receipt, observed['upload'])
                                     (tmp_path / 'mixed-stale-ready').touch()
+                                    replacement = tmp_path / 'queued-mixed-retry.json'
+                                    if _browser_signal(replacement, browser):
+                                        retry = json.loads(replacement.read_text())
+                                        assert retry['job'] != receipt['job']
+                                        ready = _process_browser_mixed_package(retry, observed['upload'], corrected=True)
+                                        _write_browser_questions(tmp_path, ready)
+                                        (tmp_path / 'mixed-ready-id').write_text(ready)
                                 else:
                                     ready = _process_browser_mixed_package(receipt, observed['upload'])
-                                if solve_mixed:
-                                    _write_browser_questions(tmp_path, ready)
-                                if not stale_source:
+                                    if solve_mixed:
+                                        _write_browser_questions(tmp_path, ready)
                                     (tmp_path / 'mixed-ready-id').write_text(ready)
                 result = browser.result()
         else:
@@ -407,6 +415,7 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
                 assert unit.id == evidence['readyUnit']
                 if mixed_five:
                     assert len(unit.questions) == 5 and unit.provider == 'openrouter'
+                    assert len(list(db.scalars(select(Attempt.id)))) == 6
                     assert [unit.questions[i]['answer'] for i in (2, 3)] == ['2 1/4', '1 3/4']
                 if solve_mixed:
                     assert unit.status == 'completed'
@@ -430,16 +439,40 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
             return
         if stale_source:
             [original, retry] = evidence['packages']
-            assert original['day'] == retry['day'] and original['job'] != retry['job']
+            [upload] = evidence['uploads']
+            assert original['day'] == retry['day'] == upload['day'] and original['job'] != retry['job']
+            assert evidence['startRequests'] == evidence['submitRequests'] == 1
+            assert evidence['confirmRequests'] == 0
             with DB() as db:
-                page = db.get(Material, evidence['uploads'][0]['id'])
-                assert page.revision == evidence['uploads'][0]['revision'] + 2
-                [fresh] = list(db.scalars(select(Job).where(Job.id == retry['job'])))
-                assert fresh.status == 'queued' and fresh.attempts == 0
+                page = db.scalars(select(Material)).one()
+                day = db.scalars(select(SchoolDay)).one()
+                assert day.id == page.school_day_id == upload['day'] and day.preparation['status'] == 'ready'
+                assert page.id == upload['id'] and page.revision == upload['revision'] + 2
+                assert page.confirmed and page.topic.endswith('(korrigiert)')
+                jobs = list(db.scalars(select(Job)))
+                usage = list(db.scalars(select(Usage)))
+                assert Counter((row.kind, row.status) for row in jobs) == {
+                    ('extract', 'completed'): 1, ('package', 'failed'): 1, ('package', 'completed'): 1}
+                assert Counter(row.id for row in jobs) == Counter(row.job_id for row in usage)
+                old, fresh = (db.get(Job, item['job']) for item in (original, retry))
+                assert old.status == 'failed' and fresh.status == 'completed'
+                assert old.attempts == fresh.attempts == 1
+                [failed] = [row for row in usage if row.job_id == old.id]
+                assert _usage_receipt(failed) == original_usage
+                assert old.payload['sources'] == [{'id': page.id, 'revision': page.revision - 1}]
                 assert fresh.payload['sources'] == [{'id': page.id, 'revision': page.revision}]
-                assert set(db.scalars(select(Job.id).where(Job.kind == 'package'))) == {
-                    original['job'], retry['job']}
-                assert db.scalar(select(LearningUnit.id)) is None
+                [local] = [row for row in usage if row.job_id == fresh.id]
+                assert local.cost_source == 'local' and local.cost_micros == 0
+                assert local.input_tokens == local.output_tokens == 0
+                unit = db.scalars(select(LearningUnit)).one()
+                assert (unit.id, unit.school_day_id, unit.child_id) == (evidence['readyUnit'], day.id, child['id'])
+                assert unit.status == 'active'
+                binding = db.scalars(select(UnitSource)).one()
+                assert (binding.unit_id, binding.material_id, binding.revision) == (unit.id, page.id, page.revision)
+                attempt = db.scalars(select(Attempt)).one()
+                assert (attempt.id, attempt.unit_id, attempt.question_id) == (
+                    evidence['reopenedAttempt'], unit.id, unit.questions[0]['id'])
+                assert attempt.outcome == 'correct' and not attempt.assisted
             return
         for width in ((390,) if prepare else (390, 1280)):
             box = evidence['buttonBoxes'][str(width)]
@@ -846,24 +879,37 @@ def _assert_browser_parent_review(api, upload):
         day = db.get(SchoolDay, upload['day'])
         assert db.scalar(select(Assignment.id).where(Assignment.child_id == day.child_id).limit(1)) is None
 
-def _process_browser_mixed_package(receipt, upload):
+def _process_browser_mixed_package(receipt, upload, *, corrected=False):
     from schulpilot import worker
     from schulpilot.school_preparation import advance
 
     assert receipt['day'] == upload['day']
+    answers = select(Attempt.__table__).order_by(Attempt.id)
     with DB() as db:
         page = db.get(Material, upload['id'])
         job = db.get(Job, receipt['job'])
-        assert page.confirmed and page.revision == upload['revision'] + 1
+        assert page.confirmed and page.revision == upload['revision'] + (2 if corrected else 1)
         assert (job.kind, job.status, job.payload['school_day_id'], job.payload['sources']) == (
             'package', 'queued', page.school_day_id, [{'id': page.id, 'revision': page.revision}])
+        # The five-question case starts with six completed spaced reviews.
+        assert job.attempts == 0
+        assert db.scalar(select(LearningUnit.id).where(LearningUnit.school_day_id == upload['day'])) is None
+        previous = set(db.scalars(select(LearningUnit.id)))
+        saved = db.execute(answers).all()
         assert worker.claim(db) == job.id
     worker.process(receipt['job'])
     advance(upload['day'])
     with DB() as db:
         [unit] = list(db.scalars(select(LearningUnit).where(LearningUnit.school_day_id == upload['day'])))
-        assert unit.status == 'not_started'
+        assert unit.status == 'not_started' and unit.active_seconds == 0
+        assert set(db.scalars(select(LearningUnit.id))) == previous | {unit.id}
+        assert db.execute(answers).all() == saved
         return unit.id
+
+
+def _usage_receipt(row):
+    return (row.id, row.status, row.reserved_micros, row.settlement_version, row.cost_micros,
+            row.input_tokens, row.output_tokens)
 
 
 def _reject_browser_stale_package(api, receipt, upload):
@@ -891,3 +937,4 @@ def _reject_browser_stale_package(api, receipt, upload):
         assert db.scalar(select(LearningUnit.id)) is None
         [usage] = list(db.scalars(select(Usage).where(Usage.job_id == receipt['job'])))
         assert (usage.cost_micros or 0, usage.input_tokens or 0, usage.output_tokens or 0) == (0, 0, 0)
+        return _usage_receipt(usage)
