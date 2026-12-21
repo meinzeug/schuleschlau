@@ -8,6 +8,40 @@ künstliche Releases und, wo genannt, simulierte Dienste. Kein Zugriff auf die
 Produktionsdatenbank, keine Kopie produktiver Sicherungen, kein Deployment
 und kein produktiver Rückweg wurden für diesen Bericht ausgeführt.
 
+## Rückkehr und erneute Aktivierung von +352 am 21.12.2026
+
+Codex prüfte die Versionen `6bf28301` und `93307f9b` in drei voneinander
+getrennten Ubuntu-24.04-Gästen mit QEMU und KVM. Jeder Gast nutzte nur
+Loopback, eine eigene Datenbank, künstliche Konten und ein neues
+Arbeitslaufwerk. Die Webdateien und APKs stammten aus den signierten
+Builds. Der Kandidat hatte im Gast eine eigene Release-ID.
+
+| Reihenfolge je Gast | SHA-256 der ausgelieferten APK, Anfang | Erhaltene Runden | Prüfung der Restore-Umgebungen |
+| --- | --- | ---: | --- |
+| 1.38.196+351 | `98c0a7d75f433c17` | 1 | erfolgreich |
+| 1.38.197+352 | `18ff8acc3f935866` | 2 | erfolgreich |
+| Zurück auf +351 | `98c0a7d75f433c17` | 3 | Bereinigung verweigert |
+| Erneut auf +352 | `18ff8acc3f935866` | 4 | erfolgreich |
+
+Beide APKs hatten 142.707.644 Bytes. Bei allen zwölf HTTPS-Abrufen
+stimmten jeweils der vollständige SHA-256-Wert, die Webversion, das
+Manifest und der Quellstand. Für die Runden prüfte der Gast den
+angemeldeten Zugriff und die Ablehnung anonymer Anfragen mit HTTP 401.
+Alle Phasen liefen auf Schema `0077`.
+
+Beim Rückwechsel blieb die neuere Restore-Umgebung aktiv.
+`prune_restore_runtimes.py --apply` verweigerte in allen drei Gästen
+mit Exit 2 die abweichende Quelle. Beide Umgebungen blieben erhalten
+und die Release-Sperre war frei. Nach erneuter Aktivierung von +352
+bestand die Prüfung des Bereinigungsdienstes ohne Löschkandidaten.
+
+Die Gäste hatten keine bestätigte Zeitsynchronisation. In jeder Phase
+verwies das Journal der Backup-Bereinigung auf den fehlenden
+Restore-Bericht. Die Netzwerkwartezeit lief ab und der Monitor meldete
+`backup_stale`, `restore_rehearsal_missing` und `disk_space`. Die Probe
+belegt den Versionswechsel mit künstlichen Daten. Zur gesonderten
+Wiederherstellungsprüfung der Installation siehe [STATUS.md](STATUS.md).
+
 ## Rückkehr und erneute Aktivierung von +351 am 21.12.2026
 
 Drei vollständige Läufe in getrennten Ubuntu-24.04-Gästen verwendeten die

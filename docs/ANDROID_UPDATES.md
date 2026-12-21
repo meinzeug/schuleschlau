@@ -33,6 +33,26 @@ Das Skript prüft die fixierte Toolchain und den Quellstand und erzeugt `artifac
 
 ## Tatsächliche Prüfung
 
+### Von +351 auf +352 am 21.12.2026
+
+Ein frischer Pixel-6-Emulator mit Android 15, API 35, 1080 × 2400
+Pixeln und 420 dpi erhielt die signierte +351 als Ausgangsversion.
+Die App prüfte und lud die öffentliche +352. Nach Freigabe der
+Installationsquelle und Bestätigung im Android-Dialog meldete der
+Paketmanager `1.38.197` mit Versionscode 352. Das Upgrade selbst lief
+über den Android-Installer. Die installierte Datei hatte den
+[SHA-256-Wert des öffentlichen Downloads](STATUS.md).
+
+Der Lauf von `--upgrade` meldete nach dem Versionswechsel einen
+Zeitablauf beim Versuch, die aktuelle Version erneut zu prüfen.
+Im Vordergrund war noch der Erfolgsdialog des Installers. Nach dem
+gesonderten Klick auf „Open“ erschien die App und bestätigte die
+aktuelle Version. `--check-starts --expected-version-code 352` bestand
+anschließend mit drei Prüfungen. Hier wurden weder ein angemeldetes
+Konto noch ein physisches Gerät verwendet.
+
+### Frühere Versionswechsel
+
 Am 20.12.2026 wurde auf einem isolierten Android-15-Emulator (API 35)
 die signierte Direct-APK `1.38.189+344` als Ausgangsversion installiert.
 Während der Aktualisierung auf `1.38.195+350` wurde die Activity im selben

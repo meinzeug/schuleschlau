@@ -3350,6 +3350,14 @@ Bestandteil des bestehenden Buildvertrags.
   Toolchain-Warnungen sind dadurch nicht ersetzt.
 - [ ] **P0 – Deployment und Rückkehr belegen**
 
+  - [x] **Rückwechsel zwischen +352 und +351 mit signierten APKs prüfen.**
+    Am 21.12.2026 bestätigte Codex in drei isolierten Gästen die
+    Reihenfolge +351, +352, +351, +352. Die APKs waren gleich groß.
+    Der vollständige Hash stimmte jeweils mit dem vorgesehenen Build
+    überein. Alle vier künstlichen Runden blieben im eigenen Konto
+    erreichbar und anonym gesperrt.
+    [Versuche mit `6bf28301` und `93307f9b`](docs/ROADMAP_RESTORE_RELEASE_2026_12_06.md#rückkehr-und-erneute-aktivierung-von-352-am-21122026)
+
   - [x] **Nach der Rückkehr auf +350 erneut +351 im Gast aktivieren.**
     Die Bereinigung lehnte die abweichende Restore-Quelle bei +350 ab.
     Beide Umgebungen blieben erhalten. Als nach erneuter Aktivierung

@@ -1,3 +1,16 @@
+## 21.12.2026 · Release 1.38.197+352
+
+[Live-Abgleich](STATUS.md) zu `93307f9b` mit dem
+[Release-Build](../scripts/build_release.sh), Flutter 3.47.7,
+Dart 3.13.5, [Manifestprüfung](../scripts/android_manifest.py) und
+[Play-Prüfung](../qa/android_play_update_evidence.py). Das Play-Bundle
+hat 115.688.678 Bytes und den SHA-256-Wert
+`a56f1f188f44d12e3fa62d941245a0c9a86f3ad96ebd7060e66287199bdb4165`.
+Die [Direct-APK](ANDROID_UPDATES.md) wurde auf Emulator 37.2.13.0 mit
+Android 15, Google APIs x86_64, API 35 und Image-Revision 9 geprüft.
+Die [Rückwechsel](ROADMAP_RESTORE_RELEASE_2026_12_06.md#rückkehr-und-erneute-aktivierung-von-352-am-21122026)
+liefen mit Ubuntu 24.04 unter QEMU und KVM.
+
 ## 21.12.2026 · Mathe-Einstieg und automatische Folgeetappe
 
 [Sechs künstliche Fälle](../backend/tests/test_math_automatic_counts.py)

@@ -1,5 +1,62 @@
 # Produktions- und Prüfstand
 
+## 21.12.2026 · 1.38.197+352
+
+Am 21.12. um 08:27 Uhr MEZ bestätigte der [öffentliche Healthcheck](https://schuleschlau.dorfspy.de/api/health)
+den Wechsel auf `20261221T072704Z-93307f9b` aus
+[`93307f9b`](https://github.com/meinzeug/schuleschlau/commit/93307f9bafe1fa8ecccf203c5e0fd4d234ef4d3a).
+Der [Lauf auf main](https://github.com/meinzeug/schuleschlau/actions/runs/50743728976)
+bestand alle elf Prüfungen. Die Version enthält drei Änderungen.
+
+- Nach einer Abmeldung zwischen zwei Verarbeitungsschritten kann das
+  Kind die [Vorbereitung ausdrücklich fortsetzen](AUTO_ROUND_PLAN_2026_11_28.md).
+  Eine verspätete zweite Anfrage darf den laufenden Auftrag nicht ersetzen.
+- Wenn erst beim Start einer vorbereiteten Etappe ein geänderter
+  Lernstand auffällt, erscheint der Hinweis im Aufgabenbereich.
+  Hilfe und Hauptaktion bleiben erreichbar.
+- Der Worker prüft vor dem Versand einer Lernwegetappe erneut Sitzung,
+  Familie, Quelle, Elternplanung, Tarif, Einwilligung und Anbietereinstellungen.
+  Eine nach der letzten Prüfung entzogene Freigabe kann einen Versand
+  noch überholen. [Prüfungen und Grenzen](AUTOMATIC_EVIDENCE_OBSERVATION.md).
+
+**Öffentliche Prüfung.** Startseite, `/login`, `/app`, JavaScript,
+Versionsdatei und Google-Inhabernachweis stimmten mit dem Webbuild überein.
+Datenschutz ohne Skripte und Impressum waren erreichbar. Der anonyme
+Abruf von `/api/auth/me` ergab HTTP 401. Chrome zeigte bei 390 und
+1280 Pixeln den korrekten Downloadlink und die Anmeldefelder. Die
+angemeldeten Kinderabläufe wurden isoliert mit künstlichen Daten geprüft.
+
+Das [Manifest](https://schuleschlau.dorfspy.de/api/app-release) meldete
+`stable`, Code 352 und 142.707.644 Bytes. Die vollständige
+[Direct-APK](https://schuleschlau.dorfspy.de/downloads/schuleschlau-android.apk)
+bestand Paket-, Signatur- und 16-KiB-Ausrichtungsprüfung. Lokaler Build,
+Download und die auf dem [Emulator](ANDROID_UPDATES.md) installierte
+`base.apk` hatten denselben SHA-256-Wert
+`18ff8acc3f9358662ad5684e85c85fe2e97454e1cbe9f6c5d47b4ea08885f7b2`.
+Das Play-Bundle bestand die lokale Prüfung einschließlich des getrennten
+Updatewegs. Java meldete die selbst signierte Zertifikatskette und den
+fehlenden Zeitstempel. Ein Play-Upload und ein Hardwaretest stehen aus.
+
+**Wiederherstellung und Rückweg.** Vor dem Wechsel wurden 26
+Konfigurationsdateien gesichert. Die unabhängigen Restore-Umgebungen
+auf Server und Zweitrechner stimmten in 1.217 Quelldateien überein.
+Beide bestanden fünf künstliche Prüfungen und wiesen eine unzulässige
+Testdatenbank zurück. Vor und nach der Aktivierung gelangen verschlüsselte
+Sicherung, Offsite-Abgleich und authentifizierte Wiederherstellung auf dem
+Server in einer separaten Datenbank. Die Produktion blieb bei der Probe
+unangetastet. Das Löschjournal war vorhanden, alte Sitzungen waren in der
+Probe widerrufen und der KI-Stopp aktiv.
+
+Der vorige Release `20261221T014231Z-6bf28301` blieb als Rückweg erhalten.
+Drei [isolierte Rückwechsel](ROADMAP_RESTORE_RELEASE_2026_12_06.md#rückkehr-und-erneute-aktivierung-von-352-am-21122026)
+bestanden mit dem unveränderten Schema `0077`. Ein produktiver Rückwechsel
+und ein Restore aus der Offsite-Kopie wurden nicht durchgeführt.
+API, Worker, Foto-, TURN- und Reparaturdienste sowie Caddy waren aktiv.
+Alle Sicherungs- und Überwachungszeitgeber blieben aktiv. Um 08:31 Uhr MEZ
+meldete der Monitor ausschließlich `restore_journal_completeness_unverified`
+mit Exit 1. Die Vollständigkeit des historischen Löschjournals bleibt
+unabhängig nachzuweisen. Es gibt keine Freigabe zur Datenrücksicherung.
+
 ## 21.12.2026 · 1.38.196+351
 
 Am 21.12. um 02:43 Uhr MEZ bestätigte der [Healthcheck](https://schuleschlau.dorfspy.de/api/health)
