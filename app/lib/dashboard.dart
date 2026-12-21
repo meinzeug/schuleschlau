@@ -1392,8 +1392,13 @@ class _ChildHomeContentState extends State<_ChildHomeContent> {
     final homeworkPhotoWaiting =
         state.recoveredPhoto != null &&
         state.recoveredPhotoPurpose == 'homework';
+    // A standalone page opens its own details. Only today's pages or a
+    // recovered notebook photo can be continued in the daily photo flow.
+    final standalonePage = pending
+        .where((page) => page['school_day_id'] == null)
+        .firstOrNull;
     final photosWaiting =
-        pending.isNotEmpty ||
+        pending.any((page) => page['school_day_id'] != null) ||
         (state.recoveredPhoto != null && !homeworkPhotoWaiting);
     final goalRequired =
         plan['goal_required'] as bool? ??
@@ -1441,6 +1446,7 @@ class _ChildHomeContentState extends State<_ChildHomeContent> {
         pendingReview == null &&
         firstPreparation == null &&
         !photosWaiting &&
+        standalonePage == null &&
         !homeworkPhotoWaiting &&
         blockedStudyPaths.isNotEmpty &&
         pageCount > 0;
@@ -1450,6 +1456,8 @@ class _ChildHomeContentState extends State<_ChildHomeContent> {
         pendingReview == null &&
         firstPreparation == null &&
         !libraryPrimary;
+    final pagePrimary =
+        photoPrimary && standalonePage != null && !photosWaiting;
     final otherTopics =
         canLearn ||
         learningJob != null ||
@@ -1470,17 +1478,6 @@ class _ChildHomeContentState extends State<_ChildHomeContent> {
         : needsCapture
         ? 'Heutige Seiten scannen'
         : 'Heutige Heftseiten';
-
-    void openPhotos() {
-      if (!current()) return;
-      if (pending.isNotEmpty && pending.first['school_day_id'] == null) {
-        openSaved('/material/${pending.first['id']}');
-      } else {
-        openSaved(
-          '/after-school/${child['id']}${photosWaiting ? '' : '?capture=1'}',
-        );
-      }
-    }
 
     Future<void> noNewPages() async {
       if (!current() || checkingIn) return;
@@ -1647,6 +1644,18 @@ class _ChildHomeContentState extends State<_ChildHomeContent> {
           onPressed: () async => openSaved('/library/${child['id']}'),
         ),
       );
+    } else if (pagePrimary) {
+      hero = ChildTodayHero(
+        eyebrow: 'Dein Schulstoff',
+        title: 'Deine Heftseite ist gespeichert.',
+        subtitle: 'Deine Eltern können offene Stellen prüfen.',
+        learning: false,
+        action: ActionButton(
+          label: 'Heftseite ansehen',
+          icon: Icons.menu_book_outlined,
+          onPressed: () async => openSaved('/material/${standalonePage['id']}'),
+        ),
+      );
     } else {
       hero = ChildTodayHero(
         eyebrow: 'Dein Stoff. Dein nächster Schritt.',
@@ -1662,7 +1671,9 @@ class _ChildHomeContentState extends State<_ChildHomeContent> {
               ? 'Heftfotos fortsetzen'
               : 'Heutige Seiten scannen',
           icon: Icons.add_a_photo_outlined,
-          onPressed: () async => openPhotos(),
+          onPressed: () async => openSaved(
+            '/after-school/${child['id']}${photosWaiting ? '' : '?capture=1'}',
+          ),
         ),
       );
     }
@@ -1755,14 +1766,10 @@ class _ChildHomeContentState extends State<_ChildHomeContent> {
             onTap: () => openSaved(examSessions.first['route'] as String),
           ),
         ],
-        if (!photoPrimary) ...[
+        if (!photoPrimary || pagePrimary) ...[
           SizedBox(height: 14),
           ChildTodayTile(
-            title: photosWaiting
-                ? photoLabel
-                : needsCapture
-                ? 'Heutige Seiten scannen'
-                : 'Heutige Heftseiten',
+            title: photoLabel,
             subtitle: photosWaiting
                 ? 'Deine angefangenen Fotos sind noch da.'
                 : 'Neue Fotos aus der Schule hinzufügen.',
@@ -1862,13 +1869,11 @@ class _ChildHomeContentState extends State<_ChildHomeContent> {
             preparation: preparation,
             canOpen: current,
           ),
-        if (!photoPrimary &&
-            pending.isNotEmpty &&
-            pending.first['school_day_id'] == null)
+        if (!pagePrimary && standalonePage != null)
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
-              onPressed: () => openSaved('/material/${pending.first['id']}'),
+              onPressed: () => openSaved('/material/${standalonePage['id']}'),
               icon: Icon(Icons.fact_check_outlined, size: 20),
               label: Text('Heftseite ansehen'),
             ),

@@ -2070,6 +2070,15 @@ Bei der Bestandsaufnahme vom 31.10. waren physische Android- und aktuelle sichtb
     wurden auch im Chrome-Webrunner geprüft. Der tatsächliche Lernstand und
     die Zielerfüllung bleiben unverändert servergebunden.
 
+  - [x] **Einzelne Heftseiten und heutige Fotos auf der Kinderstartseite trennen.**
+    „Heftseite ansehen“ öffnet eine gespeicherte Seite ohne Schultag.
+    „Heutige Seiten scannen“ führt zur Aufnahme neuer Seiten. „Heftfotos
+    fortsetzen“ setzt offene Seiten von heute oder ein wiederhergestelltes
+    Heftfoto voraus. Sind beide Wege verfügbar, bleibt die einzelne Seite
+    unabhängig von der Reihenfolge der Vorschau erreichbar. Eine offene
+    Antwort hat weiter Vorrang. Die [Flutter-Tests](app/test/child_routine_entry_test.dart)
+    prüfen die Navigation mit künstlichen Daten in schmalen und breiten Ansichten.
+
   - [x] **Pausierte Fotovorbereitung auf Heute verständlich anzeigen.**
     Neben einer verfügbaren Lernrunde benennt die Karte gespeicherte Heftfotos
     und die pausierte Vorbereitung statt nur „Vorbereitung ansehen“. Die
