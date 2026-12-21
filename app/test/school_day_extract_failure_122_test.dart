@@ -86,6 +86,8 @@ void main() {
           'error': 'Der KI-Lernzugang war nicht freigeschaltet.',
           'can_retry': true,
           'retry_kind': 'extract',
+          'completed_pages': 1,
+          'total_pages': 1,
           ...current,
         },
       );
@@ -95,10 +97,72 @@ void main() {
         expected ? findsOneWidget : findsNothing,
       );
       expect(server.submissions, 0);
+      expect(find.text('Zur Startseite'), findsOneWidget);
+      expect(find.textContaining('1 von 1 Fotos'), findsNothing);
       if (expected) {
+        expect(
+          find.text('Die Prüfung deines Fotos steht noch aus.'),
+          findsOneWidget,
+        );
         await background.tapText(tester, 'Lesen fortsetzen');
         expect(server.submissions, 1);
       }
+    });
+  }
+
+  for (final (label, decision, action) in [
+    (
+      'remaining page',
+      {'retry_kind': 'extract', 'retry_blocker': null},
+      'Lesen fortsetzen',
+    ),
+    (
+      'confirmed page',
+      {'retry_kind': 'package', 'retry_blocker': null},
+      'Erneut vorbereiten',
+    ),
+    (
+      'access still missing',
+      {
+        'retry_kind': 'package',
+        'retry_blocker': {'code': 'access_changed', 'message': 'Zugang fehlt.'},
+      },
+      null,
+    ),
+    ('no preflight', {'retry_kind': 'package'}, null),
+    ('unknown next step', {'retry_kind': null, 'retry_blocker': null}, null),
+  ]) {
+    testWidgets('After a countercheck and fresh login with $label', (
+      tester,
+    ) async {
+      final server = background.PreparationServer(
+        stage: 'review',
+        preparation: {
+          'status': 'blocked',
+          'phase': 'material_check',
+          'error_code': 'access_changed',
+          'can_retry': true,
+          ...decision,
+        },
+      );
+      await parts.openParts(tester, server, width: 390, textScale: 2);
+      expect(server.submissions, 0);
+      expect(find.text('Zur Startseite'), findsOneWidget);
+      if (action == null) {
+        expect(find.text('Lesen fortsetzen'), findsNothing);
+        expect(find.text('Erneut vorbereiten'), findsNothing);
+      } else {
+        if (action == 'Erneut vorbereiten') {
+          expect(
+            find.text('Du kannst jetzt die Aufgaben vorbereiten.'),
+            findsOneWidget,
+          );
+        }
+        await background.tapText(tester, action);
+        expect(server.submissions, 1);
+      }
+      expect(server.starts, 0);
+      expect(tester.takeException(), isNull);
     });
   }
 

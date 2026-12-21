@@ -240,8 +240,37 @@ async function reload() {
   await semantics();
 }
 
+async function resumePhoto() {
+  assert.match(input.resumePhoto, /^[a-f0-9]{32}$/);
+  assert([1, 2].includes(input.reads));
+  await login(input.reads===1 ? 390 : 1280);
+  const day = '/api/school-days/'+input.resumePhoto;
+  // Flutter announces the entire action panel, including its heading.
+  const control = page.getByRole('button', {name:input.reads===1 ? /Lesen fortsetzen/ : /Erneut vorbereiten/});
+  phase = 'resume photo';
+  for (const action of [() => open('/after-school/'+input.child+'?day='+input.resumePhoto), reload]) {
+    const saved = await observe('GET', day, action);
+    assert.equal(saved.id, input.resumePhoto);
+    assert.equal(saved.preparation.status, 'blocked');
+    assert.equal(saved.preparation.error_code, 'access_changed');
+    assert.equal(saved.preparation.can_retry, true);
+    assert.equal(saved.preparation.retry_kind, input.reads===1 ? 'extract' : 'package');
+    assert.equal(saved.preparation.retry_blocker, null);
+    await control.waitFor({timeout:15000});
+    const hint = input.reads===1 ? /Die Prüfung deines Fotos steht noch aus/ : /Du kannst jetzt die Aufgaben vorbereiten/;
+    await page.getByRole('button', {name:hint}).waitFor();
+    assert.deepEqual(writes, ['/api/auth/login']);
+  }
+  phase = 'continue photo';
+  const next = await observe('POST', day+'/prepare', () => tap(control, 40, 90), 202);
+  assert.equal(next.preparation.status, 'processing');
+  assert.equal(next.preparation.phase, input.reads===1 ? 'material_check' : 'package');
+  assert.deepEqual(writes, ['/api/auth/login',day+'/prepare']);
+  return {resumed:next.preparation.job.id};
+}
+
 try {
-  const receipt = input.setup ? await setup() : await journey();
+  const receipt = input.resumePhoto ? await resumePhoto() : input.setup ? await setup() : await journey();
   assert.equal(errors.length,0);
   process.stdout.write(JSON.stringify(receipt));
 } catch (error) {

@@ -177,6 +177,13 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     Der [Nachweis](docs/AUTO_ROUND_PLAN_2026_11_28.md) gilt für den
     Wiedereinstieg im selben Prozess mit simulierten Anbieterantworten.
 
+  - [x] **Abgegebene Fotos nach einer Abmeldung bewusst weiterverarbeiten.**
+    Nach der erneuten Kinderanmeldung kann das Kind die ausstehende
+    Gegenprüfung oder die Aufgabenplanung fortsetzen, sofern der Zugang
+    wieder freigeschaltet ist. Öffnen und Neuladen erzeugen keinen Auftrag.
+    Der [Chrome-Nachweis](docs/AUTO_ROUND_PLAN_2026_11_28.md) mit
+    künstlichem Material umfasst eine mobile und eine Desktop-Ansicht.
+
   **20.12.2026, Codex, Teilprüfung auf Basis von `d218d5ef`:** Der
   [Browserfall mit Worker-Schleife](backend/tests/test_photo_local_browser.py)
   führt jetzt vom Matheheft über Dateiauswahl, Zuschnitt, Abgabe und zwei

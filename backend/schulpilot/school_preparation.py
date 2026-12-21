@@ -542,8 +542,14 @@ def preparation_data(db, day, child=None):
                 can_retry = False
     from .job_failures import generation_availability, message_code
 
-    waiting = next((m for m in source_pages if m.status == "uploaded" and not m.confirmed), None)
-    # Match _advance: OCR first, package only after all sources are confirmed.
+    # A completed OCR can still need its separately reserved image check.
+    # Match _advance: check that reading before processing the next upload.
+    from .material_review import pending_day_check
+
+    check = None
+    if can_retry and current == state.get("sources") and state.get("day_revision") == day.revision:
+        check = pending_day_check(db, day, state, job)
+    waiting = check or next((m for m in source_pages if m.status == "uploaded" and not m.confirmed), None)
     # Reviewing saved OCR is cost-free and must remain possible at any budget.
     retry_kind = "extract" if waiting else "package" if source_pages and all(m.confirmed for m in source_pages) else None
     routing_features = None
@@ -555,6 +561,7 @@ def preparation_data(db, day, child=None):
         next_sources = [waiting] if waiting else source_pages
         routing_features = {
             "errors": 0, "uncertain": 0,
+            "transcription_review": check is not None,
             "extraction_failed": extraction_failed(db, child.id, waiting.id) if waiting else False,
             "poor_image": any(poor_image(m) for m in next_sources),
             "sources_known": bool(next_sources), "source_count": len(next_sources),

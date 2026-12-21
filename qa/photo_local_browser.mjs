@@ -531,7 +531,7 @@ try {
     if (privatePilot) {
       const notice = /Diese Vorbereitung ist für dein Konto gerade nicht freigeschaltet/;
       await reveal(page.getByLabel(notice).or(page.getByText(notice)));
-      assert.equal(await page.getByRole('button',{name:'Lesen fortsetzen',exact:true}).count(),0);
+      assert.equal(await page.getByRole('button',{name:/Lesen fortsetzen|Erneut vorbereiten/}).count(),0);
     }
     if (pendingReopen || privatePilot) {
       // No page can poll the API while the server processes the upload.

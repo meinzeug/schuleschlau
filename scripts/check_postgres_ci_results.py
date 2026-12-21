@@ -29,6 +29,10 @@ REQUIRED_LIFECYCLE_TESTS = {
      f"test_photo_worker_kill_excludes_page_without_retry[{stage}]")
     for stage in ("first", "countercheck")
 } | {
+    ("backend.tests.test_photo_logout_resume",
+     f"test_logout_needs_current_access_and_one_explicit_submission[{stage}]")
+    for stage in ("before-countercheck", "before-package")
+} | {
     ("backend.tests.test_restore_push_consent", "test_postgresql_backup_0046_real_migration_and_restore"),
     ("backend.tests.test_nonfinite_attempt_time",
      "test_affected_round_stays_readable_with_unknown_attempt_and_assessment_times[nan]"),

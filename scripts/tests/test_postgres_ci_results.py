@@ -64,6 +64,14 @@ class PostgresCiResultsTest(unittest.TestCase):
                 check.REQUIRED_LIFECYCLE_TESTS,
             )
 
+    def test_photo_logout_cases_are_explicitly_required(self):
+        for stage in ("before-countercheck", "before-package"):
+            self.assertIn(
+                ("backend.tests.test_photo_logout_resume",
+                 f"test_logout_needs_current_access_and_one_explicit_submission[{stage}]"),
+                check.REQUIRED_LIFECYCLE_TESTS,
+            )
+
     def test_account_assertion_cases_are_explicitly_required(self):
         expected = {
             ("backend.tests.test_expected_account_guard", name)

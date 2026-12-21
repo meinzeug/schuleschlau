@@ -104,6 +104,39 @@ ihre Antwort und 87 Sekunden Lernzeit. Der Test umfasst weder den
 Fotoimport noch einen kostenpflichtigen Aufruf oder eine manuell gewählte
 neue Übung.
 
+### Nach der Abmeldung eine Fotoabgabe fortsetzen · 21.12.2026
+
+Beim Abmelden endet die Berechtigung für die laufende Vorbereitung.
+Wurde vorher ein Schritt gespeichert, bleibt sein Ergebnis erhalten.
+In 1.38.196+351 fehlte nach erneuter Anmeldung in zwei Fällen der Weg
+weiter. Vor der Gegenprüfung meldete die API keinen nächsten Schritt.
+Vor der ersten Aufgabenrunde erkannte Flutter die Freigabe nicht.
+
+Der [Test](../backend/tests/test_photo_logout_resume.py) verwendet ein
+künstliches Mathefoto. Die Abgabe und das Abmelden erfolgen über die
+Kinder-API. Der Worker hält an, bevor er den nächsten Auftrag reserviert.
+In einem frischen [Chrome-Fenster](../qa/seven_day_browser.mjs) meldet sich
+das Kind wieder an, öffnet denselben Schultag und lädt ihn neu. Bis hierhin
+bleibt die Anmeldung der einzige Schreibzugriff des Browsers.
+
+- Nach der ersten Lesung prüft die API, ob die gespeicherte Abschrift
+  genau zu dieser Seite, ihrer Revision und dem Auftrag gehört. Bei
+  automatischer Seitenprüfung berücksichtigt die Zugangskontrolle die
+  Route für die Gegenprüfung. Bei 390 Pixeln geht es mit „Lesen fortsetzen“
+  weiter.
+- Nach der erfolgreichen Gegenprüfung führt „Erneut vorbereiten“ bei
+  1280 Pixeln direkt zur Aufgabenplanung. Das Foto wird kein weiteres Mal
+  gelesen.
+
+Die alte Sitzung bleibt widerrufen. Erst ein ausdrückliches Absenden über
+die neue Sitzung startet die Fortsetzung. Der API-Test prüft zusätzlich
+gesperrten Zugang und einen wiederholten Auftrag mit demselben Schlüssel.
+Pro Fall bleiben zwei simulierte Bildlesungen und ein lokaler Paketauftrag
+mit jeweils einer Abrechnung. Die einzige Runde bleibt ungestartet, ohne
+Antworten und ohne Lernzeit. Damit ist die Wiederaufnahme zwischen zwei
+gespeicherten Schritten geprüft. Die Qualität echter Fotoerkennung und die
+Wiederaufnahme während eines laufenden Anbieteraufrufs sind gesonderte Fragen.
+
 ### Weitere Nachweise und Grenzen
 
 Zwischenstand: Für neue abgeschlossene Schultag-Vorbereitungen ist ein
