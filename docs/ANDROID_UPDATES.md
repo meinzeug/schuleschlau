@@ -51,6 +51,21 @@ aktuelle Version. `--check-starts --expected-version-code 352` bestand
 anschließend mit drei Prüfungen. Hier wurden weder ein angemeldetes
 Konto noch ein physisches Gerät verwendet.
 
+Beim zweiten Versuch auf einem weiteren frischen Emulator bestand
+[`--upgrade`](../qa/android_update.py) ohne Eingriff. Der Treiber
+merkt sich vor der Bestätigung, wie oft die App ihre Version bereits
+als aktuell gemeldet hat. Nach dem Versionswechsel wartet er bis zu
+45 Sekunden auf eine neue Meldung. Er betätigt höchstens einmal eine
+aktive Schaltfläche im Android-Installer. Bei „Fertig“ startet er die App
+einmal selbst. Ein verspätetes „Öffnen“ kann er dadurch abwarten.
+
+Die signierte +351 lud die öffentliche +352. Die Bestätigung der
+Installationsquelle und das eigentliche Update liefen über Android.
+Der SHA-256-Wert der installierten `base.apk` stimmte erneut mit dem
+Release überein. Kaltstart, Rückkehr aus dem Hintergrund und ein
+weiterer Launcher-Aufruf bestanden. Beide Testgeräte wurden danach
+entfernt. Der Erhalt einer angemeldeten Sitzung bleibt separat zu prüfen.
+
 ### Frühere Versionswechsel
 
 Am 20.12.2026 wurde auf einem isolierten Android-15-Emulator (API 35)
@@ -95,9 +110,10 @@ Prüfung auf einen laufenden Auftrag. Ihre Anzahl misst keine HTTP-Aufrufe.
 
 Den Download auf +351 führte noch der Updater von +350 aus. Die neue
 Warteschlange wurde durch die Kotlin-Tests und die Startprüfungen auf
-+351 geprüft. Ein regulärer Download einer höheren Version aus +351,
-ein Kontowechsel, der Erhalt von Anmeldedaten und ein physisches Gerät
-waren hier nicht Teil der Prüfung.
++351 geprüft. Den späteren Download aus +351 beschreibt der
+[Versuch mit +352](#von-351-auf-352-am-21122026). Ein Kontowechsel,
+der Erhalt von Anmeldedaten und ein physisches Gerät waren hier
+kein Teil der Prüfung.
 
 Der native Prüftreiber `qa/android_update.py` verwendet ausschließlich den eigenen Emulator und zwei tatsächlich signierte Versionen. Er prüft neue Startabrufe und den echten Installationsdialog samt Versionswechsel. `--check-starts` prüft auf der installierten aktuellen Version Kaltstart, Hintergrundrückkehr und einen weiteren Launcher-Aufruf. Ergebnis und verbleibende Grenzen in [STATUS.md](STATUS.md).
 

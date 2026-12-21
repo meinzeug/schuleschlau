@@ -1,3 +1,15 @@
+## 21.12.2026 · Erfolgsdialog beim Android-Update
+
+Auf einem zweiten frischen Pixel-6-Emulator (37.2.13.0, Google APIs
+x86_64, Android 15, API 35, Image-Revision 9) bestand der
+[signierte Wechsel von +351 auf +352](ANDROID_UPDATES.md#von-351-auf-352-am-21122026)
+mit dem [angepassten Treiber](../qa/android_update.py). Die
+[fünf Offline-Fälle](../qa/test_android_update.py) reproduzierten mit
+dem bisherigen Treiber auf `93307f9b` den verspäteten Dialog und
+prüften außerdem Rückkehr, fremde Fenster und fehlende Bestätigungen.
+Mit der Änderung bestanden alle fünf sowie die sechs vorhandenen
+[Sitzungstests](../qa/test_android_update_session.py) mit simulierten Daten.
+
 ## 21.12.2026 · Release 1.38.197+352
 
 [Live-Abgleich](STATUS.md) zu `93307f9b` mit dem
