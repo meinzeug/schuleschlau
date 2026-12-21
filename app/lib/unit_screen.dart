@@ -175,6 +175,7 @@ class _UnitScreenState extends State<UnitScreen> with WidgetsBindingObserver {
   bool helpExpanded = false;
   bool clockDetails = false;
   bool actionBusy = false;
+  bool showStartEvidenceNotice = false;
   Completer<void>? actionDone;
   Object? actionError;
   bool updatingDraft = false;
@@ -341,6 +342,7 @@ class _UnitScreenState extends State<UnitScreen> with WidgetsBindingObserver {
       feedbackAttemptId = answeredText = null;
       openedFeedbackTexts.clear();
       helpExpanded = clockDetails = actionBusy = false;
+      showStartEvidenceNotice = false;
       actionError = null;
       instructionalRequestKey = null;
       ownerAccount = state.user;
@@ -674,6 +676,7 @@ class _UnitScreenState extends State<UnitScreen> with WidgetsBindingObserver {
     updatingDraft = false;
     setState(() {
       unit = null;
+      showStartEvidenceNotice = false;
       error = actionError = null;
       answeredQuestion = null;
       answeredText = explanation = hint = choice = null;
@@ -734,6 +737,7 @@ class _UnitScreenState extends State<UnitScreen> with WidgetsBindingObserver {
     updatingDraft = false;
     setState(() {
       unit = null;
+      showStartEvidenceNotice = false;
       error = actionError = null;
       answeredQuestion = null;
       answeredText = explanation = hint = choice = null;
@@ -1166,6 +1170,7 @@ class _UnitScreenState extends State<UnitScreen> with WidgetsBindingObserver {
       if (currentLoad() && !reloadAfterResume) {
         setState(() {
           unit = data;
+          showStartEvidenceNotice = false;
           restoreFeedback(data);
           acceptClockSnapshot();
           error = null;
@@ -1358,6 +1363,16 @@ class _UnitScreenState extends State<UnitScreen> with WidgetsBindingObserver {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (state.isChild &&
+                    showStartEvidenceNotice &&
+                    u['status'] == 'active' &&
+                    u['content_issue'] == null)
+                  Semantics(
+                    liveRegion: true,
+                    child: const Notice(
+                      'Dein Lernstand könnte sich geändert haben. Du kannst trotzdem weiterlernen.',
+                    ),
+                  ),
                 if (u['content_issue'] == null &&
                     u['round_kind'] != 'vocabulary')
                   PublicImageCard(
@@ -1584,6 +1599,7 @@ class _UnitScreenState extends State<UnitScreen> with WidgetsBindingObserver {
     actionDone = completed;
     setState(() {
       actionBusy = true;
+      showStartEvidenceNotice = false;
       actionError = null;
     });
     try {
@@ -1738,18 +1754,11 @@ class _UnitScreenState extends State<UnitScreen> with WidgetsBindingObserver {
     if (!requestIsCurrent(id, requestedOwner)) return;
     final data = await state.api.post('/units/$id/start');
     if (!mounted || !requestIsCurrent(id, requestedOwner)) return;
-    if (u['practice_evidence_may_have_changed'] != true &&
-        data['practice_evidence_may_have_changed'] == true) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Dein Lernstand könnte sich geändert haben. Du kannst trotzdem weiterlernen.',
-          ),
-        ),
-      );
-    }
     needsTimeBaseline = true;
     setState(() {
+      showStartEvidenceNotice =
+          u['practice_evidence_may_have_changed'] != true &&
+          data['practice_evidence_may_have_changed'] == true;
       unit = data;
       restoreFeedback(data);
       acceptClockSnapshot();

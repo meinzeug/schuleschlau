@@ -175,6 +175,15 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     unbegonnene Runde, drei Abrechnungen und keine Lernzeit.
     [Versuch mit künstlichen Daten](docs/AUTO_ROUND_PLAN_2026_11_28.md)
 
+  - [x] **Auf eine zwischenzeitliche Antwort in einer anderen Runde hinweisen.**
+    Das Kind öffnet die zweite vorbereitete Etappe nach einer Antwort
+    im selben Fach. Bei 390 und 1280 Pixeln erscheint der Hinweis vor dem
+    Start. Meldet der Server die Änderung erst beim Start, bleiben
+    Hauptaktion und Hilfe erreichbar. Der
+    [Vergleich](docs/AUTOMATIC_EVIDENCE_OBSERVATION.md#kinderansicht-auf-zwei-geräten-am-21122026)
+    berücksichtigt erkennbare Änderungen. Ein lückenloser Versionszähler
+    für sämtliche Lernaktivitäten bleibt offen.
+
   - [x] **Nach der ersten Lesung bei geschlossenem Tab weiterarbeiten.**
     Zwei künstliche Chrome-Fälle öffnen die wartende Abgabe erneut und
     schließen alle Tabs, bevor der Worker läuft. Nach einer abgeschlossenen
