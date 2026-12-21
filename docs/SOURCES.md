@@ -50,6 +50,19 @@ Dart 3.13.5. Geprüft wurden auch die teilweise Zuordnung von Paaren,
 das Löschen lokaler und serverseitiger Entwürfe, eine verzögerte
 Speicherung und der Wechsel zur nächsten Aufgabe.
 
+## 21.12.2026 · Eingabepositionen in der Bruchaufgabe
+
+Der [Geräteversuch mit Gboard](SUBJECT_ROUND_COUNTS.md#bruchfelder-mit-geöffneter-android-tastatur)
+verwendete die Direct-Debug-App `1.38.198+353` im getrennten Testpaket,
+Flutter 3.47.7, Dart 3.13.5, den Pixel-6-Emulator 37.2.13.0 mit Google
+APIs x86_64, Android 15 (API 35, Image-Revision 9, 1080 × 2400 Pixel,
+420 dpi) und Gboard 14.2.09. Das Emulatorprogramm und das Systemabbild
+weichen von den [Projektversionen](../toolchain.json) 37.2.12 und 7 ab.
+Caddy 2.6.2 verband das Testgerät über lokales HTTPS mit dem lokalen
+FastAPI-Server und dessen eigener SQLite-Datenbank. Die Flutter-Analyse meldete keine Befunde. Alle
+671 ausgewählten Flutter-Tests bestanden. Die vier neuen Fälle prüften
+320, 411 und 1280 logische Pixel, bei 320 zusätzlich 180 Prozent Schrift.
+
 ## 21.12.2026 · Erfolgsdialog beim Android-Update
 
 Auf einem zweiten frischen Pixel-6-Emulator (37.2.13.0, Google APIs
