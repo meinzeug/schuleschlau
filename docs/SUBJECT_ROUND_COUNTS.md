@@ -237,6 +237,62 @@ Entwurfsaufruf. Die Aktion gelang auf Anhieb. Der Server prüft die
 Revision unverändert. Ein vorhandener Entwurf lässt sich weiterhin
 bewusst löschen, auch während die erste Speicherung noch läuft.
 
+### Bruchfelder mit geöffneter Android-Tastatur
+
+Am 21.12.2026 lag im Testbuild von `0c466c74` der neu eingeblendete
+Knopf „Eingabe zurücksetzen“ zwischen der Frage und dem Zähler. Die
+erste Ziffer verschob beide Felder. Ein Tipp an der bisherigen Stelle
+des Nenners ließ den Fokus im Zähler. Die Eingabe ließ sich vor dem
+Abschicken korrigieren. Zurücksetzen und Wiederherstellen stehen jetzt
+unter den Eingabefeldern. Die [vier Widgettests](../app/test/unit_fraction_input_position_test.dart)
+prüfen die Feldgrenzen, den Tipp an der alten Position und beide
+Korrekturschritte. Beim ersten Durchlauf mit großer Schrift musste der
+Test das Feld zunächst sichtbar scrollen. Danach zeigten alle vier Fälle
+vor der Änderung eine Verschiebung und bestanden mit der Korrektur.
+
+Der zweite Geräteversuch verwendete einen neuen künstlichen Haushalt.
+Die [lokale Mathe-Fotoreise](../backend/tests/test_math_photo_browser.py)
+lieferte den Aufbau. Ein temporärer Testadapter ersetzte nur den letzten
+Browserabschnitt durch die manuelle Android-Bedienung. Die Eltern stellten
+einmal in Chrome vier Aufgaben ein. Die zwei künstlichen Fotos wurden im
+Kinderzugang in Chrome hochgeladen. Die erste Prüfung des lokalen
+HTTPS-Zugangs war zuvor abgebrochen. Ein separater, gegen das lokale
+Zertifikat geprüfter Abruf bestätigte den Zugang vor der Geräteprüfung.
+
+1. Im [Android-Testbuild](../app/qa/fraction_device_main.dart) als Kind
+   anmelden und über „Heutige Heftseiten“, „Mit diesen Seiten weiter“ und
+   „Alle Lernschritte“ den ersten von zwei „Brüche“-Schritten öffnen.
+   Einheit starten, die Einführung lesen und „Erst selbst probieren“
+   wählen. Beide Prüfzeitpunkte ergaben null gespeicherte Entwürfe.
+2. Bei sichtbarem Gboard die erste Ziffer tippen. Vor und nach dieser
+   Eingabe lagen die Mittelpunkte der Felder bei (304, 1168) und
+   (304, 1341) in physischen Pixeln. Auch die vier Grenzen je Feld
+   stimmten überein. Der Tipp auf die bisherige Mitte des Nenners
+   fokussierte ihn. Erst mit dem Fokuswechsel scrollte die App die
+   Felder etwas nach oben. Den Nenner über Gboard eingeben und bei
+   sichtbarer Tastatur „Antwort prüfen“ wählen.
+3. Den Prozess beenden und kalt starten. „Rückmeldung ansehen“ zeigte
+   „Richtig!“ und „Weiter“. Danach nur den Speicher des Testpakets
+   leeren und erneut anmelden. Der Lernweg meldete eine von acht
+   Aufgaben. Schritt 2 zeigte den Hinweis auf zwischenzeitliche Übung.
+   Den Schritt ohne Start verlassen, indem der Testprozess erneut
+   beendet wird. Nach dem Kaltstart dieselbe Rückmeldung öffnen.
+
+Der abschließende Abgleich bestätigte einen Schultag, zwei Schritte mit
+je vier Aufgaben, genau einen Start und dieselbe selbstständig richtige
+Antwort. Zwei Entwurfsstände blieben von der Antwort getrennt. Auch
+nach zwei weiteren Worker-Durchläufen gab es dieselben sechs simulierten
+Verbrauchsbelege. Der erste Schritt war aktiv, der zweite ungestartet.
+
+Im früheren Versuch führte der ausdrückliche Rückweg aus der ersten
+Runde zum gespeicherten Zustand `paused`. Die für einen Kaltstart
+vorgesehene Abschlussprüfung auf `active` schlug dort fehl. Die
+Datenbank enthielt genau eine Pause, einen Start und eine richtige
+Antwort. Der zweite Versuch prüfte den Kaltstart ohne diese Aktion.
+Die simulierte Uhr erlaubt hier keine Aussage zur gemessenen Lernzeit.
+Die native Fotoauswahl, echte Anbieter und physische Geräte sind durch
+diesen kombinierten Ablauf nicht geprüft.
+
 Das ist ein lokaler Test mit SQLite, einem künstlichen Haushalt und
 festen HTTP-Antworten. Die Qualität einer tatsächlichen Fotoerkennung
 oder einer extern erzeugten Aufgabe lässt sich daraus nicht ableiten.

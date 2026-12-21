@@ -42,6 +42,9 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     Nummern gleichnamiger Schritte bleiben beim Filtern erhalten.
     Auch nach einer Lesepause öffnet „Erst selbst probieren“ die
     Bruchaufgabe. Bis zur ersten Eingabe entsteht kein leerer Entwurf.
+    Im [Android-Emulator](docs/SUBJECT_ROUND_COUNTS.md#bruchfelder-mit-geöffneter-android-tastatur)
+    blieben beide Felder nach der ersten Ziffer an derselben Stelle.
+    Kaltstart und Neuanmeldung zeigten dieselbe gespeicherte Antwort.
     [Lokaler Browsernachweis mit simulierten Anbieterantworten](docs/SUBJECT_ROUND_COUNTS.md#vom-foto-zur-zweiten-mathe-runde-in-flutter-web)
 
   - [x] **Mathematik vom Einstieg bis zur automatischen Folgeetappe prüfen.**
