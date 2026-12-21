@@ -12,6 +12,16 @@ Die [Rückkehrprobe](ROADMAP_RESTORE_RELEASE_2026_12_06.md) verwendete
 Ubuntu 24.04 mit KVM, PostgreSQL 16 und den
 [Aktivierer](../deploy/activate.py) aus demselben Commit.
 
+## 21.12.2026 · Geschützte Browserdiagnosen
+
+[Netzwerkschutz](../qa/browser_network_guard.mjs) und
+[Abrufübung](../qa/recall_mobile_browser.mjs) mit
+[isoliertem Testserver](../backend/tests/test_recall_mobile_browser.py).
+Ausgangsstand des beobachteten Abbruchs war `f9987e38`. Die
+[Einzelprüfungen](../qa/test_browser_network_guard_unit.mjs) und der
+[Chrome-Test](../qa/test_browser_network_guard.mjs) liefen mit Node 22.23.1
+und Chrome 159.0.8154.112. [Ergebnis und Grenzen](NOTEBOOK_BROWSING_ACCEPTANCE_2026_11_24.md).
+
 ## 21.12.2026 · Künstlicher Fotomonat in Chrome
 
 [30 Tagesbelege](MONTH_REGRESSION_2026_11_25.md) mit

@@ -1,6 +1,7 @@
 // Real Chrome, two local-only servers: no public network or private data.
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import {inspect} from 'node:util';
 import {chromium} from 'playwright';
 import {restrictBrowserNetwork, closeRestrictedBrowserContext} from './browser_network_guard.mjs';
 
@@ -23,6 +24,8 @@ const withDeadline = async (promise, label, timeoutMs = 10000) => {
   }
 };
 let foreignRequests = 0, foreignUpgrades = 0, transientFontRequests = 0, permanentFontRequests = 0;
+const marker = 'synthetic-request-marker';
+let markedPosts = 0;
 let slowStarted;
 const slowSeen = new Promise(resolve => { slowStarted = resolve; });
 let closeTimeoutStarted;
@@ -50,6 +53,7 @@ const originServer = http.createServer((req, res) => {
     permanentFontRequests++;
     req.socket.destroy();
   } else if (req.url === '/fail') {
+    if (req.method === 'POST' && req.headers['x-test-marker'] === marker) markedPosts++;
     req.socket.destroy();
   } else if (req.url === '/timeout') {
     // The test guard's short timeout must abort the page and fail cleanup.
@@ -112,12 +116,18 @@ try {
     await restrictBrowserNetwork(failedContext, base, {fetchTimeoutMs: 2000});
     const failedPage = await failedContext.newPage();
     await failedPage.goto(base);
-    const success = await failedPage.evaluate(async path => {
-      try { await fetch(path); return true; } catch { return false; }
-    }, requestPath);
+    const success = await failedPage.evaluate(async ({path, marker}) => {
+      const options = path === '/fail' ? {method: 'POST', headers: {'X-Test-Marker': marker}} : {};
+      try { await fetch(path, options); return true; } catch { return false; }
+    }, {path: requestPath, marker});
     assert.equal(success, false, `${requestPath} must fail in the page`);
-    await assert.rejects(closeRestrictedBrowserContext(failedContext), /Synthetic browser network guard failed/);
+    await assert.rejects(closeRestrictedBrowserContext(failedContext), error => {
+      assert.match(error.message, /Synthetic browser network guard failed/);
+      assert(!inspect(error, {depth: null}).includes(marker));
+      return true;
+    });
   }
+  assert.equal(markedPosts, 1, 'a reset must not replay the POST');
   assert.equal(permanentFontRequests, 2, 'a persistently broken font still fails after one retry');
   process.stdout.write('Checking bounded in-flight timeout during teardown\n');
   const timeoutContext = await browser.newContext({serviceWorkers: 'block'});
