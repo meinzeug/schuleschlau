@@ -33,6 +33,24 @@ Das Skript prüft die fixierte Toolchain und den Quellstand und erzeugt `artifac
 
 ## Tatsächliche Prüfung
 
+### Von +352 auf +353 am 21.12.2026
+
+Ein frischer Pixel-6-Emulator erhielt zunächst die signierte +352 über
+ADB. Beim Start ermittelte die App die neue Version über das öffentliche
+Manifest, lud die APK und prüfte sie selbst. Der [Update-Test](../qa/android_update.py)
+bestätigte die Installationsquelle und das Update über die Android-Dialoge.
+Der Paketmanager meldete anschließend `1.38.198` mit Versionscode 353.
+Der SHA-256-Wert der installierten `base.apk` stimmte mit dem
+[öffentlichen Download und dem lokalen Build](STATUS.md) überein.
+Drei weitere Prüfungen bei Kaltstart und Rückkehr in den Vordergrund
+bestätigten die aktuelle Version. Es gab keinen Downgrade.
+
+Geprüft wurde ohne Anmeldung unter Android 15 mit API 35, Google APIs
+x86_64, 1080 × 2400 Pixeln und 420 dpi. Lokal verfügbar waren Emulator
+37.2.13.0 und Image-Revision 9. Die Vorgabe für die reproduzierbare
+Umgebung nennt 37.2.12 und Revision 7. Physisches Gerät und Play-Update
+stehen aus.
+
 ### Von +351 auf +352 am 21.12.2026
 
 Ein frischer Pixel-6-Emulator mit Android 15, API 35, 1080 × 2400

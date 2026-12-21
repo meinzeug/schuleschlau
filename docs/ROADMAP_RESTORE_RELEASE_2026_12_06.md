@@ -8,6 +8,44 @@ künstliche Releases und, wo genannt, simulierte Dienste. Kein Zugriff auf die
 Produktionsdatenbank, keine Kopie produktiver Sicherungen, kein Deployment
 und kein produktiver Rückweg wurden für diesen Bericht ausgeführt.
 
+## Rückkehr und erneute Aktivierung von +353 am 21.12.2026
+
+Drei vollständige Proben in frischen Ubuntu-24.04-Gästen mit KVM
+verwendeten die Builds aus `93307f9b` und `5526e2f3`. Jeder Gast
+arbeitete mit einem eigenen Laufwerk, künstlichen Daten und ohne
+Netzwerkkarte. [Die Uhr des Gasts](#grenzen-der-probe)
+war vor jedem Wechsel synchronisiert. Die Gäste nutzten PostgreSQL 16
+mit Schema `0077`, Caddy, API und Worker. Die erste Probe gelang.
+Zwei weitere Anläufe endeten bereits bei der lokalen Paketinstallation.
+Die Ursache blieb offen. Mit getrennter Konsolenausgabe gelangen die
+letzten beiden vollständigen Proben.
+
+| Stand je Gast | Größe der APK in Bytes | Erhaltene Runden | Löschungen im Journal | Bereinigung der Restore-Umgebungen |
+| --- | ---: | ---: | ---: | --- |
+| +352 | 142.707.644 | 2 | 1 | erfolgreich |
+| +353 | 142.724.028 | 3 | 2 | erfolgreich |
+| Zurück auf +352 | 142.707.644 | 4 | 3 | sicher angehalten |
+| Erneut auf +353 | 142.724.028 | 5 | 4 | erfolgreich |
+
+In allen zwölf Phasen stimmten Quellstand, Webversion, Manifest und
+SHA-256-Wert der über HTTPS geladenen Direct-APK. Das angemeldete
+Testkonto konnte die erhaltenen Runden öffnen. Anonyme Zugriffe
+scheiterten mit HTTP 401. Nach jeder verschlüsselten Sicherung löschte
+das Testkonto eine weitere künstliche Heftseite über HTTPS. Bei der
+Wiederherstellung in eine eigene Datenbank entfernte das aktuelle
+authentifizierte Löschjournal jeweils genau das eine noch im Archiv
+vorhandene gelöschte Bild. Ein weiteres Bild blieb abrufbar.
+
+Bei der Rückkehr auf +352 blieb die Restore-Umgebung auf +353. Der
+Monitor meldete dann zusätzlich `restore_runtime_retention_failed`.
+Nach erneuter Aktivierung von +353 blieb nur die in allen Phasen
+beobachtete Warnung `restore_journal_completeness_unverified`.
+Die Gäste hatten keinen externen Netzanschluss. Der Systemdienst,
+der darauf wartete, lief in die Zeitgrenze. Die Prüfungen zeigen
+den Rückweg für dieses Versionspaar auf demselben Datenbankschema.
+Die vollständige Löschhistorie und die Wiederherstellung an einem
+unabhängigen Standort bleiben offen.
+
 ## Rückkehr und erneute Aktivierung von +352 am 21.12.2026
 
 Codex prüfte die Versionen `6bf28301` und `93307f9b` in drei voneinander
@@ -663,3 +701,140 @@ Wiederherstellungsschlüssel und keine produktive Datenbank wurden verwendet.
 Das belegt die technische Probe auf diesem Rechner, nicht das Wiederherstellen
 einer dort vorhandenen Produktionskopie und auch nicht die historische
 Vollständigkeit des Löschjournals.
+
+## Löschungen und Wiederherstellung in zwei Gästen am 21.12.2026
+
+Codex prüfte die Versionen `1.38.196+351` (`6bf28301`) und
+`1.38.197+352` (`93307f9b`) mit signierten Direct-APKs, den jeweiligen
+Webdateien und echten Diensten in isolierten Ubuntu-24.04-Gästen.
+Alle Daten waren künstlich. Die Gäste liefen auf demselben KVM-Host,
+hatten getrennte System- und Datenlaufwerke und nur Loopback.
+Die Skripte zur Steuerung der Gäste lagen außerhalb des Repositories.
+
+### Vier Sicherungen mit nachträglicher Löschung
+
+Der Quellgast begann mit einer künstlichen Runde und einem eigens leeren
+Journal. In jeder Phase kam eine weitere Runde über den Worker hinzu.
+Die Testvorbereitung legte zwei unbestätigte Bildquellen im Testkonto
+an. Die [Buchseite](../testdata/notebook_synthetic/buchseite.jpg) blieb
+erhalten. Für jede Phase gab es einen neuen Datensatz für das
+[künstliche Bruchblatt](../testdata/notebook_synthetic/brueche-gemischt.jpg).
+Die Bildbytes stimmten mit dem [Testmanifest](../testdata/notebook_synthetic/manifest.json)
+überein. Das Einrichten über die Datenbank prüft keinen Upload.
+
+1. Beide Fotos über Caddy auf Loopback mit HTTPS anonym und anschließend
+   als angemeldetes Kind abrufen. Anonym antwortete die API mit 401,
+   angemeldet lieferte sie die erwarteten Bildbytes.
+2. Den regulären [Sicherungsdienst](../deploy/backup.py) ausführen.
+   Erst nach erfolgreichem Abschluss die unbestätigte Bruchseite über die
+   [Löschfunktion](../backend/schulpilot/materials.py) des eigenen Kontos
+   entfernen. Seite und Bild antworteten danach mit 404. Die Buchseite
+   und alle Runden blieben lesbar.
+3. Den [Wiederherstellungsdienst](../deploy/restore_check.py) starten,
+   Archivname und Prüfsumme mit dem neuen Bericht abgleichen und die
+   Bereinigung der getrennten PostgreSQL-Datenbank kontrollieren.
+
+| Aktive Anwendung | Runden | Geprüfte Löschbelege | Entfernte Fotos | Erhaltene Fotos mit passender Prüfsumme |
+| --- | ---: | ---: | ---: | ---: |
+| +351 | 2 | 1 | 1 | 1 |
+| +352 | 3 | 2 | 1 | 1 |
+| Rückweg auf +351 | 4 | 3 | 1 | 1 |
+| Erneut +352 | 5 | 4 | 1 | 1 |
+
+In jeder Phase stimmte der Bestand nach dem Abgleich bis auf genau diese
+eine Heftseite mit dem Stand vor dem Abgleich überein. Es gab keine
+verwaisten Bilder. Der Dienst meldete Schema `0077`, eine authentifizierte
+Wiederherstellung, gesperrte KI und widerrufene Sitzungen in der Kopie.
+Die Wiederherstellungsdatenbank war nach dem Lauf entfernt. Auch der
+Dienst zur Aufbewahrung der Sicherungen beendete alle vier Läufe erfolgreich.
+
+### Welche Bereinigung gestoppt hat
+
+Die [Bereinigung der Restore-Umgebungen](../deploy/prune_restore_runtimes.py)
+ist ein eigener Dienst. Der kontrollierte Gegenversuch prüfte drei Stopps
+anhand des Dienstjournals und der verbliebenen Verzeichnisse.
+
+- Vor dem Umschalten der Anwendung verwendete die Wiederherstellung
+  bereits den neuen Stand. Die Quellen stimmten noch nicht überein.
+- Direkt nach der Aktivierung stimmten die Quellen überein, aber das
+  Deployment hielt noch die Sperre. Ihr Inhalt blieb unverändert.
+- Nach dem kompatiblen Rückwechsel arbeitete die App mit +351 und der
+  Wiederherstellungsdienst weiter mit +352. Die Quellen wichen erneut ab.
+
+Alle drei Aufrufe endeten mit Status 2. Beide Umgebungen blieben erhalten.
+Ohne bestehende Sperre blieb keine neue zurück. Nach dem regulären Abschluss
+der Aktivierung mit passenden Quellen gelang der Dienstlauf jeweils.
+Der Monitor meldete nach dem Rückwechsel zusätzlich zur offenen
+Journalvollständigkeit den fehlgeschlagenen Bereinigungsdienst.
+Nach der erneuten Aktivierung von +352 blieb die Journalwarnung.
+Für diesen Versuch gab es keine Löschkandidaten bei passenden Quellen.
+Die sichere Bereinigung direkt nach einem Rückwechsel bleibt offen.
+
+### Prüfung auf einer zweiten Maschine im Labor
+
+Der Empfangsgast erhielt eine eigene leere Datenbank mit Schema `0077`.
+Die Testschlüssel wurden über ein getrenntes, temporäres, schreibgeschütztes
+Medium bereitgestellt. Die Verbindungen der Gäste beschränkten sich auf
+einen privaten virtuellen seriellen Kanal. Beim [Offsite-Client](../scripts/offsite_backup.py)
+ersetzte dieser Kanal den SSH-Transport. Inventar und Archivbytes kamen
+aus dem [geschützten Archivzugriff](../deploy/backup_access.py). Für den
+[Journalexport und die Bestätigung](../deploy/export_ledger.py) lief der
+Projektcode. Die Bestätigung wurde direkt im Prozess aufgerufen.
+
+Ein vor der vierten Löschung exportierter Beleg wurde danach als veraltet
+abgewiesen. Der Erfolgsmarker blieb aus. Vor der Übertragung wurden im
+Quellgast die Anwendungsschreiber und die beteiligten Timer angehalten.
+Die [Dienstprüfung](../deploy/activation_health.py) und eine
+PostgreSQL-Abfrage bestätigten in den geprüften Momenten inaktive
+Schreiber, keine weiteren Clientverbindungen zur Anwendungsdatenbank,
+keine vorbereiteten Transaktionen und keine unveröffentlichten Löschungen.
+
+Im ersten vollständigen Paar bestätigte der Empfänger die Prüfsummen von
+zehn verschlüsselten Archiven. Der aktuelle Journalstand wurde bestätigt.
+Die jüngste Sicherung stammte noch aus der Zeit vor dem Schreibstopp.
+Nach der Wiederherstellung auf dem Empfänger blieben fünf Runden und fünf
+von sechs Heftseiten. Das inzwischen gelöschte Foto war entfernt. Die
+Prüfsumme der erhaltenen Buchseite stimmte. Die Anwendungsdatenbank des
+Empfängers blieb leer und der Quellbestand unverändert.
+
+### Sicherung nach dem Schreibstopp
+
+Im zweiten vollständigen Paar erfasste der HTTPS-Test die Zielkennungen
+der vier erfolgreichen Löschungen getrennt vom Journal. Der Empfänger
+verglich die Prüfsumme dieser sortierten Liste mit den vier verschiedenen
+Zielen im entschlüsselten Journal. Dazu wurde derselbe Testkanal verwendet.
+
+Erst nach dem Anhalten der Schreiber entstand eine weitere Sicherung.
+Vor und nach der Sicherung blieben die Schreiber gestoppt und der
+Journalinhalt unverändert. Der zweite Gast prüfte die Summen aller
+11 übertragenen Archive. Mit demselben Journal stellte er die beiden
+jüngsten Stände nacheinander in getrennten Testdatenbanken wieder her.
+
+| Archiv | Seiten vorher | Seiten nachher | Entfernte Fotos | Runden nachher |
+| --- | ---: | ---: | ---: | ---: |
+| Vor der letzten Löschung | 6 | 5 | 1 | 5 |
+| Nach dem Schreibstopp | 5 | 5 | 0 | 5 |
+
+Beide Berichte bestätigten alle vier Löschbelege und die Prüfsumme des
+verbliebenen Bildes. Die Prüfdatenbanken wurden entfernt. Der Empfänger
+startete keine Anwendung. Auf der Quelle zählte der Test danach weiterhin
+fünf Runden, fünf Heftseiten und vier Löschaufträge.
+
+### Grenzen der Probe
+
+Der Host lieferte seine synchronisierte Zeit über einen getrennten seriellen
+Kanal. Chrony prüfte diese Zeit im Gast. Der reguläre Wiederherstellungsdienst
+verlangte weiterhin die bestätigte Synchronisierung der Systemuhr.
+Die Gäste hatten keine eigene externe Zeitquelle. Die Betriebssystemprüfung
+für eine Netzverbindung lief mangels Netzkarte in eine Zeitüberschreitung.
+
+In Vorversuchen verweigerte der Gast eine verschobene Zuordnung der
+Testplatte. Weitere Starts endeten während der Paketvorbereitung oder vor
+der Zeitbestätigung für die erste Phase. Alle Schutzprüfungen blieben aktiv.
+Ausgewertet wurden nur vollständige Läufe.
+Die Probe nutzte keine Produktionssicherung, keine physisch getrennten
+Rechner und keinen produktiven SSH-Transport. Eine
+lückenlose historische Löschabdeckung, eine dauerhafte Schreibsperre
+und eine Freigabe zur produktiven Wiederherstellung sind weiterhin offen.
+Alle Wiederherstellungsberichte beließen `activation_authorized` und
+`erasure_journal_completeness_verified` auf `false`.

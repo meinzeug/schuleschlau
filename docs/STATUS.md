@@ -1,5 +1,64 @@
 # Produktions- und Prüfstand
 
+## 21.12.2026 · 1.38.198+353
+
+Am 21.12. um 19:56 Uhr MEZ bestätigte der [öffentliche Healthcheck](https://schuleschlau.dorfspy.de/api/health)
+den Release `20261221T185611Z-5526e2f3` aus
+[`5526e2f3`](https://github.com/meinzeug/schuleschlau/commit/5526e2f3ae0504341c7d20d6bbefc21c12060b08).
+Der [Lauf auf main](https://github.com/meinzeug/schuleschlau/actions/runs/50863582638)
+bestand alle elf Prüfungen einschließlich 50 Chrome-Tests.
+
+- [Gleichnamige Mathe-Runden](SUBJECT_ROUND_COUNTS.md#vom-foto-zur-zweiten-mathe-runde-in-flutter-web)
+  lassen sich an ihren Nummern unterscheiden. Beim Lesen der Einführung
+  entsteht kein leerer Antwortentwurf. Beim Tippen der ersten Ziffer
+  bleiben [Zähler und Nenner](SUBJECT_ROUND_COUNTS.md#bruchfelder-mit-geöffneter-android-tastatur)
+  an derselben Stelle.
+- Vor dem Versand einer automatisch vorbereiteten Folgeetappe prüft
+  der Worker den [Lernstand](AUTOMATIC_EVIDENCE_OBSERVATION.md#neue-antwort-oder-hilfe-vor-dem-versand-am-21122026)
+  erneut. Neu gespeicherte Antworten und Hilfen können den Auftrag
+  noch vor der Übermittlung anhalten.
+- Der Push-Dienst prüft [Einwilligung und Gerätebindung](NOTIFICATIONS.md#freigabe-nach-der-google-anmeldung-erneut-prüfen)
+  nach Erneuerung des Google-Zugangs erneut. Änderungen nach der
+  jeweils letzten Abfrage können die Übermittlung weiterhin überholen.
+
+**Web und Android.** Startseite, `/login`, `/app`, JavaScript,
+Versionsdatei und Google-Inhabernachweis stimmten mit dem Webbuild
+überein. Datenschutz ohne Skripte und Impressum waren erreichbar.
+`/api/auth/me` wies anonyme Zugriffe mit HTTP 401 ab. In Chrome bei
+390 und 1280 Pixeln führten die Schaltflächen zum richtigen APK-Link
+und zur Anmeldung. Die angemeldeten Lernreisen liefen ausschließlich
+in isolierten Tests mit künstlichen Daten und simulierten Anbietern.
+
+Das [Manifest](https://schuleschlau.dorfspy.de/api/app-release) meldete
+`stable`, Versionscode 353 und 142.724.028 Bytes. Paketname, Signatur
+und 16-KiB-Ausrichtung der [Direct-APK](https://schuleschlau.dorfspy.de/downloads/schuleschlau-android.apk)
+bestanden die Prüfung. Lokaler Build, öffentlicher Download und die im
+[Android-Emulator aktualisierte App](ANDROID_UPDATES.md#von-352-auf-353-am-21122026)
+hatten denselben SHA-256-Wert
+`735befae1bfbb51e318f892b55dfad53bf8ce4b2918c7f1e427490c96b8c7b62`.
+Der erste Browserlauf verglich das Manifest versehentlich noch mit dem
+Hash von +352. Mit dem Hash des signierten Builds +353 bestanden beide
+Ansichten. Physische Hardware und eine Play-Zustellung bleiben offen.
+
+**Wiederherstellung und Rückweg.** Vor dem Wechsel wurden 26
+Konfigurationsdateien gesichert. Die unabhängigen Restore-Umgebungen
+auf Server und Zweitrechner stimmten in 1.221 Quelldateien überein.
+Beide bestanden fünf Prüfungen und wiesen eine unzulässige Testdatenbank
+zurück. Verschlüsselte Sicherung, Offsite-Abgleich und authentifizierte
+Wiederherstellung auf dem Server in einer separaten Datenbank gelangen
+vor und nach dem Wechsel. Die Probe widerrief alte Sitzungen und sperrte
+die KI in der Kopie. Sie überschrieb keine Produktionsdaten.
+
+`20261221T072704Z-93307f9b` blieb als Rückweg verfügbar.
+Drei [Rückwechsel im Labor](ROADMAP_RESTORE_RELEASE_2026_12_06.md#rückkehr-und-erneute-aktivierung-von-353-am-21122026)
+bestanden auf Schema `0077`. Ein produktiver Rückwechsel und eine
+Wiederherstellung aus der ausgelagerten Kopie stehen aus. API, Worker,
+Foto-, TURN- und Reparaturdienste, Caddy sowie alle Sicherungs- und
+Überwachungszeitgeber waren aktiv. Der Monitor meldete um 20:00 Uhr MEZ
+ausschließlich `restore_journal_completeness_unverified` mit Exit 1.
+Die historische Vollständigkeit des Löschjournals bleibt ungeklärt.
+Es liegt keine Freigabe zur Rücksicherung vor.
+
 ## 21.12.2026 · 1.38.197+352
 
 Am 21.12. um 08:27 Uhr MEZ bestätigte der [öffentliche Healthcheck](https://schuleschlau.dorfspy.de/api/health)
