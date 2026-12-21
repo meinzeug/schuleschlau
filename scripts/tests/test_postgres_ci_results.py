@@ -77,6 +77,18 @@ class PostgresCiResultsTest(unittest.TestCase):
                 check.REQUIRED_LIFECYCLE_TESTS,
             )
 
+    def test_stage_dispatch_cases_are_explicitly_required(self):
+        for mode in ("manual", "automatic"):
+            for change in ("logout", "family", "source", "access", "provider", "stop", "consent"):
+                self.assertIn(
+                    ("backend.tests.test_study_authority", f"test_revalidate_after_stage_payload_assembly[{change}-{mode}]"),
+                    check.REQUIRED_LIFECYCLE_TESTS,
+                )
+        self.assertIn(
+            ("backend.tests.test_auto_stage_worker_interruption", "test_reaped_automatic_stage_stops_before_transport"),
+            check.REQUIRED_LIFECYCLE_TESTS,
+        )
+
     def test_account_assertion_cases_are_explicitly_required(self):
         expected = {
             ("backend.tests.test_expected_account_guard", name)

@@ -58,6 +58,23 @@ def test_repeated_recovery_of_interrupted_auto_stage_never_retries(study, stage_
     assert stage_transport["calls"] == []
 
 
+def test_reaped_automatic_stage_stops_before_transport(study, stage_transport, monkeypatch):
+    from schulpilot import unit_multiples_common
+
+    job_id, evidence, counts = queued(study)
+    original = unit_multiples_common.with_history
+
+    def assemble(payload, prompts):
+        prepared = original(payload, prompts)
+        assert worker.reap_interrupted() == 1
+        return prepared
+
+    monkeypatch.setattr(unit_multiples_common, "with_history", assemble)
+    worker.process(job_id)
+    check_interrupted(study, job_id, evidence, counts, stage_transport["calls"])
+    assert len(stage_transport["calls"]) == 0
+
+
 @pytest.mark.skipif(engine.dialect.name != "postgresql", reason="PostgreSQL real lock ordering")
 def test_reaper_wins_during_auto_stage_final_publication(study, stage_transport, monkeypatch):
     monkeypatch.setattr(notifications, "send_fcm", lambda *_a, **_k: pytest.fail("Unexpected FCM"))
