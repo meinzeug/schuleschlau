@@ -415,6 +415,7 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
                 assert unit.id == evidence['readyUnit']
                 if mixed_five:
                     assert len(unit.questions) == 5 and unit.provider == 'openrouter'
+                    assert len(list(db.scalars(select(Attempt.id)))) == 6
                     assert [unit.questions[i]['answer'] for i in (2, 3)] == ['2 1/4', '1 3/4']
                 if solve_mixed:
                     assert unit.status == 'completed'
@@ -883,19 +884,26 @@ def _process_browser_mixed_package(receipt, upload, *, corrected=False):
     from schulpilot.school_preparation import advance
 
     assert receipt['day'] == upload['day']
+    answers = select(Attempt.__table__).order_by(Attempt.id)
     with DB() as db:
         page = db.get(Material, upload['id'])
         job = db.get(Job, receipt['job'])
         assert page.confirmed and page.revision == upload['revision'] + (2 if corrected else 1)
         assert (job.kind, job.status, job.payload['school_day_id'], job.payload['sources']) == (
             'package', 'queued', page.school_day_id, [{'id': page.id, 'revision': page.revision}])
-        assert job.attempts == 0 and db.scalar(select(LearningUnit.id)) is None
+        # The five-question case starts with six completed spaced reviews.
+        assert job.attempts == 0
+        assert db.scalar(select(LearningUnit.id).where(LearningUnit.school_day_id == upload['day'])) is None
+        previous = set(db.scalars(select(LearningUnit.id)))
+        saved = db.execute(answers).all()
         assert worker.claim(db) == job.id
     worker.process(receipt['job'])
     advance(upload['day'])
     with DB() as db:
         [unit] = list(db.scalars(select(LearningUnit).where(LearningUnit.school_day_id == upload['day'])))
         assert unit.status == 'not_started' and unit.active_seconds == 0
+        assert set(db.scalars(select(LearningUnit.id))) == previous | {unit.id}
+        assert db.execute(answers).all() == saved
         return unit.id
 
 
