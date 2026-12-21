@@ -77,6 +77,14 @@ class PostgresCiResultsTest(unittest.TestCase):
                 check.REQUIRED_LIFECYCLE_TESTS,
             )
 
+    def test_late_evidence_cases_are_explicitly_required(self):
+        for event in ("answer", "hint", "explanation"):
+            self.assertIn(
+                ("backend.tests.test_automatic_evidence_guard",
+                 f"test_new_evidence_before_dispatch_never_sends_an_obsolete_stage[{event}]"),
+                check.REQUIRED_LIFECYCLE_TESTS,
+            )
+
     def test_stage_dispatch_cases_are_explicitly_required(self):
         for mode in ("manual", "automatic"):
             for change in ("logout", "family", "source", "access", "provider", "stop", "consent"):

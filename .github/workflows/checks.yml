@@ -162,6 +162,7 @@ jobs:
           'backend/tests/test_fraction_practice_extended_worker.py::test_child_request_uses_exact_approved_plan_or_retains_two_task_path[four]'
           backend/tests/test_fraction_practice_extended_worker.py::test_completed_count_is_bound_to_the_actual_saved_continuation
           backend/tests/test_automatic_evidence_guard.py::test_grade_revision_during_automatic_preparation
+          backend/tests/test_automatic_evidence_guard.py::test_new_evidence_before_dispatch_never_sends_an_obsolete_stage
           backend/tests/test_grade_planning_writer_lock.py
           backend/tests/test_stage_evidence_retention_lock.py
           backend/tests/test_grade_pdf_confirmation_race.py
