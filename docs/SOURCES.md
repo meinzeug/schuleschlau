@@ -1,3 +1,31 @@
+## 21.12.2026 · Getrennte Browserprüfungen in der CI
+
+Im [ersten Versuch von 50725668059](https://github.com/meinzeug/schuleschlau/actions/runs/50725668059/job/156527799827)
+meldete pytest alle 49 Browserfälle als bestanden. Der gesamte Job
+erreichte trotzdem die Zeitgrenze. Der [lokale Runner](../qa/run_notebook_local_browser.py)
+und seine [Prüfungen](../qa/test_run_notebook_local_browser.py) verwenden
+dieselben 15 Testauswahlen mit zwei getrennten Berichten in der CI.
+[Aufruf und Prüfkriterien](OPERATIONS.md#browserprüfungen-für-den-webbuild).
+
+Im ersten parallelen Probelauf zeigten sich ein Verbindungsfehler
+beim Öffnen der Fotoseite und ein Abbruch beim Zuschnitt. Ein separater
+Versuch mit Playwright 1.64.0 und Uvicorn 0.54.0 auf localhost verglich
+je 40 Paare einfacher GETs im Abstand von etwa fünf Sekunden.
+Bei fünf Sekunden Leerlauf brachen sieben zweite Abrufe mit
+`ECONNRESET` ab, bei 150 Sekunden kamen alle an. Es gab keine
+Wiederholungen. Das belegt einen möglichen Auslöser, die Ursache des
+ursprünglichen Abbruchs ist ungesichert. Der
+[lokale Fotoserver](../backend/tests/test_photo_local_browser.py)
+verwendet jetzt dieselbe Leerlaufdauer wie der Test der Lernwoche.
+Der [Fototest](../qa/photo_local_browser.mjs) wartet vor dem einzigen
+Klick zum Zuschneiden, bis der Knopf sichtbar und aktiv ist.
+
+Der vollständige lokale Folgelauf auf zwei logischen CPU-Kernen
+bestand mit 17 und 32 Fällen in zusammen 17 Minuten und 57 Sekunden
+Wandzeit. Gemessen wurde der Browserteil mit vorhandenem Webbuild.
+Die sieben Prüfungen des Browser-Runners und 25 Prüfungen der
+Flutter-Aufteilung bestanden ebenfalls.
+
 ## 21.12.2026 · Release 1.38.196+351
 
 [Produktionsabgleich](STATUS.md) zu `6bf28301` mit dem
