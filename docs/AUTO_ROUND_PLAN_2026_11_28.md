@@ -193,6 +193,32 @@ einen lokalen Paketauftrag. Die Prüfung mit zwei gleichzeitig angemeldeten
 Geräten erfolgte separat über die API. Physische Hardware, echte KI und
 eine Auslieferung über Google Play waren nicht Teil des Versuchs.
 
+### Korrigierte Heftseite am 21.12.2026
+
+Der [Browserfall](../backend/tests/test_photo_local_browser.py)
+`test_browser_stale_source_waits_for_explicit_retry` beginnt mit der
+Fotoauswahl, dem Zuschnitt und der Abgabe einer künstlichen Bruchseite
+bei 390 Pixeln. Nach einer simulierten Lesung bestätigt ein Elternkonto
+über die API die Seite. Das Kind fordert eine Runde an. Noch vor der
+Verarbeitung korrigiert das Elternkonto die Überschrift. Die
+Rechenbeispiele bleiben unverändert.
+
+Der erste Paketauftrag scheitert an der überholten Revision. Keine Runde
+entsteht. Beim erneuten Öffnen sieht das Kind den Grund. Erst „Mit den
+aktuellen Seiten neu vorbereiten“ stellt genau einen weiteren Auftrag
+in die Warteschlange. Der Worker verarbeitet ihn mit aktivierter lokaler
+Bruchplanung. Vor dem bewussten Start gibt es weder Lernzeit noch eine
+gestartete Runde.
+
+Nach der ersten selbstständigen Antwort schließt der Test den Tab.
+Ein neuer Tab derselben Kindersitzung bei 1280 Pixeln zeigt „Richtig!“
+und „Weiter“. Die Kennung der ungelesenen Rückmeldung entspricht dem
+einzigen gespeicherten Versuch. Der Tagesplan enthält eine Runde, die
+einzige Quellenbindung verweist auf die korrigierte Fassung. Der Beleg
+des fehlgeschlagenen Auftrags bleibt unverändert, das lokale Paket
+verbraucht keine Modell-Tokens. Echte Texterkennung und Änderungen der
+fachlichen Beispiele sind in diesem Fall nicht geprüft.
+
 ### Weitere Nachweise und Grenzen
 
 Zwischenstand: Für neue abgeschlossene Schultag-Vorbereitungen ist ein

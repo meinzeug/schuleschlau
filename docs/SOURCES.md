@@ -84,6 +84,14 @@ dem [Webablauf](../qa/notebook_local_browser.mjs) und dem
 Ausgangspunkt `cf698abd`, lokaler Entwicklungsstand 1.38.197+352,
 Flutter 3.47.7 und Chrome 159.0.8154.112.
 
+## 21.12.2026 · Lernrunde aus einer korrigierten Heftseite
+
+[Wiederaufnahme](AUTO_ROUND_PLAN_2026_11_28.md#korrigierte-heftseite-am-21122026)
+mit der [künstlichen Bruchseite](../testdata/notebook_synthetic/brueche-gemischt.jpg),
+[Worker und Datenbankvergleich](../backend/tests/test_photo_local_browser.py)
+sowie [Chrome-Ablauf](../qa/photo_local_browser.mjs). Basis `a5667e9b`,
+lokaler Webbuild 1.38.197+352, Flutter 3.47.7 und Chrome 159.0.8154.112.
+
 ## 20.12.2026 · Angehaltene Einzelheft-Runde im Kinderzugang
 
 Der [isolierte Test](../backend/tests/test_notebook_local_browser.py)
