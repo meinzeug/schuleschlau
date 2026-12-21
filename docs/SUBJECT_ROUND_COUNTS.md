@@ -191,6 +191,70 @@ Die Prüfung beginnt mit gespeicherten Abschriften und endet an der API.
 Fotoerkennung, tatsächliche Anbieterleistung und Gerätebedienung sind
 gesondert nachzuweisen.
 
+### Vom Foto zur zweiten Mathe-Runde in Flutter Web
+
+Im [Browsertest](../backend/tests/test_math_photo_browser.py) am
+21.12.2026 wählte das Elternkonto bei 390 Pixeln vier Aufgaben für
+Mathematik und speicherte die Lernvorgaben einmal. Alle weiteren
+Eingaben erfolgten im Kinderzugang. Das Kind wählte zwei künstliche
+Fotos im Dateidialog, bestätigte den Zuschnitt des ersten Fotos und
+gab beide zusammen ab. Beim Schließen von Chrome gab es genau einen
+Schultag und einen wartenden Auftrag.
+
+Der Worker verarbeitete beide Seiten bei geschlossenem Browser. Der
+Test verglich die Prüfsumme jeder übertragenen Bildkopie mit der
+gespeicherten Seite. Jedes Bild kam zweimal vor. Danach entstanden
+ein Einstieg mit beiden Quellen und eine weitere Etappe mit einer
+Quelle, jeweils auf der bestätigten Revision. Die sechs simulierten
+Anfragen liefen durch die regulären Adapter. Es gab sechs
+Verbrauchsbelege, zwei unbegonnene Runden mit je vier Aufgaben,
+keine Antworten und keine Lernzeit.
+
+Im Webbuild von `1.38.197+352` waren beide Schaltflächen auch nach
+einer richtigen Antwort als „Brüche Bereit“ beschriftet. Die erste
+führte wieder zur gespeicherten Rückmeldung. Nur die Position in der
+Liste unterschied sie von der zweiten Schaltfläche.
+
+Der Webbuild von `1.38.198+353` nummerierte beide Schritte. Der Test
+öffnete bei 390 Pixeln Schritt 1, startete die Runde und trug Zähler
+und Nenner ein. Eine neue Anmeldung bei 1280 Pixeln zeigte dieselbe
+Rückmeldung. Der Lernweg meldete eine bearbeitete und sieben offene
+Aufgaben. In der Liste stand bei Schritt 1 „1 von 4 bearbeitet“ und
+bei Schritt 2 „Bereit“. Der Klick auf Schritt 2 öffnete die zweite
+Runde mit dem Hinweis auf die zwischenzeitliche Übung. Sie blieb
+ungestartet. Zwei weitere Worker-Durchläufe änderten weder die sechs
+Buchungen noch die einzige Antwort.
+
+Das ist ein lokaler Test mit SQLite, einem künstlichen Haushalt und
+festen HTTP-Antworten. Die Qualität einer tatsächlichen Fotoerkennung
+oder einer extern erzeugten Aufgabe lässt sich daraus nicht ableiten.
+
+### Gleichnamige Lernschritte auf Android
+
+Eine lokale Variante der [Beispielansicht](../app/test/fixtures/study_path_preview.dart)
+enthielt zwei vorbereitete Schritte mit dem Titel „Brüche“. Die erste
+Runde hatte eine von vier bearbeiteten Aufgaben, die zweite keine.
+Jede Zielseite zeigte ihre eigene Beispielkennung. Der Test nutzte
+das separate Debug-Paket `.updateprobe` auf einem frischen Pixel-6-Emulator
+im Flugmodus. Die Lernansicht las die Antworten aus einem lokalen
+`MockClient`. Der reguläre Updatecheck meldete erwartungsgemäß die
+fehlende Verbindung.
+
+Mit aktivem TalkBack öffnete ein Doppeltipp „Alle Lernschritte“.
+Zwei Wischgesten nach rechts bewegten den sichtbaren Fokus nacheinander
+auf Schritt 1 und Schritt 2. Der Doppeltipp öffnete die zweite
+Beispielrunde. Nach der Rückkehr ließ sich die erste Runde getrennt
+auswählen und öffnen. Bei Android-Schriftfaktor 2,0 waren beide
+Fokusrahmen und die vollständigen Beschriftungen sichtbar. Der native
+Bedienungshilfenbaum meldete „Schritt 1 · Brüche 1 von 4 bearbeitet“
+und „Schritt 2 · Brüche Bereit“ als anklickbare Schaltflächen.
+
+Der [Widgettest](../app/test/study_path_repeated_titles_test.dart)
+prüft zusätzlich die Nummern nach einer Suche. Schritt 2 behält seine
+Nummer, auch wenn Schritt 1 ausgeblendet ist. Die native Prüfung
+umfasste Gesten und Navigation. Ton, angemeldeter Betrieb, physische
+Hardware und eine vollständige Barrierefreiheitsprüfung bleiben offen.
+
 ### Mobiler Elternbrowser
 
 Ein gezielter Chromium-Test bei 390 Pixeln setzte in der Elternansicht

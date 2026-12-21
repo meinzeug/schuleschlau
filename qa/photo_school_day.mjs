@@ -1,11 +1,11 @@
-// One part of the opt-in artificial month. Flutter owns all application writes.
+// Local photo journeys. Flutter owns all application writes.
 import assert from 'node:assert/strict';
 
 export async function photoSchoolDay(input, ui) {
   const {login, open, reload, observe, tap, type, button, field, text, step, writes} = ui;
   const root='/api/children/'+input.child;
   const today=root+'/school-day/today';
-  const page=await login(390);
+  let page=await login(390);
   const once=suffix=>assert.equal(writes.filter(p=>p.endsWith(suffix)).length,1);
   if (input.photoDay==='upload') {
     step('capture');
@@ -16,9 +16,13 @@ export async function photoSchoolDay(input, ui) {
     const select=button('Fotos auswählen');
     await select.waitFor();
     const [chooser]=await Promise.all([page.waitForEvent('filechooser'),tap(select,65,90)]);
-    await chooser.setFiles(input.screens+'/artificial-day.jpg');
+    const photos=[input.screens+'/artificial-day.jpg'];
+    if (input.mathPhotos) photos.push(input.screens+'/second-page.jpg');
+    await chooser.setFiles(photos);
     step('crop');
-    await tap(button('Foto 1 bearbeiten'),65,90);
+    const edit=page.getByRole('button',{name:'Foto 1 bearbeiten',exact:true,disabled:false});
+    await edit.waitFor();
+    await tap(edit,65,90);
     await tap(button('Foto übernehmen'));
     step('submit-photo');
     const path='/api/school-days/'+day.id+'/prepare';
@@ -28,9 +32,72 @@ export async function photoSchoolDay(input, ui) {
     ]);
     assert.equal(queued.preparation.phase,'extract');
     assert.equal(queued.preparation.status,'processing');
-    once('/auth/login'); once(today); once('/materials'); once('/prepare');
+    once('/auth/login'); once(today); once('/prepare');
+    assert.equal(writes.filter(p=>p.endsWith('/materials')).length,photos.length);
     assert(!writes.some(p=>/\/(start|answer|confirm|preferences)$/.test(p)));
     return {day:day.id,page:material.id,first:queued.preparation.job.id};
+  }
+
+  if (input.photoDay==='math') {
+    step('math-home');
+    await button(/^(Jetzt lernen|Weiterlernen)$/).waitFor();
+    const {day,unit,nextUnit,question}=input;
+    const source='/after-school/'+input.child+'?day='+day;
+    const first='/api/units/'+unit;
+    async function openStep(index,id) {
+      step('plan-'+index);
+      const plan=await observe('GET','/api/school-days/'+day+'/study-path',()=>open(source));
+      assert.equal(plan.total_questions,8);
+      assert.equal(plan.ready_questions,8-index);
+      assert.equal(plan.completed_questions,index);
+      assert.deepEqual(plan.blocks.map(b=>b.question_count),[4,4]);
+      assert.deepEqual(plan.blocks.map(b=>b.unit_id),[unit,nextUnit]);
+      const block=plan.blocks[index];
+      assert.equal(block.status,'ready');
+      step('select-'+index);
+      await tap(text('Alle Lernschritte'),60,90);
+      assert.equal(plan.blocks[0].title,plan.blocks[1].title);
+      const option=(n,status)=>page.getByRole('button',{name:`Schritt ${n} · ${block.title} ${status}`,exact:true});
+      await option(1,index===0 ? 'Bereit' : '1 von 4 bearbeitet').waitFor();
+      const current=option(index+1,'Bereit');
+      await current.waitFor();
+      const saved=await observe('GET','/api/units/'+id,()=>tap(current,60,90));
+      assert.equal(saved.status,'not_started');
+      assert.equal(saved.questions.length,4);
+      assert(saved.questions.every(q=>q.attempts.length===0 && !('answer' in q)));
+      await button('Einheit starten').waitFor();
+      return saved;
+    }
+
+    await openStep(0,unit);
+    assert.deepEqual(writes,['/api/auth/login']);
+    step('math-start');
+    const started=await observe('POST',first+'/start',()=>tap(button('Einheit starten')));
+    if (!started.introduction_seen) await tap(button(/^(Erst selbst probieren|Weiter zu den Übungen)$/));
+    step('fraction');
+    const [n,d]=question.answer.split('/');
+    await field('Zähler').waitFor();
+    await type(field('Zähler'),n,135,180);
+    await type(field('Nenner'),d,135,180);
+    step('math-submit');
+    const saved=await observe('POST',first+'/questions/'+question.id+'/answer',()=>tap(button('Antwort prüfen')));
+    assert.equal(saved.outcome,'correct');
+    await text('Richtig!').waitFor();
+
+    page=await login(1280);
+    step('math-reopen');
+    const resumed=await observe('GET',first,()=>tap(button('Rückmeldung ansehen'),50,90));
+    assert.equal(resumed.pending_feedback.attempt_id,saved.attempt_id);
+    assert.deepEqual(resumed.questions.flatMap(q=>q.attempts.map(a=>a.id)),[saved.attempt_id]);
+    await text('Richtig!').waitFor();
+    await button('Weiter').waitFor();
+    const next=await openStep(1,nextUnit);
+    assert.equal(next.practice_evidence_may_have_changed,true);
+    await text(/Dein Lernstand könnte sich seit der Vorbereitung geändert haben/).waitFor();
+    assert.equal(writes.filter(p=>p.endsWith('/auth/login')).length,2);
+    once('/start'); once('/answer');
+    assert(!writes.some(p=>/\/(prepare|today|materials|confirm|preferences|acknowledge)$/.test(p)));
+    return {attempt:saved.attempt_id};
   }
 
   assert.equal(input.photoDay,'solve');

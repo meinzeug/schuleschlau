@@ -89,6 +89,68 @@ def exercises(unit):
     return {match.groups() for q in unit.questions if (match := EXPANSION.match(q["prompt"]))}
 
 
+def install_math_transport(monkeypatch, count, fault=None, *, read_photo=None):
+    capture = PackageOutputCapture(monkeypatch)
+    calls, entries = [], []
+    real_client, original = httpx.Client, worker.request_provider
+
+    def request_provider(config, function, payload, *args, **kwargs):
+        if function == "package":
+            entries.append(model_output(payload))
+        else:
+            assert function == "extract" and read_photo is not None
+        return original(config, function, payload, *args, **kwargs)
+
+    def serve(request):
+        assert request.method == "POST" and request.url.host == "openrouter.ai"
+        body = json.loads(request.content)
+        content = body["messages"][1]["content"]
+        payload = json.loads(content[0]["text"])
+        if len(content) == 2:
+            assert read_photo and not calls
+            result = read_photo(content[1]["image_url"]["url"])
+        else:
+            assert len(content) == 1
+            calls.append("study_block" if "study_block" in payload else "package")
+            result = generate(body, payload)
+        return reply(result)
+
+    def generate(body, payload):
+        if calls == ["package"]:
+            [result] = entries
+        else:
+            assert calls == ["package", "study_block"]
+            items = body["response_format"]["json_schema"]["schema"]["properties"]["questions"]
+            assert items["minItems"] == items["maxItems"] == payload["study_block"]["question_count"] == count
+            assert len(payload["math_tasks"]) == count
+            result = followup(payload)
+            if fault == "short":
+                result["questions"].pop()
+            elif fault == "equivalent":
+                question = result["questions"][0]
+                n, d = map(int, question["answer"].split("/"))
+                question["answer"] = f"{2 * n}/{2 * d}"
+        return result
+
+    def reply(result):
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "finish_reason": "stop",
+                        "message": {"content": json.dumps(capture.wire(result), ensure_ascii=False)},
+                    }
+                ],
+                "usage": {"prompt_tokens": 100, "completion_tokens": 500, "cost": 0.000123},
+            },
+        )
+
+    monkeypatch.setattr(worker, "request_provider", request_provider)
+    monkeypatch.setattr(providers.httpx, "Client", lambda **kw: real_client(transport=httpx.MockTransport(serve)))
+    return calls
+
+
 @pytest.mark.parametrize("count,fault", [(2, None), (3, None), (4, None), (5, None), (5, "short"), (5, "equivalent")])
 def test_parent_count_controls_package_and_automatic_math_stage(api, household, monkeypatch, count, fault):
     def offline(*args, **kwargs):
@@ -116,49 +178,7 @@ def test_parent_count_controls_package_and_automatic_math_stage(api, household, 
     )
     assert saved.status_code == 200 and saved.json()["subject_question_counts"] == {math: count}
 
-    capture = PackageOutputCapture(monkeypatch)
-    calls, entries = [], []
-    real_client, original = httpx.Client, worker.request_provider
-
-    def request_provider(config, function, payload, *args, **kwargs):
-        assert function == "package"
-        entries.append(model_output(payload))
-        return original(config, function, payload, *args, **kwargs)
-
-    def serve(request):
-        assert request.method == "POST" and request.url.host == "openrouter.ai"
-        body = json.loads(request.content)
-        payload = json.loads(body["messages"][1]["content"][0]["text"])
-        calls.append("study_block" if "study_block" in payload else "package")
-        if calls == ["package"]:
-            [result] = entries
-        else:
-            assert calls == ["package", "study_block"]
-            items = body["response_format"]["json_schema"]["schema"]["properties"]["questions"]
-            assert items["minItems"] == items["maxItems"] == payload["study_block"]["question_count"] == count
-            assert len(payload["math_tasks"]) == count
-            result = followup(payload)
-            if fault == "short":
-                result["questions"].pop()
-            elif fault == "equivalent":
-                question = result["questions"][0]
-                n, d = map(int, question["answer"].split("/"))
-                question["answer"] = f"{2 * n}/{2 * d}"
-        return httpx.Response(
-            200,
-            json={
-                "choices": [
-                    {
-                        "finish_reason": "stop",
-                        "message": {"content": json.dumps(capture.wire(result), ensure_ascii=False)},
-                    }
-                ],
-                "usage": {"prompt_tokens": 100, "completion_tokens": 500, "cost": 0.000123},
-            },
-        )
-
-    monkeypatch.setattr(worker, "request_provider", request_provider)
-    monkeypatch.setattr(providers.httpx, "Client", lambda **kw: real_client(transport=httpx.MockTransport(serve)))
+    calls = install_math_transport(monkeypatch, count, fault)
     with learning_client() as kid:
         preparation(kid, day_id, "subject-count-fraction-pair")
     # Keep ticking after both replies. The worker must not retry a rejected stage.

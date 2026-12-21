@@ -18,7 +18,7 @@ außerdem die Installation der Werkzeuge, die Analyse und den Webbuild.
 Die CI führt die Browserfälle in zwei parallelen Prozessen auf demselben
 Runner aus. Beide verwenden den frisch erzeugten Webbuild, aber getrennte
 Testverzeichnisse und SQLite-Datenbanken. Die Gruppe mit der Lernwoche
-und den Abrufübungen umfasst 17 Fälle. Die Gruppe mit Fotoauswahl,
+und den Abrufübungen umfasst mit dem Mathe-Fototest 18 Fälle. Die Gruppe mit Fotoauswahl,
 Elternansichten und Anmeldung umfasst 32 Fälle. Der
 [Runner](../qa/run_notebook_local_browser.py) prüft beide JUnit-Berichte
 zusammen. Ein fehlgeschlagener Prozess, ein Fall in der falschen Gruppe,
