@@ -57,6 +57,35 @@ def ui_texts():
     return {n.get("text", "") for n in nodes()}
 
 
+def wait_for_updated_app(current_before):
+    # PackageManager can publish the new version before InstallSuccess appears.
+    # Observe the transition within one deadline and never repeat an action.
+    dismissed = False
+
+    def checked():
+        nonlocal dismissed
+        if log().count("Installed version is current") > current_before:
+            return True
+        if not dismissed:
+            buttons = {
+                node.get("text"): node
+                for node in nodes()
+                if node.get("package") in {"com.google.android.packageinstaller", "com.android.packageinstaller"}
+                and node.get("enabled") == "true"
+                and node.get("clickable") == "true"
+            }
+            for name in ("Open", "Öffnen", "Done", "Fertig"):
+                if name in buttons:
+                    tap_node(buttons[name])
+                    dismissed = True
+                    if name in {"Done", "Fertig"}:
+                        launch()
+                    break
+        return False
+
+    wait_until(checked)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--prepare", type=Path)
@@ -64,7 +93,7 @@ def main():
     parser.add_argument("--upgrade", action="store_true")
     parser.add_argument("--expected-version-code", type=int)
     args = parser.parse_args()
-    release = httpx.get("https://schulpilot.dorfspy.de/api/app-release", timeout=20).raise_for_status().json()
+    release = httpx.get("https://schuleschlau.dorfspy.de/api/app-release", timeout=20).raise_for_status().json()
     if args.expected_version_code is not None and release.get("version_code") != args.expected_version_code:
         raise RuntimeError("Public release version changed before update")
     if args.prepare or args.check_starts:
@@ -120,17 +149,10 @@ def main():
         adb("shell", "input", "keyevent", "4")
     wait_until(lambda: "Update" in ui_texts() or "Aktualisieren" in ui_texts(), seconds=90)
     screenshot("android-update-system-confirmation.png")
+    current_before = log().count("Installed version is current")
     press("Update" if "Update" in ui_texts() else "Aktualisieren")
     wait_until(lambda: installed_code() == target, seconds=90)
-    # Android's success sheet belongs to the installer, not to our app task.
-    names = ui_texts()
-    if "Open" in names or "Öffnen" in names:
-        press("Open" if "Open" in names else "Öffnen")
-    elif "Done" in names or "Fertig" in names:
-        press("Done" if "Done" in names else "Fertig")
-    current_before = log().count("Installed version is current")
-    launch()
-    wait_until(lambda: log().count("Installed version is current") > current_before)
+    wait_for_updated_app(current_before)
     screenshot("android-updated-current-version.png")
     print(
         json.dumps(
