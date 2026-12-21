@@ -190,6 +190,132 @@ void main() {
     );
   }
 
+  Future<void> answerBeforeAutosave(WidgetTester tester) async {
+    await tester.ensureVisible(find.text('Hund'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Hund'));
+    await tester.pump();
+    await tester.ensureVisible(find.text('Antwort prüfen'));
+    await tester.pump();
+    await tester.tap(find.text('Antwort prüfen'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+  }
+
+  for (final reload in [true, false]) {
+    testWidgets(
+      'Lost feedback skips stale autosave before explicit ${reload ? 'reload' : 'retry'}',
+      (tester) async {
+        FlutterSecureStorage.setMockInitialValues({});
+        final server = AttemptServer()..loseNextAnswer = !reload;
+        final session = <String, dynamic>{
+          'draft_revision': 0,
+          'source_signature': 'synthetic-source',
+        };
+        server.round.value['learning_session'] = session;
+        final drafts = <String>[];
+        final harness = await openRound(
+          tester,
+          server.round,
+          handle: (request) async {
+            if (request.url.path.endsWith('/learning-session/draft')) {
+              final body = jsonDecode(request.body) as Json;
+              drafts.add(body['answer']);
+              if (body['revision'] != session['draft_revision']) {
+                return jsonReply({'detail': 'Veraltete Eingabe.'}, 409);
+              }
+              session['draft_revision']++;
+              return jsonReply(session);
+            }
+            if (request.url.path.endsWith('/answer') && server.keys.isEmpty) {
+              // The answer clears the draft before its response is lost.
+              session['draft_revision'] = 1;
+              final response = await server.handle(request);
+              expect(response.statusCode, 200);
+              return http.Response('', 502);
+            }
+            return server.handle(request);
+          },
+        );
+        await answerBeforeAutosave(tester);
+        expect(server.round.answers, 1);
+        expect(server.keys, hasLength(1));
+        expect(drafts, isEmpty);
+        expect(
+          find.textContaining('Vielleicht ist deine Antwort'),
+          findsOneWidget,
+        );
+        expect(find.text('Meine Eingabe hier behalten'), findsNothing);
+        expect(find.text('Noch nicht ganz'), findsNothing);
+        final local = await harness.state.learningDrafts.get(
+          'own-child',
+          'unit',
+        );
+        expect(local?['answer'], 'Hund');
+        await tapText(
+          tester,
+          reload ? 'Gespeicherten Stand laden' : 'Antwort prüfen',
+        );
+        expect(server.keys, hasLength(reload ? 1 : 2));
+        expect(server.keys.toSet(), hasLength(1));
+        expect(server.round.answers, 1);
+        expect(find.text('Noch nicht ganz'), findsOneWidget);
+        expect(server.round.acknowledgements, 0);
+        expect(drafts, isEmpty);
+        await tapText(tester, 'Noch einmal versuchen');
+        await tapText(tester, 'Katze');
+        await tester.pump(const Duration(seconds: 2));
+        await tester.pumpAndSettle();
+        expect(server.round.acknowledgements, 1);
+        expect(drafts.where((value) => value == 'Katze'), ['Katze']);
+        expect(drafts.last, 'Katze');
+        expect(find.text('Meine Eingabe hier behalten'), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  for (final status in [408, 422]) {
+    testWidgets('Autosave after an answer failed with HTTP $status', (
+      tester,
+    ) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      final server = AttemptServer();
+      final session = <String, dynamic>{
+        'draft_revision': 0,
+        'source_signature': 'synthetic-source',
+      };
+      server.round.value['learning_session'] = session;
+      final drafts = <String>[];
+      await openRound(
+        tester,
+        server.round,
+        handle: (request) async {
+          if (request.url.path.endsWith('/answer')) {
+            return jsonReply({'detail': 'Antwort abgelehnt.'}, status);
+          }
+          if (request.url.path.endsWith('/learning-session/draft')) {
+            drafts.add(jsonDecode(request.body)['answer']);
+            session['draft_revision']++;
+            return jsonReply(session);
+          }
+          return server.handle(request);
+        },
+      );
+      await answerBeforeAutosave(tester);
+      expect(drafts, status == 422 ? ['Hund'] : isEmpty);
+      if (status == 422) {
+        expect(find.text('Antwort abgelehnt.'), findsOneWidget);
+      }
+      await tapText(tester, 'Katze');
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(drafts, status == 422 ? ['Hund', 'Katze'] : ['Katze']);
+      expect(server.round.answers, 0);
+    });
+  }
+
   testWidgets(
     'A lost answer response reuses the same key without a second attempt',
     (tester) async {

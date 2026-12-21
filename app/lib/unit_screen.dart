@@ -155,6 +155,7 @@ class _UnitScreenState extends State<UnitScreen> with WidgetsBindingObserver {
   String? questionId;
   String? groupedInputSignature;
   String? answerRequestKey, answerRequestBody;
+  String? unconfirmedAnswerDraft;
   String? hintRequestKey;
   Object? savedExplanationPracticeKey;
   bool hintExhausted = false;
@@ -354,6 +355,7 @@ class _UnitScreenState extends State<UnitScreen> with WidgetsBindingObserver {
       savedDraftSignature = pendingDraftKey = pendingDraftSignature = null;
       draftOffline = draftConflict = false;
       hasDraftToClear = false;
+      unconfirmedAnswerDraft = null;
       needsTimeBaseline = true;
       breakDismissed = false;
       clockAnchor = null;
@@ -486,7 +488,13 @@ class _UnitScreenState extends State<UnitScreen> with WidgetsBindingObserver {
     }
     final id = widget.unitId, owner = ownerAccount!;
     final signature = snapshot.toString();
-    if (signature == savedDraftSignature) return;
+    // A committed answer clears the draft and advances its revision. Until
+    // the child reloads or retries, don't write that same input back with
+    // the old revision, even on a timer, background transition or dispose.
+    if (signature == savedDraftSignature ||
+        signature == unconfirmedAnswerDraft) {
+      return;
+    }
     final session = Json.from(unit!['learning_session']);
     if (savingDraft) {
       // Keep the latest edit locally even if this route is disposed while an
@@ -638,6 +646,7 @@ class _UnitScreenState extends State<UnitScreen> with WidgetsBindingObserver {
     setState(() {
       unit = latest;
       restoreFeedback(latest);
+      unconfirmedAnswerDraft = null;
       draftConflict = draftOffline = false;
       if (!keepMine) hasDraftToClear = false;
       savedDraftSignature = pendingDraftKey = pendingDraftSignature = null;
@@ -663,6 +672,7 @@ class _UnitScreenState extends State<UnitScreen> with WidgetsBindingObserver {
       return;
     }
     authenticationDraftSnapshot = null;
+    unconfirmedAnswerDraft = null;
     resetInput = null;
     savedExplanationPracticeKey = null;
     matchUndo.clear();
@@ -978,6 +988,7 @@ class _UnitScreenState extends State<UnitScreen> with WidgetsBindingObserver {
         updatingDraft = false;
         resetInput = null;
         hasDraftToClear = false;
+        unconfirmedAnswerDraft = null;
         savedDraftSignature = pendingDraftKey = pendingDraftSignature = null;
       }
       return;
@@ -999,6 +1010,7 @@ class _UnitScreenState extends State<UnitScreen> with WidgetsBindingObserver {
     hintRequestKey = null;
     bankJoiner = ' ';
     answerRequestKey = answerRequestBody = null;
+    unconfirmedAnswerDraft = null;
     choice = null;
     matches = {};
     hint = null;
@@ -1832,6 +1844,7 @@ class _UnitScreenState extends State<UnitScreen> with WidgetsBindingObserver {
       // submit the same text again; that is a new attempt, whereas an unknown
       // answer/acknowledgement response must keep its existing retry key.
       answerRequestKey = answerRequestBody = null;
+      unconfirmedAnswerDraft = null;
       awaitingContinue = false;
       answeredQuestion = null;
       answeredText = feedbackAttemptId = explanation = null;
@@ -3835,17 +3848,31 @@ class _UnitScreenState extends State<UnitScreen> with WidgetsBindingObserver {
           answerRequestKey = vocabularyKey();
         }
       }
-      final data = await state.api.post(
-        '/units/$id/questions/${q['id']}/answer',
-        {
+      final Json data;
+      try {
+        data = await state.api.post('/units/$id/questions/${q['id']}/answer', {
           'answer': answer,
           if (answerRequestKey != null) 'request_id': answerRequestKey,
           if (q['language'] is Map)
             'input_method': speechAnswer ? 'speech' : 'typed',
           if (u.containsKey('pending_feedback')) 'guided_feedback': true,
-        },
-      );
+        });
+      } on ApiError catch (e) {
+        if (requestIsCurrent(id, requestedOwner) &&
+            answerRequestKey != null &&
+            recovery != null &&
+            (e.status < 400 || e.status == 408 || e.status >= 500)) {
+          unconfirmedAnswerDraft = recovery.toString();
+          throw ApiError(
+            'Vielleicht ist deine Antwort schon gespeichert. Lade den Stand, um nachzusehen.',
+            e.status,
+            e.code,
+          );
+        }
+        rethrow;
+      }
       if (!requestIsCurrent(id, requestedOwner)) return;
+      unconfirmedAnswerDraft = null;
       noteInteraction();
       setState(() {
         unit = Map<String, dynamic>.from(data['unit']);

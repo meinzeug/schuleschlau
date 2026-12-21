@@ -1,3 +1,14 @@
+## 21.12.2026 · Unterbrochene Rückmeldung in einer Heftrunde
+
+Im lokalen [Flutter-Webversuch](SUBJECT_ROUND_COUNTS.md#verlorene-rückmeldung-nach-dem-speichern)
+auf `5526e2f3` folgte auf eine gespeicherte Antwort ein veralteter
+Entwurf mit HTTP 409. Mit der Korrektur bestanden beide Wege zur
+gespeicherten Rückmeldung. In der [gezielten Flutter-Suite](../app/test/answer_retry_identity_test.dart)
+scheiterten die beiden neuen Fälle für Neuladen und erneutes Prüfen
+auf dem bisherigen Stand. Nach der Änderung bestanden alle zwölf Fälle
+mit Flutter 3.47.7 und Dart 3.13.5. Die Tests verwendeten ausschließlich
+künstliche Daten und lokale Dienste.
+
 ## 21.12.2026 · Bereitstellung von 1.38.198+353
 
 Die [Bereitstellung](STATUS.md) verwendete den getesteten Stand
