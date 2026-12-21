@@ -182,7 +182,11 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     entfallenen Freigabe müssen manuell und automatisch angeforderte
     Etappen vor dem Anbieteraufruf anhalten. Bereits als unterbrochen
     verbuchte Aufträge behalten ihre Kostenreserve.
-    [Prüfungen und verbleibendes Zeitfenster](docs/AUTOMATIC_EVIDENCE_OBSERVATION.md)
+    Vor dem Versand einer automatischen Folgeetappe fallen jetzt auch
+    neu gespeicherte Antworten, Hinweise und Erklärungen auf, die vor
+    der letzten Prüfung eingegangen sind. In drei künstlichen Fällen
+    blieben der externe Aufruf und die Kosten aus.
+    [Prüfungen und verbleibendes Zeitfenster](docs/AUTOMATIC_EVIDENCE_OBSERVATION.md#neue-antwort-oder-hilfe-vor-dem-versand-am-21122026)
 
   - [x] **Abbruch während der Fotoerkennung und Gegenprüfung abfangen.**
     Der [Prozesstest](backend/tests/test_photo_worker_process_restart.py)

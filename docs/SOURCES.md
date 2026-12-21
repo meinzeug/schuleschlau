@@ -1,3 +1,12 @@
+## 21.12.2026 · Lernstand vor dem Versand einer Folgeetappe
+
+Codex hat den [Vergleich des Lernstands](AUTOMATIC_EVIDENCE_OBSERVATION.md#neue-antwort-oder-hilfe-vor-dem-versand-am-21122026)
+auf `82bd8b3e` mit künstlichen Daten geprüft. Auf SQLite und PostgreSQL 16
+erreichten alle drei bereits veralteten Anfragen vor der Korrektur den
+simulierten Anbieter. Danach bestanden auf beiden Datenbanken jeweils
+alle zwölf [Prüfungen zur automatischen Vorbereitung](../backend/tests/test_automatic_evidence_guard.py).
+Die drei neuen Fälle gehören zur [PostgreSQL-Prüfung](../scripts/check_postgres_ci_results.py).
+
 ## 21.12.2026 · Widerruf während der Push-Anmeldung
 
 Die [neuen lokalen Fälle](../backend/tests/test_push_refresh.py) prüfen

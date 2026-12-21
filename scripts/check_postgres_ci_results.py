@@ -96,6 +96,10 @@ REQUIRED_LIFECYCLE_TESTS = {
     ("backend.tests.test_automatic_evidence_guard", f"test_grade_revision_during_automatic_preparation[{when}]")
     for when in ("building_payload", "provider_call")
 } | {
+    ("backend.tests.test_automatic_evidence_guard",
+     f"test_new_evidence_before_dispatch_never_sends_an_obsolete_stage[{event}]")
+    for event in ("answer", "hint", "explanation")
+} | {
     ("backend.tests.test_grade_planning_writer_lock", f"test_grade_writer_rechecks_revoked_parent_after_child_lock[{action}]")
     for action in ("create", "edit", "settings", "goal")
 } | {

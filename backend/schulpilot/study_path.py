@@ -810,12 +810,25 @@ def _longer_entry_answered(db, day, child):
             and history[0]["independent_tasks"] + history[0]["assisted_tasks"] == 2)
 
 
-def _check_stage_dispatch(job_id, binding, config):
+def _check_stage_evidence(db, child_id, subject, marker):
+    from .learning_evidence_marker import matches, snapshot
+
+    if not matches(marker, snapshot(db, child_id, subject)):
+        raise ProviderError("Dein Lernstand hat sich während der Vorbereitung geändert. Bitte erneut öffnen.")
+
+
+def _check_stage_dispatch(job_id, binding, config, *, subject, evidence_marker):
     """Check committed changes after assembling the prompt. Never hold a lock across the call."""
     from .commerce import usage_terms
     from .providers import external_allowed
 
     with DB() as db:
+        # Re-read the authorised child/subject after leaving the prompt
+        # transaction. Run the potentially expensive history comparison
+        # before rechecking the running job, sender and provider permissions.
+        child_id, payload = binding
+        if payload.get("automatic_study_stage") is True:
+            _check_stage_evidence(db, child_id, subject, evidence_marker)
         job = db.get(Job, job_id)
         if not job or job.status != "running" or job.kind != "study_block" or (job.child_id, job.payload) != binding:
             raise ProviderError("Die Vorbereitung dieser Etappe ist nicht mehr aktuell.")
@@ -953,13 +966,9 @@ def process(job_id):
             route_snapshot = copy.deepcopy(selection(config))
             binding = (job.child_id, job.payload)
             if automatic:
-                # Catch evidence observed to change while the provider payload
-                # was assembled. This is not an atomic proof: another device
-                # may still write immediately after this comparison.
-                from .learning_evidence_marker import matches
-
-                if not matches(evidence_marker, snapshot(db, child.id, block["subject"])):
-                    raise ProviderError("Dein Lernstand hat sich während der Vorbereitung geändert. Bitte erneut öffnen.")
+                if local_plan is not None:
+                    # Local stages do not go through the dispatch check.
+                    _check_stage_evidence(db, child.id, block["subject"], evidence_marker)
                 # Source projection and prompt assembly may take time. Reuse
                 # the durable planning binding, which includes grade revisions
                 # and settings but stays out of the provider payload.
@@ -971,7 +980,9 @@ def process(job_id):
         else:
             request_config = ProviderConfig(**values)
             request_config._selected_route = route_snapshot
-            _check_stage_dispatch(job_id, binding, request_config)
+            _check_stage_dispatch(
+                job_id, binding, request_config, subject=block["subject"], evidence_marker=evidence_marker,
+            )
             provider_requested = True
             result = request_provider(request_config, "unit", payload)
         data = s.UnitOutput.model_validate(result.data).model_dump()
@@ -1014,10 +1025,7 @@ def process(job_id):
                 lock_sender_after_child(db, origin["user_id"], origin["session_id"])
             day, child, block, items = job_context(db, job)
             if automatic:
-                from .learning_evidence_marker import matches, snapshot
-
-                if not matches(evidence_marker, snapshot(db, child.id, block["subject"])):
-                    raise ProviderError("Dein Lernstand hat sich während der Vorbereitung geändert. Bitte erneut öffnen.")
+                _check_stage_evidence(db, child.id, block["subject"], evidence_marker)
             from .package_decimal_addition import validate_history as validate_decimal_history
 
             validate_decimal_history(db, child.id, {"units": [data]})
