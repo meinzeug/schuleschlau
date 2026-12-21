@@ -101,6 +101,7 @@ class LocalRunnerSafety(unittest.TestCase):
             command,
         )
         self.assertIn("backend/tests/test_seven_day_browser.py", command)
+        self.assertIn("backend/tests/test_math_photo_browser.py", command)
         self.assertIn(
             "backend/tests/test_photo_logout_resume.py::test_child_explicitly_resumes_after_logout_in_browser",
             command,
@@ -160,6 +161,7 @@ class LocalRunnerSafety(unittest.TestCase):
             ("test_notebook_local_browser", "test_two_automatically_prepared_school_stages_in_child_browser"),
             ("test_notebook_local_browser", "test_automatically_prepared_school_stage_answer_survives_reload"),
             week,
+            ("test_math_photo_browser", "test_two_math_photos_prepare_both_rounds_in_flutter_web"),
             resume_check,
             resume_package,
             ("test_recall_mobile_browser", "test_synthetic_recall_journey_across_web_widths"),

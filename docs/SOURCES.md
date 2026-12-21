@@ -1,3 +1,18 @@
+## 21.12.2026 · Zwei gleichnamige Lernschritte
+
+Der [lokale Webtest](../backend/tests/test_math_photo_browser.py) prüfte
+die [Mathe-Fotoreise](SUBJECT_ROUND_COUNTS.md#vom-foto-zur-zweiten-mathe-runde-in-flutter-web)
+auf `1.38.197+352` und dem lokalen Webbuild `1.38.198+353` mit Flutter
+3.47.7 und Dart 3.13.5. Die Nummern fehlten im bisherigen Build. Mit der
+Änderung bestanden die Browserreise und die drei neuen Widgetfälle.
+Die lokale Auswahl umfasste 216 bestandene Flutter-Tests und 162
+bestandene PostgreSQL-16-Tests. Auf SQLite bestanden 160 Fälle und
+zwei PostgreSQL-Sperrtests wurden übersprungen.
+
+[TalkBack-Prüfung](SUBJECT_ROUND_COUNTS.md#gleichnamige-lernschritte-auf-android)
+mit TalkBack 15.0.0.639625893, Emulator 37.2.13.0, Google APIs x86_64,
+API 35, Image-Revision 9, 1080 × 2400 Pixeln und 420 dpi.
+
 ## 21.12.2026 · Erfolgsdialog beim Android-Update
 
 Auf einem zweiten frischen Pixel-6-Emulator (37.2.13.0, Google APIs

@@ -35,6 +35,13 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
   besitzen eigene Pläne. Diese Ausnahmen sind in den
   [Lernvorgaben](docs/SUBJECT_ROUND_COUNTS.md) benannt; der Hauptpunkt bleibt offen.
 
+  - [x] **Zwei gleichnamige Mathe-Runden nach der Fotoabgabe öffnen.**
+    Die Elternvorgabe von vier Aufgaben galt in beiden automatisch
+    vorbereiteten Runden. Das Kind öffnete auf dem Desktop die mobile
+    Rückmeldung und anschließend gezielt den zweiten Schritt. Die
+    Nummern gleichnamiger Schritte bleiben beim Filtern erhalten.
+    [Lokaler Browsernachweis mit simulierten Anbieterantworten](docs/SUBJECT_ROUND_COUNTS.md#vom-foto-zur-zweiten-mathe-runde-in-flutter-web)
+
   - [x] **Mathematik vom Einstieg bis zur automatischen Folgeetappe prüfen.**
     Am 21.12.2026 prüfte Codex zwei künstliche, bestätigte Heftseiten
     zum Erweitern von Brüchen. Bei jeder Elternvorgabe von zwei bis fünf
