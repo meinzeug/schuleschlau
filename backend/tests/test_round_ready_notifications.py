@@ -27,7 +27,7 @@ from schulpilot.security import Principal
 from schulpilot.study_authority import bind
 from schulpilot.synthetic import sample_unit
 from sqlalchemy import func, select
-from test_notifications import device, enable
+from test_notifications import capture_fcm, device, enable
 
 
 @pytest.fixture
@@ -341,7 +341,7 @@ def test_round_push_is_per_event_and_tap_targets_ready_unit(case, api, tmp_path,
     assert remember(case)
     client, identifier = child_device(api, case, tmp_path)
     sent = []
-    monkeypatch.setattr(n, "send_fcm", lambda *args, **kwargs: sent.append((args, kwargs)))
+    monkeypatch.setattr(n, "send_fcm", capture_fcm(sent))
     try:
         with DB.begin() as db:
             n.prepare(db)
@@ -365,7 +365,7 @@ def test_failed_push_keeps_inbox_and_does_not_repeat_or_create_a_round(case, api
     client, _ = child_device(api, case, tmp_path)
     sent = []
     def fail(*args, **kwargs):
-        sent.append((args, kwargs))
+        capture_fcm(sent)(*args, **kwargs)
         raise n.FcmError('synthetic_timeout')
     monkeypatch.setattr(n, 'send_fcm', fail)
     try:

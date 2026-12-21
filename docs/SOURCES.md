@@ -1,3 +1,19 @@
+## 21.12.2026 · Widerruf während der Push-Anmeldung
+
+Die [neuen lokalen Fälle](../backend/tests/test_push_refresh.py) prüfen
+den [Versand nach der Erneuerung des Zugangs](NOTIFICATIONS.md#freigabe-nach-der-google-anmeldung-erneut-prüfen).
+Bei der Prüfung des älteren [Entwurfs #2](https://github.com/meinzeug/schuleschlau/pull/2)
+ließ sich die Lücke im aktuellen Versandpfad bestätigen. Von den ersten
+20 Fällen schlugen vor der Korrektur 18 auf SQLite und PostgreSQL 16 fehl.
+Zwei unveränderte Berechtigungen dienten als Positivkontrollen.
+Mit Korrektur bestanden alle 25 neuen Fälle in beiden Datenbanken.
+Die Auswahl umfasste 363 Fälle auf PostgreSQL und 353 auf SQLite.
+Die zehn dort ausgelassenen Sperrtests bestanden auf PostgreSQL.
+Der separate PostgreSQL-Lauf mit 214 Pflichtfällen umfasste acht
+neue Versandprüfungen und blieb ohne Auslassungen.
+Die Tests mit `google-auth` 2.62.0 simulieren die Anmeldung und den
+FCM-Transport. Es gab keinen Testversand an Geräte.
+
 ## 21.12.2026 · Zwei gleichnamige Lernschritte
 
 Der [lokale Webtest](../backend/tests/test_math_photo_browser.py) prüfte

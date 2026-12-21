@@ -144,6 +144,14 @@ jobs:
           backend/tests/test_round_ready_notifications.py::test_ready_notice_uses_the_child_local_day_at_midnight
           backend/tests/test_round_ready_notifications.py::test_send_rechecks_optin_current_sources_session_and_quiet_time[later_round]
           backend/tests/test_round_ready_notifications.py::test_send_rechecks_optin_current_sources_session_and_quiet_time[later_parent_assignment]
+          'backend/tests/test_push_refresh.py::test_parent_delivery_authority_after_refresh[revoked]'
+          'backend/tests/test_push_refresh.py::test_parent_delivery_authority_after_refresh[membership]'
+          'backend/tests/test_push_refresh.py::test_parent_delivery_authority_after_refresh[approval]'
+          'backend/tests/test_push_refresh.py::test_child_round_delivery_after_refresh[consent]'
+          'backend/tests/test_push_refresh.py::test_child_round_delivery_after_refresh[source]'
+          'backend/tests/test_push_refresh.py::test_expired_synthetic_validation_is_not_submitted'
+          'backend/tests/test_push_refresh.py::test_incoming_call_after_refresh[binding]'
+          'backend/tests/test_push_refresh.py::test_late_unregistered_response_keeps_replaced_device'
           backend/tests/test_exam_notifications.py::test_displaced_exam_notice_rechecks_revision
           backend/tests/test_exam_reviews.py::test_parallel_parent_role_confirmations_have_one_winner
           backend/tests/test_grade_pdf_imports.py::test_parallel_confirm_and_parallel_repeat_upload_do_not_duplicate
