@@ -1,5 +1,6 @@
 """Optional local browser walk-through; only synthetic accounts and transport."""
 import os
+import re
 import secrets
 import shutil
 import socket
@@ -52,8 +53,10 @@ def test_synthetic_recall_journey_across_web_widths(profile, monkeypatch, tmp_pa
             attempt.created = test_now()
     event.listen(Attempt, 'before_insert', stamp)
     request.addfinalizer(lambda: event.remove(Attempt, 'before_insert', stamp))
+    password = secrets.token_hex(12)
     with DB.begin() as db:
         kid = db.get(Child, child['id'])
+        db.get(database.User, kid.user_id).password_hash = security.password_hash(password)
         kid.preferences = {**kid.preferences, 'timezone': 'UTC', 'weekdays': list(range(7)), 'daily_minutes': 20}
         family = db.get(Family, kid.family_id)
         family.call_limit, family.budget_micros = 100, 100_000_000
@@ -134,7 +137,10 @@ def test_synthetic_recall_journey_across_web_widths(profile, monkeypatch, tmp_pa
     sock.listen(128)
     port = sock.getsockname()[1]
     monkeypatch.setattr(main, 'settings', replace(settings, public_url=f'http://127.0.0.1:{port}'))
-    server = uvicorn.Server(uvicorn.Config(app, log_level='error', lifespan='off'))
+    # A second device opens while the first Chrome context is idle. Match the
+    # seven-day fixture's local keep-alive without retrying any application call.
+    server = uvicorn.Server(uvicorn.Config(app, log_level='error', access_log=False, lifespan='off',
+                                           timeout_keep_alive=150))
     thread = threading.Thread(target=server.run, kwargs={'sockets': [sock]}, daemon=True)
     thread.start()
     try:
@@ -145,14 +151,17 @@ def test_synthetic_recall_journey_across_web_widths(profile, monkeypatch, tmp_pa
         assert server.started
         import json
         config = {'base': f'http://127.0.0.1:{port}', 'token': token, 'child': child['id'],
-                  'screens': str(tmp_path)}
+                  'password': password, 'screens': str(tmp_path)}
         node = shutil.which('node')
         assert node
         result = subprocess.run([node, 'qa/recall_mobile_browser.mjs'], input=json.dumps(config), text=True,
             capture_output=True, timeout=600, env={'PATH': str(Path(node).parent) + ':/usr/bin:/bin',
                 'LANG': 'C.UTF-8', 'TMPDIR': os.environ.get('TMPDIR', '/tmp')})
-        assert result.returncode == 0, result.stderr[-6000:]
-        print(result.stdout, end='')
+        if result.returncode:
+            safe = re.fullmatch(
+                r'recall: (setup|day-[0-9]{1,2}-(login|subject-navigation|start|preparation|learning-path|question-[0-9]+|coaching)) '
+                r'\((network or cleanup|timeout|browser assertion)\)', result.stderr.strip())
+            pytest.fail(safe[0] if safe else 'Recall browser or network guard failed', pytrace=False)
         # Compare actual Chrome pixels inside the focused destination, not
         # theme constants. A substantial changed edge must contrast with the
         # surrounding rendered rail; antialiasing alone cannot satisfy it.
