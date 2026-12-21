@@ -167,6 +167,14 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     Kosten bleiben einmal erfasst, die frühere Antwort und Lernzeit erhalten.
     Beide Fälle bestanden lokal mit SQLite und PostgreSQL 16.
 
+  - [x] **Nach jedem erledigten Fotoschritt mit einem neuen Worker fortsetzen.**
+    Ein reguläres Stoppsignal direkt nach Auftragsübernahme lässt den
+    laufenden Schritt fertig werden. Drei getrennte Prozesse verarbeiten
+    bei geschlossenem Client je eine Lesung oder die lokale Runde. Nach
+    einem vierten Start und Neuanmeldung gibt es weiterhin nur eine
+    unbegonnene Runde, drei Abrechnungen und keine Lernzeit.
+    [Versuch mit künstlichen Daten](docs/AUTO_ROUND_PLAN_2026_11_28.md)
+
   - [x] **Nach der ersten Lesung bei geschlossenem Tab weiterarbeiten.**
     Zwei künstliche Chrome-Fälle öffnen die wartende Abgabe erneut und
     schließen alle Tabs, bevor der Worker läuft. Nach einer abgeschlossenen
@@ -3306,6 +3314,13 @@ Bestandteil des bestehenden Buildvertrags.
   überein. Ein physischer Androidtest und die gesonderte Prüfung künftiger
   Toolchain-Warnungen sind dadurch nicht ersetzt.
 - [ ] **P0 – Deployment und Rückkehr belegen**
+
+  - [x] **Nach der Rückkehr auf +350 erneut +351 im Gast aktivieren.**
+    Die Bereinigung lehnte die abweichende Restore-Quelle bei +350 ab.
+    Beide Umgebungen blieben erhalten. Als nach erneuter Aktivierung
+    von +351 Anwendung und Restore-Umgebung wieder zusammenpassten,
+    gelang der Dienstlauf. Alle vier künstlichen Runden blieben
+    [erreichbar und geschützt](docs/ROADMAP_RESTORE_RELEASE_2026_12_06.md).
 
   - [x] **Web und signierte APK beim Rückwechsel im Gast prüfen.**
     Die ausgelieferten Dateien für +349 und +350 stimmten mit dem

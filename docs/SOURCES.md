@@ -1,3 +1,17 @@
+## 21.12.2026 · Release 1.38.196+351
+
+[Produktionsabgleich](STATUS.md) zu `6bf28301` mit dem
+[Release-Build](../scripts/build_release.sh), Flutter 3.47.7,
+Dart 3.13.5, [Manifestprüfung](../scripts/android_manifest.py)
+und [Play-Prüfung](../qa/android_play_update_evidence.py).
+Das Play-Bundle hat 115.684.716 Bytes und den SHA-256-Wert
+`2f96aa3d9eefb91ec1233745142160e084fbde403db7aafc6aa0f5433616cd2e`.
+Für das [Direct-Update](ANDROID_UPDATES.md) lief der Emulator 37.2.13.0
+mit Android 15, API 35, Google APIs x86_64, Image-Revision 9.
+Die [Rückkehrprobe](ROADMAP_RESTORE_RELEASE_2026_12_06.md) verwendete
+Ubuntu 24.04 mit KVM, PostgreSQL 16 und den
+[Aktivierer](../deploy/activate.py) aus demselben Commit.
+
 ## 21.12.2026 · Fehlgeschlagene Gegenprüfung über Mitternacht
 
 Im [Lauf auf main](https://github.com/meinzeug/schuleschlau/actions/runs/50690565422/job/156416642009)
@@ -9,6 +23,16 @@ stellt den Tageswechsel nun nach der zweiten Lesung gezielt nach. Der
 und prüft die geladene ID. Für das Kind darf kein zweiter Schultag
 entstehen. Die Prüfung der abgelehnten Reservierung und der zwei
 Verbrauchseinträge bleibt bestehen.
+
+## 21.12.2026 · Geordnetes Beenden des Foto-Workers
+
+Der [Prozesstest](../backend/tests/test_photo_worker_process_restart.py)
+und sein [Testprozess](../backend/tests/photo_process_worker.py)
+verwenden den regulären [Signalhandler](../backend/schulpilot/worker.py)
+aus `6bf28301` und den [künstlichen Bruchtext](../backend/tests/photo_browser_processing_fixture.py).
+Der [Prüflauf mit PostgreSQL](../scripts/check_postgres_ci_results.py)
+verlangt zusätzlich zu den beiden Abbrüchen einen erfolgreichen
+Wiedereinstieg nach jedem gespeicherten Arbeitsschritt.
 
 ## 20.12.2026 · Heftfoto im Android-Testzugang
 

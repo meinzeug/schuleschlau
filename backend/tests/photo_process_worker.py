@@ -1,6 +1,7 @@
 """Disposable worker for test_photo_worker_process_restart, never a service entry point."""
 
 import os
+import signal
 import socket
 import sys
 import time
@@ -28,19 +29,43 @@ def main(stage):
     object.__setattr__(settings, "privacy_evidence", "Artificial isolated transport")
     market_data.refresh_if_due = lambda: None
 
-    def blocked(config, function, payload, image_bytes=None, *, synthetic_fixture=False):
+    finish = stage in ("finish-first", "finish-countercheck", "finish-package")
+    reading = stage.removeprefix("finish-")
+    if finish:
+        object.__setattr__(settings, "mixed_fraction_entry_enabled", True)
+
+    def transport(config, function, payload, image_bytes=None, *, synthetic_fixture=False):
         expected = {
             "first": "transcribe_entire_image_verbatim",
             "countercheck": "independent_image_transcription_and_literal_countercheck",
         }
-        if (stage not in expected or function != "extract" or not image_bytes
-                or config.model != "synthetic-mock-model" or payload.get("task") != expected[stage]):
+        if (reading not in expected or function != "extract" or not image_bytes or synthetic_fixture
+                or config.model != "synthetic-mock-model" or payload.get("task") != expected[reading]):
             sys.exit("Unexpected transport")
+        if finish:
+            from hashlib import sha256
+
+            from photo_browser_processing_fixture import MIXED_FRACTION_TEXT
+            from schulpilot.db import DB, Material
+            from schulpilot.extraction import TranscriptionOutput
+            from schulpilot.providers import Result
+            from sqlalchemy import select
+
+            with DB() as db:
+                if sha256(image_bytes).hexdigest() != db.scalars(select(Material.image_digest)).one():
+                    sys.exit("Unexpected image")
+            output = TranscriptionOutput.model_validate({
+                "subject": "Mathematik", "topic": "Unechte Brüche als gemischte Zahlen",
+                "blocks": [{"kind": "paragraph", "text": MIXED_FRACTION_TEXT}],
+                "legibility": "readable", "uncertainties": [], "homework": [],
+            }).as_material()
+            print("READ", flush=True)
+            return Result(output, 12, 30, 17, cost_source="reported")
         print("ENTERED", flush=True)
         time.sleep(90)
         sys.exit("Expected SIGKILL")
 
-    worker.request_provider = material_review.request_provider = blocked
+    worker.request_provider = material_review.request_provider = transport
     # Exercise the service entry point and real scheduler in both processes.
     # A recovery may neither claim work nor fall back to the error backoff.
     claim = worker.claim
@@ -52,7 +77,10 @@ def main(stage):
         identifier = claim(db)
         if (identifier is None) != (stage == "recover"):
             sys.exit("Unexpected job state")
-        if cycles == 5:
+        if finish:
+            # The real service signal handler must drain this one claim on shutdown.
+            os.kill(os.getpid(), signal.SIGTERM)
+        elif cycles == 5:
             worker.stop()
         return identifier
 
@@ -63,8 +91,8 @@ def main(stage):
     worker.claim = observe
     worker.time = SimpleNamespace(sleep=no_wait)
     worker.main()
-    if cycles != 5 or stage != "recover":
-        sys.exit("Worker did not finish its recovery passes")
+    if cycles != (1 if finish else 5) or not (finish or stage == "recover"):
+        sys.exit("Unexpected worker shutdown")
 
 
 if __name__ == "__main__":

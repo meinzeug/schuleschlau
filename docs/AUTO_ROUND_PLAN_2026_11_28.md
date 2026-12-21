@@ -53,6 +53,30 @@ Webversion und simulierte Anbieterantworten. Gegenstand sind die gespeicherten
 Übergänge zwischen zwei Aufträgen. Die Erkennungsqualität eines echten
 Anbieters und weitere Fächer bleiben offen.
 
+### Regulärer Neustart nach jedem Arbeitsschritt am 21.12.2026
+
+Ein weiterer [Prozesstest](../backend/tests/test_photo_worker_process_restart.py)
+schließt den API-Client direkt nach der einmaligen Abgabe. Drei getrennte
+[Worker](../backend/tests/photo_process_worker.py) übernehmen nacheinander
+die Abschrift, die Gegenprüfung und die lokale Bruchrunde. Jeder erhält
+unmittelbar nach Übernahme seines Auftrags `SIGTERM`. Damit kann der
+reguläre Signalhandler den begonnenen Schritt abschließen. Erst der nächste
+Prozess übernimmt den folgenden Schritt aus der Datenbank.
+
+Die beiden simulierten Lesungen prüfen jeweils dieselben gespeicherten
+Bildbytes. Nach der ersten bleibt der Lerntext gesperrt. Nach der zweiten
+ist die Quelle bestätigt, eine Runde gibt es zu diesem Zeitpunkt noch
+nicht. Für die lokale Erstellung ist im Test die Option für gemischte
+Zahlen eingeschaltet. Jeder Auftrag hat genau einen Versuch und eine
+eigene Abrechnung. Die lokale Runde kostet null und ruft kein Modell auf.
+
+Ein vierter Prozess findet in fünf Durchläufen keinen weiteren Auftrag.
+Nach erneuter Kinderanmeldung und zwei Statusabrufen bleibt genau eine
+unbegonnene Runde zur bestätigten Revision erhalten. Es gibt keine Antwort
+und keine Lernzeit. Der Test bestand mit SQLite und PostgreSQL 16. Die
+Lesungen liefern fest vorgegebene künstliche Texte. Ob ein echter Anbieter
+das Bild richtig liest, bleibt offen.
+
 ### Abbruch während der ersten oder zweiten Lesung am 20.12.2026
 
 Der [Prozesstest](../backend/tests/test_photo_worker_process_restart.py)

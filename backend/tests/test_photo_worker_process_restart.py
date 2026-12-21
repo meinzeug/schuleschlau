@@ -1,4 +1,4 @@
-"""Kill a worker inside each artificial reading, then boot a fresh worker."""
+"""Exercise abrupt and orderly worker restarts with a single artificial photo."""
 
 import os
 import select as io_select
@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from schulpilot import material_review, worker
 from schulpilot.config import settings
-from schulpilot.db import DB, Job, LearningUnit, Material, SchoolDay, Usage, now
+from schulpilot.db import DB, Attempt, Job, LearningUnit, Material, SchoolDay, UnitSource, Usage, now
 from schulpilot.source_lineage import learning_source
 from schulpilot.source_lineage_models import SourceRevision
 from sqlalchemy import select
@@ -45,6 +45,66 @@ def isolated_worker(stage):
             if process.poll() is None:
                 process.kill()
             process.communicate(timeout=15)
+
+
+def test_photo_worker_shutdown_resumes_from_each_saved_step(pipeline):
+    child_id = pipeline["child"]["id"]
+    with login_child() as learner:
+        day = learner.post(f"/api/children/{child_id}/school-day/today").json()
+        page = upload({**pipeline, "api": learner}, day)
+        first = submit(learner, day, "one-photo-once")["job"]["id"]
+
+    completed = set()
+    for index, stage in enumerate(("first", "countercheck", "package"), start=1):
+        with isolated_worker("finish-" + stage) as process:
+            output, _ = process.communicate(timeout=45)
+            assert process.returncode == 0
+        with DB() as db:
+            photo = db.get(Material, page["id"])
+            assert output.splitlines() == (["READ"] if index <= 2 else [])
+            jobs = list(db.scalars(select(Job)))
+            assert len(jobs) == index
+            assert all(job.status == "completed" and job.attempts == 1 for job in jobs)
+            [current] = [job for job in jobs if job.id not in completed]
+            completed.add(current.id)
+            costs = list(db.scalars(select(Usage)))
+            assert len(costs) == index and {u.job_id for u in costs} == completed
+            assert all(u.settlement_version == 1 for u in costs)
+            assert [u.cost_micros for u in costs if u.function == "extract"] == [17] * min(index, 2)
+            assert photo.confirmed is (index >= 2)
+            assert bool(learning_source(db, photo)["content"]) is (index >= 2)
+            if index < 3:
+                assert db.scalar(select(LearningUnit.id)) is None
+            if stage == "first":
+                assert current.id == first
+            elif stage == "countercheck":
+                assert current.payload[material_review.KEY]["first_job_id"] == first
+            else:
+                [local] = [u for u in costs if u.function == "package"]
+                assert (local.cost_source, local.cost_micros) == ("local", 0)
+                assert current.payload["sources"] == [{"id": photo.id, "revision": photo.revision}]
+
+    # A fourth boot must find no more jobs before the child signs in again.
+    with isolated_worker("recover") as fresh:
+        fresh.communicate(timeout=45)
+        assert fresh.returncode == 0
+    with login_child() as learner:
+        for _ in range(2):
+            reopened = learner.get(f"/api/school-days/{day['id']}").json()
+            assert reopened["preparation"]["status"] == "ready"
+            assert [p["id"] for p in reopened["pages"]] == [page["id"]]
+    with DB() as db:
+        assert db.scalars(select(SchoolDay.id)).one() == day["id"]
+        unit = db.scalars(select(LearningUnit)).one()
+        assert (unit.child_id, unit.school_day_id, unit.status, unit.active_seconds) == (
+            child_id, day["id"], "not_started", 0,
+        )
+        source = db.scalars(select(UnitSource)).one()
+        assert (source.unit_id, source.material_id, source.revision) == (unit.id, page["id"], page["revision"] + 1)
+        assert db.scalar(select(Attempt.id)) is None
+        assert set(db.scalars(select(Job.id))) == completed
+        assert sorted(db.scalars(select(Usage.job_id))) == sorted(completed)
+    assert not pipeline["calls"]
 
 
 @pytest.mark.parametrize("stage", ["first", "countercheck"])

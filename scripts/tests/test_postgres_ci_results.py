@@ -57,6 +57,11 @@ class PostgresCiResultsTest(unittest.TestCase):
              "test_real_worker_kill_preserves_parts_and_requires_explicit_retry"),
             check.REQUIRED_LIFECYCLE_TESTS,
         )
+        self.assertIn(
+            ("backend.tests.test_photo_worker_process_restart",
+             "test_photo_worker_shutdown_resumes_from_each_saved_step"),
+            check.REQUIRED_LIFECYCLE_TESTS,
+        )
         for stage in ("first", "countercheck"):
             self.assertIn(
                 ("backend.tests.test_photo_worker_process_restart",
