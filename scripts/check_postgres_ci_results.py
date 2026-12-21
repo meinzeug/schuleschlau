@@ -24,6 +24,8 @@ REQUIRED_LIFECYCLE_TESTS = {
 } | {
     ("backend.tests.test_package_worker_process_restart",
      "test_real_worker_kill_preserves_parts_and_requires_explicit_retry"),
+    ("backend.tests.test_photo_worker_process_restart",
+     "test_photo_worker_shutdown_resumes_from_each_saved_step"),
 } | {
     ("backend.tests.test_photo_worker_process_restart",
      f"test_photo_worker_kill_excludes_page_without_retry[{stage}]")
