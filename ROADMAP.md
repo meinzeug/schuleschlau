@@ -3057,6 +3057,15 @@ Die folgenden Punkte beschreiben ausstehende, wiederholbare Betriebs- und Freiga
   ungeprüften externen Aufbewahrungsfristen nicht.
 - [ ] **P0 – Wiederherstellung praktisch üben**
 
+  - [x] **Nachträgliche Löschungen in einem zweiten KVM-Gast prüfen.**
+    Codex hat am 21.12.2026 vier künstliche Heftseiten jeweils erst nach
+    der Sicherung gelöscht. Zwei getrennte KVM-Gäste auf demselben Host
+    prüften die verschlüsselten Archive und das aktuelle Journal. Aus der
+    älteren Kopie verschwand genau eine Seite, die andere Bilddatei blieb
+    unverändert. Ein veralteter Journalbeleg wurde abgewiesen.
+    Die historische Löschabdeckung im Betrieb bleibt offen.
+    [Prüfung und Grenzen](docs/ROADMAP_RESTORE_RELEASE_2026_12_06.md#löschungen-und-wiederherstellung-in-zwei-gästen-am-21122026)
+
   - [x] **Datenbankziel der Wiederherstellungsprobe fest vorgeben.**
     Die Probe ignoriert geerbte PostgreSQL-Zielparameter und nutzt den
     lokalen Unix-Socket mit einem eigens generierten Datenbanknamen.
@@ -3355,6 +3364,14 @@ Bestandteil des bestehenden Buildvertrags.
     signierten Nachweis überein. Der lokale HTTPS-Abruf bestätigte
     Direktlink, Webversion, Manifest und vollständigen APK-Download
     in beiden Richtungen. [Versuch und Grenzen](docs/ROADMAP_RESTORE_RELEASE_2026_12_06.md)
+
+  - [x] **Drei Gründe für einen Stopp der Restore-Bereinigung prüfen.**
+    Codex hat am 21.12.2026 im Gast die vorgezogene Umstellung des
+    Readers, die noch belegte Release-Sperre und die Rückkehr von +352
+    auf +351 getrennt geprüft. Der Dienst stoppte jeweils mit Status 2
+    und erhielt beide Umgebungen. Nach abgeschlossener Aktivierung von
+    +352 mit passendem Reader gelang der Dienstlauf.
+    [Versuch mit beiden Releases](docs/ROADMAP_RESTORE_RELEASE_2026_12_06.md#welche-bereinigung-gestoppt-hat)
 
   - [ ] **Bereinigung der Restore-Umgebungen nach kompatibler Rückkehr klären.**
     Der neuere Reader blieb beim Rückweg aktiv. Die Bereinigung lehnte

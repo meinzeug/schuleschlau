@@ -12,6 +12,19 @@ Die [Rückkehrprobe](ROADMAP_RESTORE_RELEASE_2026_12_06.md) verwendete
 Ubuntu 24.04 mit KVM, PostgreSQL 16 und den
 [Aktivierer](../deploy/activate.py) aus demselben Commit.
 
+## 21.12.2026 · Getrennte Wiederherstellung in zwei KVM-Gästen
+
+[Prüfbericht](ROADMAP_RESTORE_RELEASE_2026_12_06.md#löschungen-und-wiederherstellung-in-zwei-gästen-am-21122026)
+von Codex zu `6bf28301` und `93307f9b`. Im Gast liefen Ubuntu 24.04,
+PostgreSQL 16.15, Caddy 2.6.2 und Chrony 4.5-1ubuntu4.2.
+Für die Zeitübernahme vom synchronisierten Testrechner diente die
+[SOCK-Referenzuhr](https://chrony-project.org/doc/4.5/chrony.conf.html)
+mit dem [Nachrichtenformat von Chrony 4.5](https://raw.githubusercontent.com/mlichvar/chrony/4.5/refclock_sock.c).
+Die Prüfung verwendete den [Wiederherstellungsdienst](../deploy/restore_check.py),
+den [Journalabgleich](../backend/schulpilot/erasure.py) und den
+[Offsite-Client](../scripts/offsite_backup.py) mit einem lokalen
+Testtransport.
+
 ## 21.12.2026 · Desktop-Seitenleiste mit Orca
 
 [Prüfbericht](DESKTOP_KEYBOARD_NAVIGATION_2026_11_25.md#orca-im-kinderzugang-am-21122026)
