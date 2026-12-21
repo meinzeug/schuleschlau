@@ -3300,6 +3300,13 @@ Bestandteil des bestehenden Buildvertrags.
   Toolchain-Warnungen sind dadurch nicht ersetzt.
 - [ ] **P0 – Deployment und Rückkehr belegen**
 
+  - [x] **Nach der Rückkehr auf +350 erneut +351 im Gast aktivieren.**
+    Die Bereinigung lehnte die abweichende Restore-Quelle bei +350 ab.
+    Beide Umgebungen blieben erhalten. Als nach erneuter Aktivierung
+    von +351 Anwendung und Restore-Umgebung wieder zusammenpassten,
+    gelang der Dienstlauf. Alle vier künstlichen Runden blieben
+    [erreichbar und geschützt](docs/ROADMAP_RESTORE_RELEASE_2026_12_06.md).
+
   - [x] **Web und signierte APK beim Rückwechsel im Gast prüfen.**
     Die ausgelieferten Dateien für +349 und +350 stimmten mit dem
     signierten Nachweis überein. Der lokale HTTPS-Abruf bestätigte

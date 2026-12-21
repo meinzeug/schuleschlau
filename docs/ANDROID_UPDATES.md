@@ -58,6 +58,27 @@ Auf demselben Emulator prüfte das getrennte Testpaket zweimal die
 native Validierung einschließlich des abgefangenen Installeraufrufs.
 Beide Läufe entfernten die Testpakete. Die reguläre APK blieb installiert.
 
+Am 21.12.2026 hat die installierte +350 auf demselben isolierten
+Pixel-6-Emulator die neue APK von der öffentlichen Quelle geprüft. Nach
+Bestätigung im Android-Dialog erschien „App installed“. Der Versionscode
+war 351. Die Prüfsumme der installierten `base.apk` entsprach dem
+[vollständigen Download](STATUS.md). Die Installation aus dieser Quelle
+war im Emulator bereits erlaubt.
+
+Nach dem Öffnen der App, einem erzwungenen Kaltstart und der Rückkehr
+aus dem Hintergrund meldete der Updater jeweils die aktuelle Version.
+Bei der Rückkehr war der Launcher zuvor im Vordergrund und der Prozess
+blieb derselbe. Der [Prüftreiber](../qa/android_update.py) bestand
+zusätzlich mit `--check-starts --expected-version-code 351` einschließlich
+eines weiteren Launcher-Aufrufs. Die Startmeldung im Log steht vor der
+Prüfung auf einen laufenden Auftrag. Ihre Anzahl misst keine HTTP-Aufrufe.
+
+Den Download auf +351 führte noch der Updater von +350 aus. Die neue
+Warteschlange wurde durch die Kotlin-Tests und die Startprüfungen auf
++351 geprüft. Ein regulärer Download einer höheren Version aus +351,
+ein Kontowechsel, der Erhalt von Anmeldedaten und ein physisches Gerät
+waren hier nicht Teil der Prüfung.
+
 Der native Prüftreiber `qa/android_update.py` verwendet ausschließlich den eigenen Emulator und zwei tatsächlich signierte Versionen. Er prüft neue Startabrufe und den echten Installationsdialog samt Versionswechsel. `--check-starts` prüft auf der installierten aktuellen Version Kaltstart, Hintergrundrückkehr und einen weiteren Launcher-Aufruf. Ergebnis und verbleibende Grenzen in [STATUS.md](STATUS.md).
 
 Für die lokale Negativprüfung installiert `qa/android_update_validation.py` ausschließlich eine gesonderte Debug-App mit der Kennung `de.dorfspy.schulpilot.updateprobe` und ihre Instrumentierung auf einem ausdrücklich angegebenen Emulator. Sie erstellt künstliche APKs und prüft die native Direct-Validierung für passende Dateien und Abweichungen bei Größe, Hash, Paket, Signatur, Version und Mindest-Android. Die Übergabe an den Installer wird in einer Test-Activity abgefangen; hierdurch wird keine Installation ausgelöst. Beide Testpakete werden anschließend entfernt. Die Prüfung benötigt die bereits lokal vorbereitete, fixierte Flutter-/Android-Toolchain:
