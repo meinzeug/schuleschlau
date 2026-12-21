@@ -410,12 +410,87 @@ void main() {
         tester.widget<ChildTodayHero>(find.byType(ChildTodayHero)).title,
         'Brüche fortsetzen',
       );
+      expect(find.text('Heftfotos fortsetzen'), findsNothing);
+      expect(find.text('Heutige Seiten scannen'), findsOneWidget);
       await tap(tester, 'Heftseite ansehen');
       expect(find.text('Eigene Seite prüfen'), findsOneWidget);
       expect(requests.every((request) => request.method == 'GET'), true);
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  for (final feedback in [false, true]) {
+    testWidgets(
+      'A standalone page does not claim today has photos (feedback $feedback)',
+      (tester) async {
+        final data = childDay(), requests = <http.Request>[];
+        data['plan']['today'] = <Json>[];
+        data['materials'][0]['confirmed'] = false;
+        if (feedback) {
+          data['feedback_resume'] = {
+            'id': 'answered',
+            'kind': 'unit',
+            'status': 'completed',
+            'pending_feedback': true,
+            'subject': 'Mathematik',
+            'topic': 'Brüche',
+          };
+        }
+        await mount(tester, data, requests, width: 390);
+        final hero = tester.widget<ChildTodayHero>(find.byType(ChildTodayHero));
+        expect(
+          (hero.action as ActionButton).label,
+          feedback ? 'Rückmeldung ansehen' : 'Heftseite ansehen',
+        );
+        expect(find.text('Heftseite ansehen'), findsOneWidget);
+        expect(find.text('Heftfotos fortsetzen'), findsNothing);
+        expect(
+          find.text('Deine angefangenen Fotos sind noch da.'),
+          findsNothing,
+        );
+        await tap(tester, 'Heutige Seiten scannen');
+        final route = GoRouterState.of(
+          tester.element(find.text('Heutige Fotos')),
+        );
+        expect(route.uri.queryParameters['capture'], '1');
+        expect(requests.every((request) => request.method == 'GET'), isTrue);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
+
+  for (final singleFirst in [false, true]) {
+    testWidgets(
+      'Today and standalone photos keep separate routes (single first $singleFirst)',
+      (tester) async {
+        final data = childDay(), requests = <http.Request>[];
+        addResume(data);
+        final pages = [
+          {'id': 'new', 'school_day_id': 'today', 'confirmed': false},
+          {'id': 'single', 'school_day_id': null, 'confirmed': false},
+        ];
+        data['materials'] = singleFirst ? pages.reversed.toList() : pages;
+        data['school_days'] = [
+          {'id': 'today', 'date': data['plan']['date']},
+        ];
+        await mount(tester, data, requests, width: singleFirst ? 1280 : 320);
+        expect(find.text('Heftfotos fortsetzen'), findsOneWidget);
+        expect(find.text('Heftseite ansehen'), findsOneWidget);
+        if (singleFirst) {
+          await tap(tester, 'Heftfotos fortsetzen');
+          expect(find.text('Heutige Fotos'), findsOneWidget);
+        } else {
+          await tap(tester, 'Heftseite ansehen');
+          final route = GoRouterState.of(
+            tester.element(find.text('Eigene Seite prüfen')),
+          );
+          expect(route.uri.path, '/material/single');
+        }
+        expect(requests.every((request) => request.method == 'GET'), isTrue);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
 
   testWidgets(
     'The last saved feedback remains the next step after a completed round',

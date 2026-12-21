@@ -1,3 +1,22 @@
+## 21.12.2026 · Fotoeinstieg auf der Kinderstartseite
+
+Auf einem Galaxy A52 5G mit Android 14 und der regulären App
+`1.38.198+353` führte „Heftfotos fortsetzen“ zum ersten Foto des Tages.
+Die gespeicherte einzelne Seite ließ sich über „Heftseite ansehen“ öffnen.
+Die Anmeldung und die offene Rückmeldung blieben nach einem Kaltstart
+erhalten. Es wurde keine Antwort eingetragen, keine Rückmeldung quittiert
+und kein Foto abgegeben. Die Prüfung erforderte keinen KI-Auftrag.
+
+Die [Startseite](../app/lib/dashboard.dart) wertet Seiten ohne Zuordnung
+zu einem Schultag getrennt von den heutigen Fotos aus. Vier Fälle in den
+[synthetischen Tests](../app/test/child_routine_entry_test.dart) scheiterten
+vor der Korrektur. Die erweiterten Tests prüfen beide Reihenfolgen im
+Überblick, eine offene Rückmeldung und den Zugang zu neuen Fotos.
+Die Navigation wurde mit Flutter 3.47.7 und Dart 3.13.5 bei 320, 390 und
+1280 Pixeln geprüft. Die Tests ersetzen die Zielseiten durch Platzhalter.
+Der echte Fotoassistent kann beim bewussten Einstieg einen fehlenden
+Schultag anlegen.
+
 ## 21.12.2026 · Unterbrochene Rückmeldung in einer Heftrunde
 
 Im lokalen [Flutter-Webversuch](SUBJECT_ROUND_COUNTS.md#verlorene-rückmeldung-nach-dem-speichern)
