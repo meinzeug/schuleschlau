@@ -110,3 +110,18 @@ Testpaket, Weiterleitung, künstliches Bild, Testdaten und lokales Zertifikat
 wurden entfernt. Die Prüfung umfasst die erste Antwort und ihre Wiederaufnahme.
 Eine echte Anbieterleistung, der Abschluss aller fünf Aufgaben, die signierte
 App und physische Hardware bleiben außerhalb dieser Probe.
+
+## Meldung bei fehlendem Zugang
+
+Im Android-Versuch am 20.12. zeigte die App für die gesperrte Abgabe
+ein Aufruf- oder Kostenlimit an. Der Familienzugang war inaktiv.
+Die schreibfreie Prüfung für einen weiteren Versuch fasste beides unter
+`quota_exhausted` zusammen.
+
+Ab 1.38.196 meldet sie bei fehlendem Zugang `access_changed`. Die
+Oberfläche erklärt, dass die Vorbereitung für dieses Konto gerade nicht
+freigeschaltet ist. Bereits gespeicherte Aufgaben bleiben nutzbar.
+Bei tatsächlich ausgeschöpftem Budget oder Aufruflimit bleibt
+`quota_exhausted` erhalten. Der Browserfall prüft die neue Meldung und
+das fehlende Angebot zum Fortsetzen. Die getrennte Freigabe und die
+Reservierungsregeln bleiben unverändert.

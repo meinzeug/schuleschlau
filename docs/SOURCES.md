@@ -1,3 +1,15 @@
+## 21.12.2026 · Fehlgeschlagene Gegenprüfung über Mitternacht
+
+Im [Lauf auf main](https://github.com/meinzeug/schuleschlau/actions/runs/50690565422/job/156416642009)
+lag der Browserfall zur veränderten Reservierung zwischen 23:59:49 und
+00:00:15 Uhr MEZ. Das Wiederöffnen über den aktuellen Schultag fand den
+gespeicherten Hinweis nicht mehr. Der [isolierte Test](../backend/tests/test_photo_local_browser.py)
+stellt den Tageswechsel nun nach der zweiten Lesung gezielt nach. Der
+[Browser](../qa/photo_local_browser.mjs) öffnet den Schultag der Abgabe
+und prüft die geladene ID. Für das Kind darf kein zweiter Schultag
+entstehen. Die Prüfung der abgelehnten Reservierung und der zwei
+Verbrauchseinträge bleibt bestehen.
+
 ## 20.12.2026 · Heftfoto im Android-Testzugang
 
 [Geräteablauf](PRIVATE_NOTEBOOK_PILOT.md) mit dem [lokalen Testeinstieg](../app/qa/fraction_device_main.dart)
@@ -22,6 +34,33 @@ mit der gemeinsamen Flutter-Oberfläche und dem [separaten Testeinstieg](../app/
 Emulator 37.2.13.0, Android 15 (API 35), Google-APIs-Abbild Revision 9.
 Die Abweichungen zur [Projektvorgabe](../toolchain.json) gelten nur
 für die lokale Prüfung.
+
+## 20.12.2026 · Ausgelieferte Artefakte beim Rückwechsel
+
+[Gastprüfung](ROADMAP_RESTORE_RELEASE_2026_12_06.md) mit den Webdateien,
+Manifesten und APKs der Releases `b9edca11` und `92754e92`.
+Der [APK-Prüfer](../scripts/android_manifest.py) und der
+[signierte Quellnachweis](../scripts/release_attestation.py) dienten zum
+Abgleich. Der Gast nutzte den [Aktivierer](../deploy/activate.py) und
+die [Prüfung der Restore-Umgebungen](../deploy/prune_restore_runtimes.py).
+
+## 20.12.2026 · Fehlender Zugang bei der Heftvorbereitung
+
+Der [Android-Versuch](PRIVATE_NOTEBOOK_PILOT.md) zeigte die unzutreffende
+Limitmeldung. Die [Vorprüfung](../backend/schulpilot/job_failures.py)
+und die [Zugangszustände](../backend/schulpilot/commerce.py) sind die
+Grundlage für die [API-Tests](../backend/tests/test_preparation_route_push_106.py)
+und den [lokalen Chrome-Fall](../qa/photo_local_browser.mjs).
+
+## 20.12.2026 · Android-Update bei neu erstellter Activity
+
+[Prüfablauf und Beobachtungen](ANDROID_UPDATES.md) für den Wechsel
+von `1.38.189+344` (`aa2f018b`) auf `1.38.195+350` (`92754e92`).
+Der Emulator entspricht dem oben beschriebenen Android-15-Aufbau.
+Verglichen wurden die installierte APK und das
+[öffentliche Manifest](https://schuleschlau.dorfspy.de/api/app-release).
+Die [Direct-Tests](../app/android/app/src/testDirect/kotlin/de/dorfspy/schulpilot/DirectUpdateTaskTest.kt)
+für `1.38.196+351` verwenden das im Projekt festgelegte JUnit 4.13.2.
 
 ## 20.12.2026 · Verarbeitung ohne geöffneten Browser
 

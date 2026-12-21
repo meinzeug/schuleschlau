@@ -107,10 +107,14 @@ def generation_availability(db, family, function, *, child_id=None, job_id=None,
     if child_blocker:
         return child_blocker
     summary = usage_summary(db, family)
-    if (
-        summary["access"]["state"] not in ("existing", "active", "trial")
-        or (not is_beta and not configured_child and (not summary["calls_remaining"]
-            or summary["budget_remaining_micros_usd"] < config.reserve_micros))
+    if summary["access"]["state"] not in ("existing", "active", "trial"):
+        return {
+            "code": "access_changed",
+            "message": "Diese Vorbereitung ist für dein Konto gerade nicht freigeschaltet. "
+                       "Du kannst mit gespeicherten Aufgaben weiterlernen.",
+        }
+    if not is_beta and not configured_child and (
+        not summary["calls_remaining"] or summary["budget_remaining_micros_usd"] < config.reserve_micros
     ):
         return {
             "code": "quota_exhausted",

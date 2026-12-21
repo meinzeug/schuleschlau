@@ -206,6 +206,8 @@ try {
       if (privatePilot) {
         assert.equal(preparation.status,'blocked');
         assert.equal(preparation.error_code,'access_changed');
+        assert.equal(preparation.retry_blocker.code,'access_changed');
+        assert.equal(preparation.can_retry,false);
         assert.equal(preparation.job,null);
         prepared.push({day:url.pathname.split('/')[3]});
         return;
@@ -526,6 +528,11 @@ try {
       await assertPending();
       resumedPending=true;
     }
+    if (privatePilot) {
+      const notice = /Diese Vorbereitung ist für dein Konto gerade nicht freigeschaltet/;
+      await reveal(page.getByLabel(notice).or(page.getByText(notice)));
+      assert.equal(await page.getByRole('button',{name:'Lesen fortsetzen',exact:true}).count(),0);
+    }
     if (pendingReopen || privatePilot) {
       // No page can poll the API while the server processes the upload.
       await page.close();
@@ -555,7 +562,15 @@ try {
       assert.equal(startRequests,0);
       await page.screenshot({path:screens+'/double-photo-failed-390.png'});
       phase='automatic-double-photo-failed-day';
-      await open('/after-school/'+child);
+      // The failed check belongs to the submitted day, even after midnight.
+      const submittedDay=uploads[0].day;
+      const [savedDay]=await Promise.all([
+        page.waitForResponse(r=>r.request().method()==='GET' &&
+          new URL(r.url()).pathname==='/api/school-days/'+submittedDay),
+        open('/after-school/'+child+'?day='+submittedDay),
+      ]);
+      assert.equal(savedDay.status(),200);
+      assert.equal((await savedDay.json()).id,submittedDay);
       const savedWithFailedCheck = /Dein Foto ist gespeichert. Die automatische Prüfung ist fehlgeschlagen/;
       const dayNotice = page.getByLabel(savedWithFailedCheck).or(page.getByText(savedWithFailedCheck));
       for (let i=0;i<60 && !(await dayNotice.count());i++) {

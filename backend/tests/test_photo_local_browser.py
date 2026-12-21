@@ -200,6 +200,14 @@ def test_private_photo_grant_opens_one_round_and_keeps_first_feedback(household,
                              prepare=True, process_photo=True, automatic_double=True, private_pilot=True)
 
 
+def _advance_after_upload(monkeypatch, upload):
+    """Reopen the saved photo on the next local day, independent of runner time."""
+    with DB() as db:
+        day = db.get(SchoolDay, upload['day'])
+        next_day = date.fromisoformat(day.school_date) + timedelta(days=1)
+    monkeypatch.setattr('schulpilot.school_day.local_day', lambda _child: next_day)
+
+
 def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepare=False, process_photo=False,
                              parent_api=None, solve_mixed=False, notebook_subject=None, browser_parent=False,
                              stale_source=False, recovery_existing_day=None, preview_draft_return=False,
@@ -300,6 +308,8 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
                                                               mixed_five=mixed_five, actual_worker_loop=actual_worker_loop)
                         if second_fails:
                             assert ready is None
+                            if bounded_pair:
+                                _advance_after_upload(monkeypatch, observed['upload'])
                         else:
                             if solve_mixed:
                                 _write_browser_questions(tmp_path, ready)
@@ -312,12 +322,7 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
                         if review_seen:
                             if browser_parent:
                                 _assert_browser_parent_review(parent_api, observed['upload'])
-                                # Reproduce the observed Berlin midnight boundary
-                                # without depending on the runner clock.
-                                with DB() as db:
-                                    previous_day = date.fromisoformat(db.get(SchoolDay, observed['upload']['day']).school_date)
-                                next_day = previous_day + timedelta(days=1)
-                                monkeypatch.setattr('schulpilot.school_day.local_day', lambda _child: next_day)
+                                _advance_after_upload(monkeypatch, observed['upload'])
                             else:
                                 _confirm_browser_photo(parent_api, observed['upload'])
                             (tmp_path / 'photo-confirmed').touch()
@@ -355,6 +360,8 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
                 page = db.get(Material, upload['id'])
                 assert page.child_id == child['id']
                 if second_fails:
+                    assert page.school_day_id == upload['day']
+                    assert db.scalars(select(SchoolDay.id)).one() == upload['day']
                     assert not page.confirmed and page.confirmation_digest is None
                     assert page.status == 'review'
                     assert Counter((job.kind, job.status) for job in db.scalars(select(Job))) == {
