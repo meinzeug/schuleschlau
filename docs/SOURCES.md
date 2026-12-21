@@ -65,6 +65,16 @@ Die [Android-Probe](AUTO_ROUND_PLAN_2026_11_28.md#getrennter-android-versuch)
 verwendete den getrennten Debug-Einstieg aus `57f5f191`. Der spätere Schutz
 vor einer verspäteten zweiten Kindersitzung wurde über die API geprüft.
 
+## 21.12.2026 · Geänderter Lernstand beim Rundenstart
+
+[Prüfaufbau und Grenzen](AUTOMATIC_EVIDENCE_OBSERVATION.md#kinderansicht-auf-zwei-geräten-am-21122026)
+mit der [automatischen Vorbereitung](../backend/tests/test_notebook_local_browser.py),
+der [Startprüfung](../backend/tests/test_prepared_round_start_evidence.py),
+dem [Webablauf](../qa/notebook_local_browser.mjs) und dem
+[Android-Testeinstieg](../app/qa/fraction_device_main.dart).
+Ausgangspunkt `cf698abd`, lokaler Entwicklungsstand 1.38.197+352,
+Flutter 3.47.7 und Chrome 159.0.8154.112.
+
 ## 20.12.2026 · Angehaltene Einzelheft-Runde im Kinderzugang
 
 Der [isolierte Test](../backend/tests/test_notebook_local_browser.py)
