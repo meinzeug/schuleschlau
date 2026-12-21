@@ -47,6 +47,14 @@ Lokaler Lauf auf Basis von `beef8979` mit Chrome 159.0.8154.112 und dem
 Flutter-Webbuild 1.38.196+351 aus `3c623219`. Die Dart-Quellen beider
 Stände stimmen überein. [Umfang und Grenzen](AUTO_ROUND_PLAN_2026_11_28.md).
 
+## 21.12.2026 · Arbeitsverzeichnis der temporären Testdienste
+
+Der [lokale Releasewechsel](ROADMAP_RESTORE_RELEASE_2026_12_06.md#arbeitsverzeichnis-der-lokalen-testdienste-am-21122026)
+prüft den gemeldeten Diensttyp und das Arbeitsverzeichnis in
+[test_caddy_release_loopback.py](../scripts/tests/test_caddy_release_loopback.py).
+Geprüft mit Caddy 2.6.2, PostgreSQL 16 und systemd-Benutzerdiensten auf
+Basis von `75c5f05c`.
+
 ## 20.12.2026 · Sieben Lerntage auf dem Android-Emulator
 
 [Geräteversuch und Einschränkungen](SEVEN_DAY_BROWSER_2026_12_20.md)

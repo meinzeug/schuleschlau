@@ -56,8 +56,10 @@ def run_disposable_service(command, *, root, env, logfile, service,
             "DBUS_SESSION_BUS_ADDRESS": f"unix:path={socket_path}",
         }
         unit = f"schuleschlau-{service}-fixture-{uuid.uuid4().hex}.service"
+        # Type=simple can report an active PID before systemd has entered
+        # WorkingDirectory. Require exec before inspecting /proc/<pid>/cwd.
         command = [
-            "/usr/bin/systemd-run", "--user", "--quiet", "--wait", "--collect", f"--unit={unit}",
+            "/usr/bin/systemd-run", "--user", "--service-type=exec", "--quiet", "--wait", "--collect", f"--unit={unit}",
             f"--property=RuntimeMaxSec={runtime_seconds}s", "--property=TimeoutStopSec=5s", f"--property=WorkingDirectory={root}",
             f"--property=StandardOutput=append:{logfile}", "--property=StandardError=inherit",
             "--", "/usr/bin/env", "-i", *(f"{key}={value}" for key, value in env.items()), *command,
@@ -71,12 +73,13 @@ def run_disposable_service(command, *, root, env, logfile, service,
                 deadline = time.monotonic() + 10
                 while time.monotonic() < deadline and process.poll() is None:
                     shown = subprocess.run(
-                        ["/usr/bin/systemctl", "--user", "show", "-p", "MainPID", "-p", "ActiveState", unit],
+                        ["/usr/bin/systemctl", "--user", "show", "-p", "MainPID", "-p", "ActiveState", "-p", "Type", unit],
                         check=True, capture_output=True, text=True, env=command_env, timeout=5,
                     ).stdout
                     state = dict(line.split("=", 1) for line in shown.splitlines())
                     pid = int(state.get("MainPID", "0"))
                     if state.get("ActiveState") == "active" and pid:
+                        assert state.get("Type") == "exec"
                         try:
                             actual_root = Path(f"/proc/{pid}/cwd").resolve(strict=True)
                         except FileNotFoundError:

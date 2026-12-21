@@ -432,6 +432,28 @@ aufbauen. Dafür einen kurzen, privaten `--basetemp`-Pfad angeben.
 Der produktive Release-Installer, die eigentlichen Systemdienste und
 der Rückweg auf einem zweiten Host sind damit nicht abgenommen.
 
+#### Arbeitsverzeichnis der lokalen Testdienste am 21.12.2026
+
+Bei einer Probe meldete systemd die temporäre Benutzereinheit bereits
+als aktiv, während ihr Hauptprozess noch in `/` stand. In einem
+gesonderten Versuch kam eine HTTPS-Antwort zu spät. Beide Prüfungen
+bestanden bei einem weiteren Lauf mit unveränderten Fristen.
+
+Die [lokale Probe](../scripts/tests/test_caddy_release_loopback.py)
+fordert für Caddy, API und Worker jetzt `Type=exec` an. Beim Start prüft
+sie den gemeldeten Typ und das tatsächliche Arbeitsverzeichnis. Die alte
+Variante meldete `simple` und scheiterte an dieser Prüfung. Die
+HTTPS-Anfrage behält ihre Zeitgrenze von einer Sekunde. Die installierten
+Systemdienste bleiben unverändert.
+
+Mit je einem frischen PostgreSQL-16-Cluster bestanden getrennt die alte API,
+der Worker, der lokale Caddy-Wechsel und der gemeinsame HTTPS-Versuch
+über die Migration von `0071` auf `0072`. Die gemeinsame Probe beendete
+alle sieben temporären Dienste. Ein Sammelaufruf auf derselben Datenbank
+wird nach der ersten Migration vom Schutz vor vorhandenen Tabellen
+abgewiesen. Für jede Probe deshalb den einzelnen Testnamen an
+`scripts/test_postgres.py` übergeben.
+
 ### Stopp der bisherigen Schreibdienste prüfen
 
 Vor der letzten Sicherung, vor dem Austausch des Release-Zeigers und vor
