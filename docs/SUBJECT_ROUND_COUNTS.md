@@ -225,6 +225,18 @@ Runde mit dem Hinweis auf die zwischenzeitliche Übung. Sie blieb
 ungestartet. Zwei weitere Worker-Durchläufe änderten weder die sechs
 Buchungen noch die einzige Antwort.
 
+Der [Browserablauf](../qa/photo_school_day.mjs) wartet bei der
+Einführung 1,2 Sekunden. Damit überschreitet er die Speicherfrist von
+900 Millisekunden. Mit dem Webcode von `fdf689dc` führte schon das
+Lesen zu einem leeren Entwurf. Traf diese Änderung zwischen dem Abruf
+des Lernschritts und der Wahl von „Erst selbst probieren“ ein, lehnte
+die API die inzwischen veraltete Revision ab.
+
+Mit der Korrektur beobachtete der Test bis zur ersten Eingabe keinen
+Entwurfsaufruf. Die Aktion gelang auf Anhieb. Der Server prüft die
+Revision unverändert. Ein vorhandener Entwurf lässt sich weiterhin
+bewusst löschen, auch während die erste Speicherung noch läuft.
+
 Das ist ein lokaler Test mit SQLite, einem künstlichen Haushalt und
 festen HTTP-Antworten. Die Qualität einer tatsächlichen Fotoerkennung
 oder einer extern erzeugten Aufgabe lässt sich daraus nicht ableiten.

@@ -73,10 +73,18 @@ export async function photoSchoolDay(input, ui) {
     assert.deepEqual(writes,['/api/auth/login']);
     step('math-start');
     const started=await observe('POST',first+'/start',()=>tap(button('Einheit starten')));
-    if (!started.introduction_seen) await tap(button(/^(Erst selbst probieren|Weiter zu den Übungen)$/));
+    step('math-introduction');
+    assert.equal(started.introduction_seen,false);
+    const begin=button('Erst selbst probieren');
+    await begin.waitFor();
+    // Read past Flutter's 900 ms autosave before taking the first action.
+    await page.waitForTimeout(1200);
+    assert(!writes.includes(first+'/learning-session/draft'));
+    await observe('POST',first+'/learning-session/action',()=>tap(begin));
     step('fraction');
     const [n,d]=question.answer.split('/');
     await field('Zähler').waitFor();
+    assert(!writes.includes(first+'/learning-session/draft'));
     await type(field('Zähler'),n,135,180);
     await type(field('Nenner'),d,135,180);
     step('math-submit');
