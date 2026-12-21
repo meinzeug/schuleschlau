@@ -132,6 +132,38 @@ PostgreSQL-Fälle decken Pause und das Anzeigen passender Lerntipps ab; eine
 widerrufene Sitzung speichert weder Aktionsmarker noch Pause. Andere
 Endpunkte und die vollständige Evidenzversion bleiben separat zu prüfen.
 
+## Lernreise direkt vor dem Anbieteraufruf erneut prüfen
+
+Bei einer manuell angeforderten oder automatisch vorbereiteten Etappe
+kann sich der Zugang ändern, während der Worker den bestätigten Stoff
+und die bisherigen Fragen zusammenstellt. Die erste Prüfung in
+`study_path.process` bleibt bestehen. Vor dem Aufruf liest der Worker
+den laufenden Auftrag in einer neuen Datenbanktransaktion und vergleicht
+ihn mit dem anfangs geladenen Auftrag. Er prüft die ursprüngliche
+Sitzung, die Familienberechtigung, Quellen, Lernplanung, Tarif,
+Reservierung, Modellroute, Notfallstopp und Datenschutzfreigabe erneut.
+Die Transaktion endet vor dem externen Aufruf. Die Prüfungen vor dem
+Speichern der neuen Runde bleiben bestehen.
+
+Die [Prüfung der Lernreise](../backend/tests/test_study_authority.py)
+speichert während der Vorbereitung jeweils eine Änderung in einer zweiten
+Transaktion. Sie umfasst Abmeldung, abgelaufenen Familienzugang,
+Quellenkorrektur, weggefallenen Tarif, geänderte Anbieterrevision,
+Notfallstopp und entzogene Datenschutzfreigabe. Der Test verlangt für
+beide Arten der Vorbereitung null Aufrufe, keine neue Runde und genau
+eine Abrechnung als `failed_not_sent` mit null Kosten.
+
+Hat die [Auftragsüberwachung](../backend/tests/test_auto_stage_worker_interruption.py)
+den laufenden Auftrag inzwischen wegen Zeitüberschreitung beendet, bleibt
+die vorherige Buchung `failed_unknown` mit voller Reserve erhalten.
+Die wiederholte Verarbeitung darf weder erneut abrechnen noch einen
+Versand auslösen. Bestehende Antworten bleiben gespeichert.
+
+Die Prüfung erkennt bereits gespeicherte Änderungen. Zwischen der letzten
+Datenbankabfrage und dem Transport bleibt ein Zeitfenster. Eine erst
+während des Aufrufs entzogene Berechtigung kann die Übermittlung nicht
+rückgängig machen. Die tatsächliche Nutzung bleibt abrechenbar.
+
 ## Für einen belastbaren Versionszähler noch abzudecken
 
 Die zwei Beobachtungen vor dem Anbieteraufruf umfassen nun auch die

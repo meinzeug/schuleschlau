@@ -123,6 +123,12 @@ REQUIRED_LIFECYCLE_TESTS = {
     ("backend.tests.test_coaching_stages", f"test_waiting_coach_practice_rechecks_revoked_session[{replay}]")
     for replay in (False, True)
 } | {
+    ("backend.tests.test_auto_stage_worker_interruption", "test_reaped_automatic_stage_stops_before_transport"),
+} | {
+    ("backend.tests.test_study_authority", f"test_revalidate_after_stage_payload_assembly[{change}-{mode}]")
+    for mode in ("manual", "automatic")
+    for change in ("logout", "family", "source", "access", "provider", "stop", "consent")
+} | {
     ("backend.tests.test_study_path", f"test_waiting_study_path_writer_rechecks_access[{access}-{route}]")
     for access in ("revoked", "expired")
     for route in ("plan", "generate", "replay")
