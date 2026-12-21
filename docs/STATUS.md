@@ -1,5 +1,62 @@
 # Produktions- und Prüfstand
 
+## 21.12.2026 · 1.38.196+351
+
+Am 21.12. um 02:43 Uhr MEZ bestätigte der [Healthcheck](https://schuleschlau.dorfspy.de/api/health)
+Release `20261221T014231Z-6bf28301` aus
+[`6bf28301`](https://github.com/meinzeug/schuleschlau/commit/6bf28301762dc92e34faa3503ec8ab08f76b95af).
+Die [PR-Prüfung](https://github.com/meinzeug/schuleschlau/actions/runs/50693095685)
+und der [Lauf auf main](https://github.com/meinzeug/schuleschlau/actions/runs/50702998896)
+bestanden mit jeweils elf Jobs. Die Direct-App ordnet Prüfungen bei
+erneut erstellter Activity nacheinander an. Die API unterscheidet bei der
+Vorschau einer erneuten Vorbereitung fehlenden Zugang von ausgeschöpftem
+Kontingent. Die Reservierungsgrenzen blieben bestehen.
+
+- Startseite, `/login`, `/app`, JavaScript, Versionsdatei und
+  Google-Inhabernachweis stimmten mit dem Web-Build überein. Datenschutz
+  ohne Skripte und Impressum waren erreichbar. Der anonyme Abruf von
+  `/api/auth/me` erhielt HTTP 401. Chrome zeigte bei 390 und 1280 Pixeln
+  die Anmeldefelder. Der angeklickte Download verwies in beiden Fällen
+  auf die erwartete APK.
+- Das [Manifest](https://schuleschlau.dorfspy.de/api/app-release) meldete
+  `stable`, Code 351 und 142.707.644 Bytes. Die vollständige
+  [APK](https://schuleschlau.dorfspy.de/downloads/schulpilot-android.apk)
+  bestand Signatur-, Paket- und 16-KiB-Ausrichtungsprüfung. Der
+  [Android-Emulator](ANDROID_UPDATES.md) aktualisierte die installierte
+  +350 über den Systemdialog. Die öffentliche und die installierte APK
+  hatten denselben SHA-256-Wert wie der lokale Build
+  `98c0a7d75f433c171d761193997de66c6112865130b5b294fdf4921489fec194`.
+- Das getrennte Play-Bundle bestand die lokale Prüfung einschließlich
+  Updatepfad und Ausschluss der Direct-Installation. `jarsigner` bestätigte
+  die Signatur und warnte vor dem selbstsignierten Zertifikat und dem
+  fehlenden Zeitstempel. Es gab keinen Play-Upload.
+
+**Sicherung und Rückweg.** Vor dem Wechsel wurden 26 Konfigurationsdateien
+gesichert. Die unabhängigen Restore-Umgebungen auf Server und Zweitrechner
+hatten übereinstimmende Quellen. Auf beiden bestanden fünf künstliche
+Prüfungen und die Abweisung einer unzulässigen Testdatenbank. Verschlüsselte
+Serversicherung, Offsite-Abgleich und authentifizierte Server-Wiederherstellung
+in einer separaten Datenbank gelangen vor und nach der Aktivierung. Die
+Produktionsdatenbank wurde bei keiner Probe überschrieben. Ein Restore
+aus der Offsite-Kopie und ein produktiver Rückwechsel wurden nicht durchgeführt.
+
+Der vorherige Stand `20261220T053404Z-92754e9` blieb als Rückweg erhalten.
+Die [Gastprobe](ROADMAP_RESTORE_RELEASE_2026_12_06.md) prüfte die Rückkehr
+und das erneute Aktivieren mit Schema `0077`. API, Worker, Foto-, TURN-
+und beide Reparaturdienste sowie Caddy waren aktiv. Die Zeitpläne für
+Sicherung, Aufbewahrung, Restore, Monitoring, Offsite und öffentliche
+Prüfung blieben aktiv. Um 02:47 Uhr MEZ meldete der Einmallauf des
+Monitors erneut ausschließlich `restore_journal_completeness_unverified`
+(Exit 1). Die Vollständigkeit des historischen Löschjournals bleibt
+unabhängig nachzuweisen. Es gibt keine Freigabe zur Datenrücksicherung.
+
+Die [sieben Lerntage](SEVEN_DAY_BROWSER_2026_12_20.md) und der
+[Heftfoto-Pilot](PRIVATE_NOTEBOOK_PILOT.md) liefen isoliert. Die
+öffentliche Abnahme dieser Version verwendete kein angemeldetes Kinderkonto,
+keine privaten Fotos und keine kostenpflichtige KI. Die nachfolgenden
+[Browserprüfungen in PR #27](https://github.com/meinzeug/schuleschlau/pull/27)
+änderten den Live-Stand nicht.
+
 ## 20.12.2026 · 1.38.195+350
 
 Am 20.12. um 18:43 Uhr MEZ meldete der [Healthcheck](https://schuleschlau.dorfspy.de/api/health)
