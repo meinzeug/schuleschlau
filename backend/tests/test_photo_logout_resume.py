@@ -57,8 +57,17 @@ def stop_after_reading(pipeline, monkeypatch, reads):
     return day, original, first
 
 
-def verify_resume(pipeline, reads, day, original, first, resumed):
-    assert step() == resumed
+def verify_resume(pipeline, reads, day, original, first, resumed, *, second_device=None):
+    with DB() as db:
+        assert worker.claim(db) == resumed
+    worker.process(resumed)
+    if second_device:
+        # The worker has committed its result but has not advanced the chain.
+        conflict = second_device.post(
+            f"/api/school-days/{day['id']}/prepare", headers={"Idempotency-Key": "between-steps"}
+        )
+        assert conflict.status_code == 409
+    advance_one()
     if reads == 1:
         assert step()
     assert step() is None
@@ -95,7 +104,7 @@ def test_logout_needs_current_access_and_one_explicit_submission(pipeline, monke
 
     monkeypatch.setattr(job_failures, "generation_availability", observe)
     expected = ("extract", True) if reads == 1 else ("package", False)
-    with login_child() as learner:
+    with login_child() as learner, login_child() as tablet:
         for inactive in (True, False):
             with DB.begin() as db:
                 db.get(Family, original["family_id"]).commerce_required = inactive
@@ -111,9 +120,26 @@ def test_logout_needs_current_access_and_one_explicit_submission(pipeline, monke
         assert calls == [expected, expected]
         with DB() as db:
             assert len(list(db.scalars(select(Usage)))) == reads
+        url = f"/api/school-days/{day['id']}"
+        assert tablet.get(url).json()["preparation"]["can_retry"] is True
         resumed = submit(learner, day, "resume-photo-after-logout")["job"]["id"]
         assert submit(learner, day, "resume-photo-after-logout")["job"]["id"] == resumed
-    verify_resume(pipeline, reads, day, original, first, resumed)
+        assert tablet.post(url + "/prepare", headers={"Idempotency-Key": "second-device"}).status_code == 409
+        verify_resume(pipeline, reads, day, original, first, resumed, second_device=tablet)
+
+        # An action from the still-open second screen must not turn a ready
+        # day into a deferred one or rebind the preparation to its session.
+        with DB() as db:
+            ready = db.get(SchoolDay, day["id"])
+            before = ready.revision, ready.preparation, ready.learning_plan
+        assert submit(tablet, day, "second-device")["status"] == "ready"
+        assert step() is None
+        with DB() as db:
+            saved = db.scalars(select(SchoolDay)).one()
+            assert (saved.revision, saved.preparation, saved.learning_plan) == before
+            assert len(list(db.scalars(select(Job)))) == len(list(db.scalars(select(Usage)))) == 3
+            assert db.scalars(select(LearningUnit)).one().status == "not_started"
+        assert len(pipeline["calls"]) == 2
 
 
 @pytest.mark.parametrize("change", ["manual", "revision", "missing-snapshot", "different-run"])

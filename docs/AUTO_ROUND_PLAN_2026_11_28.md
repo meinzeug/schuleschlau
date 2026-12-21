@@ -161,6 +161,38 @@ Antworten und ohne Lernzeit. Damit ist die Wiederaufnahme zwischen zwei
 gespeicherten Schritten geprüft. Die Qualität echter Fotoerkennung und die
 Wiederaufnahme während eines laufenden Anbieteraufrufs sind gesonderte Fragen.
 
+Öffnen zwei Kindersitzungen denselben unterbrochenen Stand, bleibt der
+erste ausdrücklich gestartete Auftrag an seine Sitzung gebunden. Die
+zweite Sitzung kann ihn auch in der Lücke zwischen einem gespeicherten
+Ergebnis und dem nächsten Arbeitsschritt nicht übernehmen. Trifft ihr
+Tipp erst nach Fertigstellung ein, bleiben Status, Revision, Lernplan und
+Auftragskennung unverändert. Eine andere Sitzung allein ändert die
+Einstellung zur Seitenprüfung nicht. Der getrennte Fall einer echten
+Umstellung von manueller auf automatische Prüfung bleibt ausdrücklich
+[getestet](../backend/tests/test_material_auto_review.py).
+
+#### Getrennter Android-Versuch
+
+Auf dem Stand `57f5f191` liefen beide Unterbrechungen zusätzlich in der
+[Android-Testapp](../app/qa/fraction_device_main.dart) 1.38.197+352.
+Der Pixel-6-Emulator verwendete Android 15 (API 35), Google APIs x86_64
+Revision 9, 1080 × 2400 Pixel bei 420 dpi, Google-Play-Dienste 24.23.35
+und Gboard 14.2.09. Das Emulatorprogramm 37.2.13.0 und das Systemabbild
+weichen von den [Projektversionen](../toolchain.json) 37.2.12 und 7 ab.
+Die Debug-App lief im getrennten Paket `de.dorfspy.schulpilot.updateprobe`
+über ADB-Portweiterleitung, lokales HTTPS mit Caddy 2.6.2 und eine
+eigene SQLite-Testdatenbank je Durchlauf.
+
+Nach „Status ansehen“ wurde die App vor dem Fortsetzen beendet und kalt
+gestartet. Die Kindersitzung blieb gültig. Beim zweiten Öffnen war jeweils
+derselbe Schritt sichtbar. Erst der Tipp auf „Lesen fortsetzen“ oder
+„Erneut vorbereiten“ sendete einen Vorbereitungsauftrag. Der Lernweg
+zeigte in beiden Fällen „0 von 2 Aufgaben bearbeitet“. Die Datenbank
+bestätigte je eine ungestartete Runde, zwei simulierte Bildlesungen und
+einen lokalen Paketauftrag. Die Prüfung mit zwei gleichzeitig angemeldeten
+Geräten erfolgte separat über die API. Physische Hardware, echte KI und
+eine Auslieferung über Google Play waren nicht Teil des Versuchs.
+
 ### Weitere Nachweise und Grenzen
 
 Zwischenstand: Für neue abgeschlossene Schultag-Vorbereitungen ist ein

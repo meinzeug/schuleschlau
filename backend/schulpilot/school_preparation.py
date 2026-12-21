@@ -631,18 +631,24 @@ def submit(db, p, day, child, key, *, learning_entry_enabled=False):
     from .material_review import origin
 
     review_origin = origin(db, p, child)
-    policy_changed = bool(review_origin and state.get("review_origin") != review_origin)
     same = state.get("sources") == snapshot and state.get("day_revision") == day.revision
     old_job = db.get(Job, state.get("job_id")) if state.get("job_id") else None
     status = "failed" if state.get("status") == "processing" and old_job and old_job.status == "failed" else state.get("status")
+    prior_origin = state.get("review_origin")
     completed_review = status == "needs_review" and all(m.confirmed for m in source_pages)
-    if previous or (
-        same
-        and not completed_review
-        and not policy_changed
-        and status in ("processing", "needs_review", "needs_photo", "ready", "saved")
-    ):
+    if previous:
         return
+    if same and not completed_review and status in ("processing", "needs_review", "needs_photo", "ready", "saved"):
+        if not review_origin or prior_origin == review_origin:
+            return
+        # A second device cannot take over a processing run between job commits.
+        # Once the worker has stopped it, an explicit retry can bind a new session.
+        if status == "processing":
+            raise HTTPException(409, "Für dich wird gerade noch etwas vorbereitet. Bitte kurz warten.")
+        # A new session alone is not a change to the review policy of a finished day.
+        if (status in ("ready", "saved") and isinstance(prior_origin, dict)
+                and all(prior_origin.get(key) == review_origin[key] for key in ("version", "policy_revision", "family_id"))):
+            return
     if db.scalar(select(Job.id).where(Job.child_id == child.id, Job.status.in_(ACTIVE))):
         raise HTTPException(409, "Für dich wird gerade noch etwas vorbereitet. Bitte kurz warten.")
     repair = None

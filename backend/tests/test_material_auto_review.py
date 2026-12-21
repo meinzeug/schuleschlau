@@ -1265,6 +1265,7 @@ def test_settled_during_transport_rejects_publication_without_double_settlement(
 
 def test_all_unreadable_day_is_saved_without_false_learning_or_human_blocker(pipeline):
     from schulpilot.db import LearningUnit
+    from test_daily_planner import login_child
 
     api = pipeline["api"]
     day = api.post(f"/api/children/{pipeline['child']['id']}/school-day/today").json()
@@ -1289,6 +1290,14 @@ def test_all_unreadable_day_is_saved_without_false_learning_or_human_blocker(pip
     assert response.json()["preparation"]["error"] is None
     assert response.json()["stage"] == "ready"
     with DB() as db:
+        saved = db.get(SchoolDay, day["id"])
+        before = saved.revision, saved.preparation
+    with login_child() as learner:
+        late = learner.post(f"/api/school-days/{day['id']}/prepare", headers={"Idempotency-Key": "late-empty-day"})
+        assert late.status_code == 202 and late.json()["preparation"]["status"] == "saved"
+    with DB() as db:
+        saved = db.get(SchoolDay, day["id"])
+        assert (saved.revision, saved.preparation) == before
         assert db.get(Material, page["id"])
         assert db.scalar(select(func.count()).select_from(LearningUnit)) == 0
         assert db.scalar(select(func.count()).select_from(Job)) == 2
