@@ -10,6 +10,16 @@ und prüft die geladene ID. Für das Kind darf kein zweiter Schultag
 entstehen. Die Prüfung der abgelehnten Reservierung und der zwei
 Verbrauchseinträge bleibt bestehen.
 
+## 21.12.2026 · Geordnetes Beenden des Foto-Workers
+
+Der [Prozesstest](../backend/tests/test_photo_worker_process_restart.py)
+und sein [Testprozess](../backend/tests/photo_process_worker.py)
+verwenden den regulären [Signalhandler](../backend/schulpilot/worker.py)
+aus `6bf28301` und den [künstlichen Bruchtext](../backend/tests/photo_browser_processing_fixture.py).
+Der [Prüflauf mit PostgreSQL](../scripts/check_postgres_ci_results.py)
+verlangt zusätzlich zu den beiden Abbrüchen einen erfolgreichen
+Wiedereinstieg nach jedem gespeicherten Arbeitsschritt.
+
 ## 20.12.2026 · Heftfoto im Android-Testzugang
 
 [Geräteablauf](PRIVATE_NOTEBOOK_PILOT.md) mit dem [lokalen Testeinstieg](../app/qa/fraction_device_main.dart)
