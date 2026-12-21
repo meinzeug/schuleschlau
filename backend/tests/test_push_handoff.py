@@ -5,7 +5,7 @@ from schulpilot.config import settings
 from schulpilot.db import DB, Child, Family, PushDelivery, PushDevice, PushTestGrant, Session, now
 from schulpilot.main import app
 from sqlalchemy import select
-from test_notifications import device, enable
+from test_notifications import capture_fcm, device, enable
 
 
 def grant(user, child):
@@ -46,7 +46,7 @@ def test_own_session_only_validation_has_distinct_result_and_revocation(api, hou
     queued = api.post("/api/notifications/test", json={"mode": "validate"})
     assert queued.status_code == 202
     calls = []
-    monkeypatch.setattr(n, "send_fcm", lambda *args, **kw: calls.append((args, kw)))
+    monkeypatch.setattr(n, "send_fcm", capture_fcm(calls))
     assert n.deliver_one(DB)
     assert calls[0][1] == {"testing": True, "validate_only": True}
     assert api.get("/api/notifications/tests").json()["results"][0]["status"] == "validated"

@@ -16,6 +16,18 @@ REQUIRED_EXAM_ROLE_TEST = (
     "backend.tests.test_exam_reviews", "test_parallel_parent_role_confirmations_have_one_winner"
 )
 REQUIRED_LIFECYCLE_TESTS = {
+    ("backend.tests.test_push_refresh", name)
+    for name in (
+        "test_parent_delivery_authority_after_refresh[revoked]",
+        "test_parent_delivery_authority_after_refresh[membership]",
+        "test_parent_delivery_authority_after_refresh[approval]",
+        "test_child_round_delivery_after_refresh[consent]",
+        "test_child_round_delivery_after_refresh[source]",
+        "test_expired_synthetic_validation_is_not_submitted",
+        "test_incoming_call_after_refresh[binding]",
+        "test_late_unregistered_response_keeps_replaced_device",
+    )
+} | {
     ("backend.tests.test_job_interruption_race_roadmap", name)
     for name in (
         "test_interrupted_package_never_publishes_a_late_provider_result",

@@ -45,6 +45,16 @@ def device(api, token="SYNTHETIC_FCM_TOKEN_" + "x" * 40):
     return response.json()
 
 
+def capture_fcm(calls):
+    """Check queue authority even in tests that replace the Google adapter."""
+    def capture(token, kind, ttl, *, before_send, **options):
+        remaining = before_send()
+        assert remaining > 0
+        calls.append(((token, kind, min(ttl, remaining)), options))
+
+    return capture
+
+
 def test_push_requires_configuration_and_only_owns_devices(api, household, tmp_path, mailbox):
     assert api.get("/api/notifications/config").json()["available"] is False
     assert api.put("/api/notifications/device", json={"token": "x" * 40, "platform": "web"}).status_code == 503

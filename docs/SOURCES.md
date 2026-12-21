@@ -1,3 +1,70 @@
+## 21.12.2026 · Widerruf während der Push-Anmeldung
+
+Die [neuen lokalen Fälle](../backend/tests/test_push_refresh.py) prüfen
+den [Versand nach der Erneuerung des Zugangs](NOTIFICATIONS.md#freigabe-nach-der-google-anmeldung-erneut-prüfen).
+Bei der Prüfung des älteren [Entwurfs #2](https://github.com/meinzeug/schuleschlau/pull/2)
+ließ sich die Lücke im aktuellen Versandpfad bestätigen. Von den ersten
+20 Fällen schlugen vor der Korrektur 18 auf SQLite und PostgreSQL 16 fehl.
+Zwei unveränderte Berechtigungen dienten als Positivkontrollen.
+Mit Korrektur bestanden alle 25 neuen Fälle in beiden Datenbanken.
+Die Auswahl umfasste 363 Fälle auf PostgreSQL und 353 auf SQLite.
+Die zehn dort ausgelassenen Sperrtests bestanden auf PostgreSQL.
+Der separate PostgreSQL-Lauf mit 214 Pflichtfällen umfasste acht
+neue Versandprüfungen und blieb ohne Auslassungen.
+Die Tests mit `google-auth` 2.62.0 simulieren die Anmeldung und den
+FCM-Transport. Es gab keinen Testversand an Geräte.
+
+## 21.12.2026 · Zwei gleichnamige Lernschritte
+
+Der [lokale Webtest](../backend/tests/test_math_photo_browser.py) prüfte
+die [Mathe-Fotoreise](SUBJECT_ROUND_COUNTS.md#vom-foto-zur-zweiten-mathe-runde-in-flutter-web)
+auf `1.38.197+352` und dem lokalen Webbuild `1.38.198+353` mit Flutter
+3.47.7 und Dart 3.13.5. Die Nummern fehlten im bisherigen Build. Mit der
+Änderung bestanden die Browserreise und die drei neuen Widgetfälle.
+Die lokale Auswahl umfasste 216 bestandene Flutter-Tests und 162
+bestandene PostgreSQL-16-Tests. Auf SQLite bestanden 160 Fälle und
+zwei PostgreSQL-Sperrtests wurden übersprungen.
+
+[TalkBack-Prüfung](SUBJECT_ROUND_COUNTS.md#gleichnamige-lernschritte-auf-android)
+mit TalkBack 15.0.0.639625893, Emulator 37.2.13.0, Google APIs x86_64,
+API 35, Image-Revision 9, 1080 × 2400 Pixeln und 420 dpi.
+
+## 21.12.2026 · Erfolgsdialog beim Android-Update
+
+Auf einem zweiten frischen Pixel-6-Emulator (37.2.13.0, Google APIs
+x86_64, Android 15, API 35, Image-Revision 9) bestand der
+[signierte Wechsel von +351 auf +352](ANDROID_UPDATES.md#von-351-auf-352-am-21122026)
+mit dem [angepassten Treiber](../qa/android_update.py). Die
+[fünf Offline-Fälle](../qa/test_android_update.py) reproduzierten mit
+dem bisherigen Treiber auf `93307f9b` den verspäteten Dialog und
+prüften außerdem Rückkehr, fremde Fenster und fehlende Bestätigungen.
+Mit der Änderung bestanden alle fünf sowie die sechs vorhandenen
+[Sitzungstests](../qa/test_android_update_session.py) mit simulierten Daten.
+
+## 21.12.2026 · Release 1.38.197+352
+
+[Live-Abgleich](STATUS.md) zu `93307f9b` mit dem
+[Release-Build](../scripts/build_release.sh), Flutter 3.47.7,
+Dart 3.13.5, [Manifestprüfung](../scripts/android_manifest.py) und
+[Play-Prüfung](../qa/android_play_update_evidence.py). Das Play-Bundle
+hat 115.688.678 Bytes und den SHA-256-Wert
+`a56f1f188f44d12e3fa62d941245a0c9a86f3ad96ebd7060e66287199bdb4165`.
+Die [Direct-APK](ANDROID_UPDATES.md) wurde auf Emulator 37.2.13.0 mit
+Android 15, Google APIs x86_64, API 35 und Image-Revision 9 geprüft.
+Die [Rückwechsel](ROADMAP_RESTORE_RELEASE_2026_12_06.md#rückkehr-und-erneute-aktivierung-von-352-am-21122026)
+liefen mit Ubuntu 24.04 unter QEMU und KVM.
+
+## 21.12.2026 · Mathe-Einstieg und automatische Folgeetappe
+
+[Sechs künstliche Fälle](../backend/tests/test_math_automatic_counts.py)
+prüfen auf dem Stand von `f9987e38` alle vier Fachvorgaben und zwei
+fehlerhafte Ausgaben mit simuliertem HTTP-Transport. Die Beispiele stammen
+aus den [bestehenden Bruchtests](../backend/tests/test_package_fraction_plan_groundwork.py).
+Lokal bestanden mit den Lernweg-, Paket- und Rückmeldungstests 169 Fälle
+auf PostgreSQL 16. SQLite bestand 163 und übersprang die sechs Prüfungen
+der Zeilensperren.
+[Ablauf, Beobachtungen und Grenzen](SUBJECT_ROUND_COUNTS.md#zwei-heftseiten-zum-erweitern-von-brüchen).
+
 ## 21.12.2026 · Getrennte Browserprüfungen in der CI
 
 Im [ersten Versuch von 50725668059](https://github.com/meinzeug/schuleschlau/actions/runs/50725668059/job/156527799827)
@@ -151,6 +218,14 @@ und den [Rückweg zur Heftseite](../app/lib/learning_preparation_screen.dart).
 Lokaler Lauf auf Basis von `beef8979` mit Chrome 159.0.8154.112 und dem
 Flutter-Webbuild 1.38.196+351 aus `3c623219`. Die Dart-Quellen beider
 Stände stimmen überein. [Umfang und Grenzen](AUTO_ROUND_PLAN_2026_11_28.md).
+
+## 21.12.2026 · Arbeitsverzeichnis der temporären Testdienste
+
+Der [lokale Releasewechsel](ROADMAP_RESTORE_RELEASE_2026_12_06.md#arbeitsverzeichnis-der-lokalen-testdienste-am-21122026)
+prüft den gemeldeten Diensttyp und das Arbeitsverzeichnis in
+[test_caddy_release_loopback.py](../scripts/tests/test_caddy_release_loopback.py).
+Geprüft mit Caddy 2.6.2, PostgreSQL 16 und systemd-Benutzerdiensten auf
+Basis von `75c5f05c`.
 
 ## 20.12.2026 · Sieben Lerntage auf dem Android-Emulator
 

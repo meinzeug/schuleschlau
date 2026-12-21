@@ -52,6 +52,8 @@ def public_config(*, testing=False):
     site = runtime_settings()
     try:
         raw = json.loads(site.fcm_public_config or "{}")
+        if not isinstance(raw, dict):
+            raise ValueError("Invalid public configuration")
         allowed = {
             k: raw[k]
             for k in (
@@ -322,7 +324,8 @@ def test_allowed(db, user_id):
 
 def test_device_allowed(db, device, current):
     session = db.get(Session, device.session_id)
-    if not session or session.revoked or session.expires <= current or current - session.seen > 7 * 86400:
+    if (not session or session.user_id != device.user_id or session.revoked
+            or session.expires <= current or current - session.seen > 7 * 86400):
         return False
     if not test_allowed(db, device.user_id) or not public_config(testing=True)["available"]:
         return False
@@ -608,7 +611,8 @@ class FcmError(Exception):
         self.code, self.unregistered = code, unregistered
 
 
-def send_fcm(token, kind, ttl=60, *, testing=False, validate_only=False, call_data=None, exam_path=None, preparation_path=None, unit_path=None):
+def send_fcm(token, kind, ttl=60, *, testing=False, validate_only=False, call_data=None,
+             exam_path=None, preparation_path=None, unit_path=None, before_send=None):
     from .exam_notifications import valid_exam_path
 
     if exam_path is not None and not valid_exam_path(exam_path):
@@ -647,6 +651,14 @@ def send_fcm(token, kind, ttl=60, *, testing=False, validate_only=False, call_da
                 return super().__call__(*args, **kwargs)
 
         credentials.refresh(TimedRequest())
+        # OAuth can outlast the session, a grant, the event or the quiet-hours boundary.
+        # The queue rechecks its exact target in a fresh transaction, closed before HTTP.
+        if before_send is not None:
+            ttl = min(ttl, before_send())
+            if ttl < 1:
+                raise FcmError("DELIVERY_SUPPRESSED")
+        if public_config(testing=testing) != config:
+            raise FcmError("DELIVERY_SUPPRESSED")
         body = (
             "Es gibt Neuigkeiten in SchuleSchlau. Öffne deinen Lernraum."
             if kind != "reminder"
@@ -707,6 +719,114 @@ def send_fcm(token, kind, ttl=60, *, testing=False, validate_only=False, call_da
         raise FcmError("TRANSPORT_OR_AUTH_ERROR") from None
 
 
+def _delivery_plan(db, delivery, device, current, claimed_at):
+    """Resolve the same event, destination and lifetime before and after authentication."""
+    if not device:
+        return None
+    kind = delivery.kind
+    testing = kind in ("test_validate", "test_send")
+    call_data, exam_path, preparation_path, parent_goal, unit_path = None, None, None, None, None
+    if kind in ("family_call_incoming", "family_call_ended"):
+        from .db import FamilyCall
+
+        pieces = delivery.dedup_key.split(":")
+        call = db.get(FamilyCall, pieces[1]) if len(pieces) == 4 else None
+        event = kind.removeprefix("family_call_")
+        allowed = call_delivery_allowed(db, device, call, event, current)
+        if allowed:
+            expiry = call.ring_expires if event == "incoming" else claimed_at + 45
+            call_data = {"type": "family_call", "event": event, "call_id": call.id,
+                "call_binding": device.call_binding, "device_id": device.id,
+                "expires_at": str(expiry * 1000), "route": "/family-call/" + call.id}
+            testing = not public_config()["available"] and test_allowed(db, device.user_id)
+    else:
+        allowed = (
+            test_device_allowed(db, device, current) if testing else kind in due_kinds(db, device, current)
+        )
+    if not allowed:
+        return None
+    if kind == "parent_goal":
+        from .parent_goal_reminders import delivery_key, due_events
+
+        parent_goal = next((value for value in due_events(db, device.user_id, current)
+            if delivery_key(device, value[0]) == delivery.dedup_key), None)
+        if parent_goal is None:
+            return None
+    if kind in ("exam_reminder", "exam_ready"):
+        from .exam_notifications import events_for_child
+
+        user = db.get(User, device.user_id)
+        candidates = [event for child in children_for(db, user)
+            for event in events_for_child(db, child, current, retention=86400) if event["kind"] == kind]
+        today = datetime.fromtimestamp(current, ZoneInfo(device.timezone)).strftime("%Y-%m-%d")
+        if kind == "exam_ready":
+            from .exam_notifications import delivery_key
+
+            event = next((event for event in candidates if delivery_key(device, event) == delivery.dedup_key), None)
+        else:
+            event = (max(candidates, key=lambda event: (event["created"], event["id"]))
+                if candidates and delivery.dedup_key == device.id + ":" + kind + ":" + today else None)
+        if event is None:
+            return None
+        exam_path = event["route"]
+    if kind in ("preparation_ready", "preparation_review"):
+        from .preparation_notifications import delivery_key, events_for_child
+
+        event = next((event for child in children_for(db, db.get(User, device.user_id))
+            for event in events_for_child(db, child, current)
+            if event["kind"] == kind and delivery_key(device, event) == delivery.dedup_key), None)
+        if not event:
+            return None
+        preparation_path = event["route"]
+    if kind == "round_ready":
+        from .ready_notifications import delivery_key, events_for_child
+
+        event = next((event for child in children_for(db, db.get(User, device.user_id))
+            for event in events_for_child(db, child, current)
+            if delivery_key(device, event) == delivery.dedup_key), None)
+        if not event:
+            return None
+        unit_path = event["route"]
+    maximum_ttl = 3600 if kind == "parent_goal" else 60
+    ttl = min(maximum_ttl, seconds_before_quiet(current, device.timezone, device.quiet_start, device.quiet_end))
+    if parent_goal is not None:
+        event, _, rule = parent_goal
+        local = datetime.fromtimestamp(current, ZoneInfo(rule.timezone))
+        from datetime import timedelta
+
+        midnight = datetime.combine(local.date() + timedelta(days=1), datetime.min.time(), ZoneInfo(rule.timezone))
+        ttl = min(ttl, int(midnight.timestamp()) - current)
+        from .parent_goal_reminders import same_child_day
+
+        if event.daily_remaining_seconds and same_child_day(event, parent_goal[1], current):
+            zone = ZoneInfo(s.Preferences(**parent_goal[1].preferences).timezone)
+            child_local = datetime.fromtimestamp(current, zone)
+            child_midnight = datetime.combine(child_local.date() + timedelta(days=1), datetime.min.time(), zone)
+            ttl = min(ttl, int(child_midnight.timestamp()) - current)
+    if call_data is not None:
+        ttl = min(ttl, 45, int(call_data["expires_at"]) // 1000 - current)
+    ttl_children = [parent_goal[1]] if parent_goal is not None else children_for(db, db.get(User, device.user_id))
+    for child in ttl_children:
+        preferences = s.Preferences(**child.preferences)
+        ttl = min(
+            ttl,
+            seconds_before_quiet(current, preferences.timezone, preferences.quiet_start, preferences.quiet_end),
+        )
+    if ttl < 1:
+        return None
+    if call_data is not None:
+        return ttl, {"testing": testing, "call_data": call_data}
+    if exam_path is not None:
+        return ttl, {"exam_path": exam_path}
+    if unit_path is not None:
+        return ttl, {"unit_path": unit_path}
+    if preparation_path is not None:
+        return ttl, {"preparation_path": preparation_path}
+    if testing:
+        return ttl, {"testing": True, "validate_only": kind == "test_validate"}
+    return ttl, {}
+
+
 def deliver_one(DB, *, call_id=None):
     with DB() as db:
         query = select(PushDelivery).where(PushDelivery.status == "queued")
@@ -723,135 +843,52 @@ def deliver_one(DB, *, call_id=None):
             db.rollback()
             return True
         delivery_id, device_id, kind = delivery.id, delivery.device_id, delivery.kind
+        claimed_at, dedup_key = int(now()), delivery.dedup_key
         db.commit()
         device = db.get(PushDevice, device_id)
-        testing = kind in ("test_validate", "test_send")
-        call_data, exam_path, preparation_path, parent_goal, unit_path = None, None, None, None, None
-        if kind in ("family_call_incoming", "family_call_ended"):
-            from .db import FamilyCall
-
-            pieces = delivery.dedup_key.split(":")
-            call = db.get(FamilyCall, pieces[1]) if len(pieces) == 4 else None
-            event = kind.removeprefix("family_call_")
-            allowed = call_delivery_allowed(db, device, call, event, int(now()))
-            if allowed:
-                expiry = call.ring_expires if event == "incoming" else int(now()) + 45
-                call_data = {"type": "family_call", "event": event, "call_id": call.id,
-                    "call_binding": device.call_binding, "device_id": device.id,
-                    "expires_at": str(expiry * 1000), "route": "/family-call/" + call.id}
-                testing = not public_config()["available"] and test_allowed(db, device.user_id)
-        else:
-            allowed = device and (
-                test_device_allowed(db, device, int(now())) if testing else kind in due_kinds(db, device, int(now()))
-            )
-        if not allowed:
+        plan = _delivery_plan(db, delivery, device, claimed_at, claimed_at)
+        if plan is None:
             delivery.status = "suppressed"
             db.commit()
             return True
-        if kind == "parent_goal":
-            from .parent_goal_reminders import delivery_key, due_events
-
-            parent_goal = next((value for value in due_events(db, device.user_id, int(now()))
-                if delivery_key(device, value[0]) == delivery.dedup_key), None)
-            if parent_goal is None:
-                delivery.status = "suppressed"
-                db.commit()
-                return True
-        if kind in ("exam_reminder", "exam_ready"):
-            from .exam_notifications import events_for_child
-
-            user = db.get(User, device.user_id)
-            candidates = [event for child in children_for(db, user)
-                for event in events_for_child(db, child, int(now()), retention=86400) if event["kind"] == kind]
-            today = datetime.fromtimestamp(int(now()), ZoneInfo(device.timezone)).strftime("%Y-%m-%d")
-            if kind == "exam_ready":
-                from .exam_notifications import delivery_key
-
-                event = next((event for event in candidates if delivery_key(device, event) == delivery.dedup_key), None)
-            else:
-                event = (max(candidates, key=lambda event: (event["created"], event["id"]))
-                    if candidates and delivery.dedup_key == device.id + ":" + kind + ":" + today else None)
-            if event is None:
-                delivery.status = "suppressed"
-                db.commit()
-                return True
-            exam_path = event["route"]
-        if kind in ("preparation_ready", "preparation_review"):
-            from .preparation_notifications import delivery_key, events_for_child
-
-            event = next((event for child in children_for(db, db.get(User, device.user_id))
-                for event in events_for_child(db, child, int(now()))
-                if event["kind"] == kind and delivery_key(device, event) == delivery.dedup_key), None)
-            if not event:
-                delivery.status = "suppressed"
-                db.commit()
-                return True
-            preparation_path = event["route"]
-        if kind == "round_ready":
-            from .ready_notifications import delivery_key, events_for_child
-
-            event = next((event for child in children_for(db, db.get(User, device.user_id))
-                for event in events_for_child(db, child, int(now()))
-                if delivery_key(device, event) == delivery.dedup_key), None)
-            if not event:
-                delivery.status = "suppressed"
-                db.commit()
-                return True
-            unit_path = event["route"]
+        ttl, options = plan
         token = decrypt(device.encrypted_token)
-        maximum_ttl = 3600 if kind == "parent_goal" else 60
-        ttl = min(maximum_ttl, seconds_before_quiet(int(now()), device.timezone, device.quiet_start, device.quiet_end))
-        if parent_goal is not None:
-            event, _, rule = parent_goal
-            local = datetime.fromtimestamp(int(now()), ZoneInfo(rule.timezone))
-            from datetime import timedelta
-
-            midnight = datetime.combine(local.date() + timedelta(days=1), datetime.min.time(), ZoneInfo(rule.timezone))
-            ttl = min(ttl, int(midnight.timestamp()) - int(now()))
-            from .parent_goal_reminders import same_child_day
-
-            if event.daily_remaining_seconds and same_child_day(event, parent_goal[1], int(now())):
-                zone = ZoneInfo(s.Preferences(**parent_goal[1].preferences).timezone)
-                child_local = datetime.fromtimestamp(int(now()), zone)
-                child_midnight = datetime.combine(child_local.date() + timedelta(days=1), datetime.min.time(), zone)
-                ttl = min(ttl, int(child_midnight.timestamp()) - int(now()))
-        if call_data is not None:
-            ttl = min(ttl, 45, int(call_data["expires_at"]) // 1000 - int(now()))
-        ttl_children = [parent_goal[1]] if parent_goal is not None else children_for(db, db.get(User, device.user_id))
-        for child in ttl_children:
-            preferences = s.Preferences(**child.preferences)
-            ttl = min(
-                ttl,
-                seconds_before_quiet(int(now()), preferences.timezone, preferences.quiet_start, preferences.quiet_end),
-            )
-        if ttl < 1:
-            delivery.status = "suppressed"
-            db.commit()
-            return True
+        registration = (
+            PushDevice.id == device_id,
+            PushDevice.user_id == device.user_id,
+            PushDevice.session_id == device.session_id,
+            PushDevice.token_hash == device.token_hash,
+        )
         db.rollback()
+
+    def before_send():
+        with DB() as db:
+            delivery = db.get(PushDelivery, delivery_id)
+            if (not delivery or delivery.device_id != device_id or delivery.status != "sending"
+                    or delivery.kind != kind or delivery.dedup_key != dedup_key):
+                return 0
+            device = db.scalar(select(PushDevice).where(*registration))
+            current = _delivery_plan(db, delivery, device, int(now()), claimed_at)
+            if current is None or current[1] != options:
+                return 0
+            return current[0]
+
     code, unregistered = None, False
     try:
-        if call_data is not None:
-            send_fcm(token, kind, ttl, testing=testing, call_data=call_data)
-        elif exam_path is not None:
-            send_fcm(token, kind, ttl, exam_path=exam_path)
-        elif unit_path is not None:
-            send_fcm(token, kind, ttl, unit_path=unit_path)
-        elif preparation_path is not None:
-            send_fcm(token, kind, ttl, preparation_path=preparation_path)
-        elif testing:
-            send_fcm(token, kind, ttl, testing=True, validate_only=kind == "test_validate")
-        else:
-            send_fcm(token, kind, ttl)
+        send_fcm(token, kind, ttl, before_send=before_send, **options)
     except FcmError as error:
         code, unregistered = error.code, error.unregistered
     with DB.begin() as db:
         delivery = db.get(PushDelivery, delivery_id)
-        if delivery:
-            delivery.status = "failed" if code else "validated" if kind == "test_validate" else "accepted"
-            delivery.error_code, delivery.sent = code, int(now())
+        if delivery and delivery.status == "sending":
+            if code == "DELIVERY_SUPPRESSED":
+                delivery.status = "suppressed"
+            else:
+                delivery.status = "failed" if code else "validated" if kind == "test_validate" else "accepted"
+                delivery.error_code, delivery.sent = code, int(now())
         if unregistered:
-            db.execute(delete(PushDevice).where(PushDevice.id == device_id))
+            # FCM only rejected the registration that was actually submitted.
+            db.execute(delete(PushDevice).where(*registration))
     # A timeout is not replayed: it may already have been accepted by FCM.
     return True
 

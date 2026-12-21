@@ -118,6 +118,16 @@ async function setup() {
     phase = label;
     await type(field(label),value,95,115);
   }
+  if (input.mathPhotos) {
+    phase = 'subject-list';
+    const subjects = await observe('GET',root+'/subjects',()=>tap(button(/Anzahl je Fach/).or(text('Anzahl je Fach')).first(),95,115));
+    assert.deepEqual(subjects.items.filter(s=>s.selected && s.active).map(s=>s.title),['Mathematik']);
+    phase = 'math-count';
+    await tap(button(/Automatisch/).or(text('Automatisch')).first(),95,115);
+    const choice = '4 Aufgaben';
+    await tap(page.getByRole('menuitem',{name:choice}).or(page.getByRole('option',{name:choice})).or(text(choice)).last());
+    await tap(button(/Anzahl je Fach/).or(text('Anzahl je Fach')).first(),95,115);
+  }
   for (const label of ['Sa','So']) {
     phase = label;
     await tap(page.getByLabel(label,{exact:true}).or(text(label)).first(),95,115);

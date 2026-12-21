@@ -34,7 +34,7 @@ from schulpilot.exam_models import Exam, ExamRound, ExamSession
 from schulpilot.main import app
 from schulpilot.parent_reminder_models import ParentGoalReminder, ParentGoalReminderChange, ParentGoalReminderEvent
 from sqlalchemy import delete, func, select
-from test_notifications import device, enable
+from test_notifications import capture_fcm, device, enable
 
 
 @pytest.fixture
@@ -373,7 +373,7 @@ def test_one_neutral_delivery_per_device_child_day_and_hour_ttl(api, household, 
     queued(api, household, clock, tmp_path)
     sweep(clock)
     sent = []
-    monkeypatch.setattr(push, "send_fcm", lambda *args, **kwargs: sent.append((args, kwargs)))
+    monkeypatch.setattr(push, "send_fcm", capture_fcm(sent))
     assert push.deliver_one(DB)
     assert not push.deliver_one(DB)
     assert len(sent) == 1 and sent[0][0][1:] == ("parent_goal", 3600)
@@ -707,7 +707,7 @@ def test_parent_push_ttl_expires_before_its_target_child_day_ends(api, household
     sweep(before_midnight)
     sent = []
     monkeypatch.setattr(push, "now", lambda: before_midnight)
-    monkeypatch.setattr(push, "send_fcm", lambda *args, **kwargs: sent.append((args, kwargs)))
+    monkeypatch.setattr(push, "send_fcm", capture_fcm(sent))
     assert push.deliver_one(DB)
     assert len(sent) == 1 and sent[0][0][1:] == ("parent_goal", 5 * 60)
     assert sent[0][1] == {}

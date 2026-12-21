@@ -97,6 +97,14 @@ class PostgresCiResultsTest(unittest.TestCase):
             check.REQUIRED_LIFECYCLE_TESTS,
         )
 
+    def test_push_refresh_revocations_are_required(self):
+        names = {name for module, name in check.REQUIRED_LIFECYCLE_TESTS
+                 if module == "backend.tests.test_push_refresh"}
+        self.assertIn("test_parent_delivery_authority_after_refresh[revoked]", names)
+        self.assertIn("test_child_round_delivery_after_refresh[consent]", names)
+        self.assertIn("test_expired_synthetic_validation_is_not_submitted", names)
+        self.assertIn("test_incoming_call_after_refresh[binding]", names)
+
     def test_account_assertion_cases_are_explicitly_required(self):
         expected = {
             ("backend.tests.test_expected_account_guard", name)
