@@ -95,6 +95,7 @@ class _UnitScreenState extends State<UnitScreen> with WidgetsBindingObserver {
   Timer? coachingPoll;
   Timer? draftTimer;
   bool savingDraft = false, draftOffline = false, draftConflict = false;
+  bool hasDraftToClear = false;
   bool submittingAnswer = false;
   Completer<void>? draftDone;
   String? savedDraftSignature;
@@ -352,6 +353,7 @@ class _UnitScreenState extends State<UnitScreen> with WidgetsBindingObserver {
       authenticationPaused = state.authenticationPending;
       savedDraftSignature = pendingDraftKey = pendingDraftSignature = null;
       draftOffline = draftConflict = false;
+      hasDraftToClear = false;
       needsTimeBaseline = true;
       breakDismissed = false;
       clockAnchor = null;
@@ -457,6 +459,12 @@ class _UnitScreenState extends State<UnitScreen> with WidgetsBindingObserver {
         : q['type'] == 'match'
         ? (q['options'] as List).map((label) => matches[label] ?? '').join(';')
         : text.text;
+    // Reading the introduction can trigger autosave. A first empty PUT
+    // would advance the revision used by the child's next learning action.
+    final empty = q['type'] == 'match'
+        ? matches.values.every((value) => value.isEmpty)
+        : answer.isEmpty;
+    if (empty && !hasDraftToClear) return null;
     return {
       'question_id': q['id'],
       'answer': answer,
@@ -500,6 +508,7 @@ class _UnitScreenState extends State<UnitScreen> with WidgetsBindingObserver {
       return;
     }
     savingDraft = true;
+    hasDraftToClear = true;
     final completed = Completer<void>();
     draftDone = completed;
     try {
@@ -600,6 +609,7 @@ class _UnitScreenState extends State<UnitScreen> with WidgetsBindingObserver {
       } else {
         text.text = answer;
       }
+      hasDraftToClear = true;
       speechAnswer = draft['input_method'] == 'speech';
       if (!useLocal) savedDraftSignature = draftSnapshot()?.toString();
     });
@@ -629,6 +639,7 @@ class _UnitScreenState extends State<UnitScreen> with WidgetsBindingObserver {
       unit = latest;
       restoreFeedback(latest);
       draftConflict = draftOffline = false;
+      if (!keepMine) hasDraftToClear = false;
       savedDraftSignature = pendingDraftKey = pendingDraftSignature = null;
     });
     if (keepMine) {
@@ -966,6 +977,7 @@ class _UnitScreenState extends State<UnitScreen> with WidgetsBindingObserver {
         text.clear();
         updatingDraft = false;
         resetInput = null;
+        hasDraftToClear = false;
         savedDraftSignature = pendingDraftKey = pendingDraftSignature = null;
       }
       return;
@@ -974,6 +986,7 @@ class _UnitScreenState extends State<UnitScreen> with WidgetsBindingObserver {
     questionId = next?['id'];
     matchUndo.clear();
     matchUndoSignature = null;
+    hasDraftToClear = false;
     savedDraftSignature = pendingDraftKey = pendingDraftSignature = null;
     draftOffline = draftConflict = false;
     resetInput = null;
