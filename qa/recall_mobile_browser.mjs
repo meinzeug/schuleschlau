@@ -66,7 +66,7 @@ async function login(width, keepCurrent=false) {
   page.on('response',r=>{const u=new URL(r.url());if(u.origin===input.base&&u.pathname.startsWith('/api/')&&r.status()>=500)serverErrors.push(u.pathname.replace(/[a-f0-9]{32}/g,':id'));});
   await open('/login');
   await type(page.getByRole('textbox',{name:'E-Mail oder Benutzername',exact:true}),'test-child');
-  await type(page.getByLabel('Passwort',{exact:true}),'secure-child-pass-123');
+  await type(page.getByLabel('Passwort',{exact:true}),input.password);
   await tap(page.getByRole('button',{name:'Anmelden',exact:true}));
   await page.waitForURL(input.base+'/app',{timeout:30000});
 }
@@ -217,13 +217,7 @@ try {
   assert.deepEqual(pageErrors,[]);assert.deepEqual(serverErrors,[]);
   process.stdout.write(`Synthetic browser: ${rounds} rounds completed at 320, 390 and 1280 pixels\n`);
 } catch(error) {
-  process.stderr.write('phase='+phase+'\n');
   failure=error;
-  if(page && !page.isClosed()) {
-    process.stderr.write('url='+page.url()+'\n');
-    process.stderr.write('semantics='+(await page.locator('flt-semantics-host').innerText({timeout:2000}).catch(()=>''))+'\n');
-    await page.screenshot({path:`${input.screens}/recall-error.png`,timeout:2500}).catch(()=>{});
-  }
 } finally {
   try { await closeRestrictedBrowserContext(context); } catch (error) {
     failure = failure ? new AggregateError([failure,error], 'Recall check and cleanup failed') : error;
@@ -232,4 +226,10 @@ try {
     failure = failure ? new AggregateError([failure,error], 'Recall check and browser close failed') : error;
   }
 }
-if(failure) throw failure;
+if (failure) {
+  // Avoid Playwright call logs, URLs and Flutter semantics in the test report.
+  const reason = failure instanceof AggregateError ? 'network or cleanup'
+    : failure.name === 'TimeoutError' ? 'timeout' : 'browser assertion';
+  process.stderr.write('recall: ' + phase + ' (' + reason + ')\n');
+  process.exitCode = 1;
+}

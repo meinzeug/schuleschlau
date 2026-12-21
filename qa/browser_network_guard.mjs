@@ -2,10 +2,10 @@
 // Playwright APIRequestContext and background Chromium traffic are separate.
 const routeStates = new WeakMap();
 
-function bounded(promise, milliseconds, description) {
+function bounded(action, milliseconds, description) {
   let timer;
   return Promise.race([
-    promise,
+    Promise.resolve().then(action).catch(() => { throw new Error(description + ' failed'); }),
     new Promise((_, reject) => {
       timer = setTimeout(() => reject(new Error(`${description} timed out`)), milliseconds);
     }),
@@ -36,6 +36,7 @@ export async function restrictBrowserNetwork(context, base, {fetchTimeoutMs = 30
     return handled.finally(() => state.handlers.delete(handled));
   });
   async function handleRoute(route) {
+    let step = 'checking request';
     try {
       // Do not start additional requests after teardown starts, including to the
       // permitted origin. Existing fetches remain tracked and bounded.
@@ -46,7 +47,10 @@ export async function restrictBrowserNetwork(context, base, {fetchTimeoutMs = 30
       // The test hook can only make loopback traffic fail; it never bypasses
       // the origin/redirect guard and does not install a competing route.
       const interrupted = abortRequest ? abortRequest(route.request()) : false;
-      if (typeof interrupted !== 'boolean') throw new Error('Synthetic abort decision must be a boolean');
+      if (typeof interrupted !== 'boolean') {
+        state.failures.push(new Error('Synthetic abort decision must be a boolean'));
+        return await route.abort('failed');
+      }
       if (interrupted) return await route.abort('failed');
 
       // route.continue() only intercepts the first URL in a redirect chain.
@@ -59,12 +63,18 @@ export async function restrictBrowserNetwork(context, base, {fetchTimeoutMs = 30
       const isHeaderImage = url.pathname === '/assets/assets/brand/schulpilot-avatar-header.png'
         || url.pathname === '/assets/assets/brand/schulpilot-bell-header.png';
       const retryStaticRead = route.request().method() === 'GET' && (isStaticFont || isHeaderImage);
+      step = 'fetching response';
       const response = await route.fetch({maxRedirects: 0, timeout: fetchTimeoutMs, maxRetries: retryStaticRead ? 1 : 0});
       if (response.status() >= 300 && response.status() < 400) return await route.abort();
+      step = 'observing response';
       if (observeResponse) await observeResponse(route.request(), response);
+      step = 'fulfilling request';
       return await route.fulfill({response});
     } catch (error) {
-      state.failures.push(error);
+      // Playwright embeds URLs, cookies and headers in its message and nested
+      // errors. Never retain the original error in an AggregateError or cause.
+      const code = ['ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT'].find(value => value === error?.code);
+      state.failures.push(new Error('Browser route failed while ' + step + (code ? ' (' + code + ')' : '')));
       // Let the page finish its failed request; the recorded error causes the
       // test's close operation to fail even if its page assertions happened to pass.
       try { await route.abort('failed'); } catch { /* already disconnected */ }
@@ -88,18 +98,18 @@ export async function closeRestrictedBrowserContext(context) {
     const drain = async () => {
       while (state?.handlers.size) await Promise.allSettled([...state.handlers]);
     };
-    await bounded(drain(), timeout, 'Draining browser routes');
-    await bounded(context.setOffline(true), timeout, 'Taking browser offline');
+    await bounded(drain, timeout, 'Draining browser routes');
+    await bounded(() => context.setOffline(true), timeout, 'Taking browser offline');
     // A request may have reached the guard between the first drain and the
     // offline transition. Finish its abort before removing routes.
-    await bounded(drain(), timeout, 'Draining browser routes');
-    await bounded(context.unrouteAll({behavior: 'wait'}), timeout, 'Removing browser routes');
+    await bounded(drain, timeout, 'Draining browser routes');
+    await bounded(() => context.unrouteAll({behavior: 'wait'}), timeout, 'Removing browser routes');
     if (state?.failures.length) throw new AggregateError(state.failures, 'Synthetic browser network guard failed');
   } catch (error) {
     failure = error;
   }
   try {
-    await bounded(context.close(), timeout, 'Closing browser context');
+    await bounded(() => context.close(), timeout, 'Closing browser context');
   } catch (error) {
     failure = failure ? new AggregateError([failure, error], 'Synthetic browser cleanup failed') : error;
   } finally {

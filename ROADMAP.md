@@ -35,6 +35,15 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
   besitzen eigene Pläne. Diese Ausnahmen sind in den
   [Lernvorgaben](docs/SUBJECT_ROUND_COUNTS.md) benannt; der Hauptpunkt bleibt offen.
 
+  - [x] **Mathematik vom Einstieg bis zur automatischen Folgeetappe prüfen.**
+    Am 21.12.2026 prüfte Codex zwei künstliche, bestätigte Heftseiten
+    zum Erweitern von Brüchen. Bei jeder Elternvorgabe von zwei bis fünf
+    Aufgaben hatten beide Runden die gewünschte Länge. Nach erneuter
+    Anmeldung blieb die Rückmeldung zur ersten Antwort erhalten. Die
+    Folgeetappe war noch ungestartet und wies auf die spätere Übung hin.
+    Zwei fehlerhafte Ausgaben führten zu keiner Ersatzrunde.
+    [Testablauf und Grenzen der Simulation](docs/SUBJECT_ROUND_COUNTS.md#zwei-heftseiten-zum-erweitern-von-brüchen)
+
   - [x] **Längere Fotosynthese-Folgerunden aus Einzelbelegen planen.**
     Der isolierte Planer findet je nach bestätigter Seite genau drei, vier
     oder fünf Aufgaben zu unterschiedlichen Aussagen: Lichtaufnahme,
@@ -2774,11 +2783,19 @@ Bei der Bestandsaufnahme vom 31.10. waren physische Android- und aktuelle sichtb
   der Elternvorgaben absolvierte ein künstliches Kinderkonto in Flutter Web
   [sieben simulierte Lerntage](docs/SEVEN_DAY_BROWSER_2026_12_20.md).
   In beiden Bildschirmbreiten blieben Schultage, Antworten und Rückmeldungen
-  über Neuanmeldung und Neuladen erhalten. Der Monat mit Fotos bleibt offen.
+  über Neuanmeldung und Neuladen erhalten. Der Fotomonat folgte am 21.12.
   Im separaten Android-15-Emulatorversuch blieb eine Kindersitzung über
   14 Kaltstarts erhalten. Der vollständige zweite Durchlauf verwendete
   eine längere Verbindungsdauer am lokalen Testserver. Ein physisches Gerät
   und die Ursache der Warnungen im ersten Versuch bleiben offen.
+
+  - [x] **30 künstliche Fototage im mobilen Flutter Web prüfen.**
+    Zwei getrennte Läufe mit je einer Elterneinstellung, 60 neuen
+    Kindersitzungen und 60 gespeicherten Antworten bestanden. Nach den
+    Uploads war der Browser geschlossen. Die getrennten Tagesrunden,
+    Anschlussübungen und 120 simulierten Aufträge je Lauf sind im
+    [Tagesbericht](docs/MONTH_REGRESSION_2026_11_25.md) beschrieben.
+    Echte Anbieterleistung und langfristige Lernwirkung bleiben offen.
 
   - [x] **30 künstliche Schultage über API und Worker wiederholbar prüfen.**
     Dreißig getrennte synthetische Fotos aus zwei Fächern durchlaufen je
@@ -2789,9 +2806,8 @@ Bei der Bestandsaufnahme vom 31.10. waren physische Android- und aktuelle sichtb
     Ein geprüftes Runner-Skript ergänzt Fälle für Unterbrechung, Mitternacht,
     Quellenänderung, freiwilliges Lernen und Nachholen. Die Testuhr ist auf
     die dokumentierten Domänenpfade beschränkt; die globale Anbieterperiode
-    bleibt an der Hostuhr. Die 30 Tage wurden nicht durchgehend im mobilen
-    Browser bedient, und echte OCR, echte KI und fachliche Lehrplanabdeckung
-    sind nicht nachgewiesen. Der Hauptpunkt bleibt deshalb offen.
+    bleibt an der Hostuhr. Dieser API-Lauf enthält keine Browserbedienung.
+    Echte OCR, echte KI und fachliche Lehrplanabdeckung sind offen. Der Hauptpunkt bleibt deshalb offen.
     [Testplan und Grenzen](docs/MONTH_REGRESSION_2026_11_25.md).
 
     Wiederholung am 26.11.2026 auf isoliertem PostgreSQL: elf Fälle bestanden,
@@ -3333,6 +3349,14 @@ Bestandteil des bestehenden Buildvertrags.
   überein. Ein physischer Androidtest und die gesonderte Prüfung künftiger
   Toolchain-Warnungen sind dadurch nicht ersetzt.
 - [ ] **P0 – Deployment und Rückkehr belegen**
+
+  - [x] **Rückwechsel zwischen +352 und +351 mit signierten APKs prüfen.**
+    Am 21.12.2026 bestätigte Codex in drei isolierten Gästen die
+    Reihenfolge +351, +352, +351, +352. Die APKs waren gleich groß.
+    Der vollständige Hash stimmte jeweils mit dem vorgesehenen Build
+    überein. Alle vier künstlichen Runden blieben im eigenen Konto
+    erreichbar und anonym gesperrt.
+    [Versuche mit `6bf28301` und `93307f9b`](docs/ROADMAP_RESTORE_RELEASE_2026_12_06.md#rückkehr-und-erneute-aktivierung-von-352-am-21122026)
 
   - [x] **Nach der Rückkehr auf +350 erneut +351 im Gast aktivieren.**
     Die Bereinigung lehnte die abweichende Restore-Quelle bei +350 ab.

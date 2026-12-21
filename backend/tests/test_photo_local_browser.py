@@ -266,7 +266,10 @@ def _exercise_browser_upload(household, monkeypatch, tmp_path, photos, *, prepar
             await send(message)
         await app(scope, receive, with_policy)
 
-    server = uvicorn.Server(uvicorn.Config(with_application_csp, log_level='error', lifespan='off'))
+    # Keep pooled loopback connections alive across Flutter page transitions.
+    # Requests still have the same deadlines and are not replayed.
+    server = uvicorn.Server(uvicorn.Config(with_application_csp, log_level='error', access_log=False,
+                                           lifespan='off', timeout_keep_alive=150))
     thread = threading.Thread(target=server.run, kwargs={'sockets': [sock]}, daemon=True)
     thread.start()
     try:

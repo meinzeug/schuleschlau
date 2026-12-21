@@ -1,3 +1,55 @@
+## 21.12.2026 · Release 1.38.197+352
+
+[Live-Abgleich](STATUS.md) zu `93307f9b` mit dem
+[Release-Build](../scripts/build_release.sh), Flutter 3.47.7,
+Dart 3.13.5, [Manifestprüfung](../scripts/android_manifest.py) und
+[Play-Prüfung](../qa/android_play_update_evidence.py). Das Play-Bundle
+hat 115.688.678 Bytes und den SHA-256-Wert
+`a56f1f188f44d12e3fa62d941245a0c9a86f3ad96ebd7060e66287199bdb4165`.
+Die [Direct-APK](ANDROID_UPDATES.md) wurde auf Emulator 37.2.13.0 mit
+Android 15, Google APIs x86_64, API 35 und Image-Revision 9 geprüft.
+Die [Rückwechsel](ROADMAP_RESTORE_RELEASE_2026_12_06.md#rückkehr-und-erneute-aktivierung-von-352-am-21122026)
+liefen mit Ubuntu 24.04 unter QEMU und KVM.
+
+## 21.12.2026 · Mathe-Einstieg und automatische Folgeetappe
+
+[Sechs künstliche Fälle](../backend/tests/test_math_automatic_counts.py)
+prüfen auf dem Stand von `f9987e38` alle vier Fachvorgaben und zwei
+fehlerhafte Ausgaben mit simuliertem HTTP-Transport. Die Beispiele stammen
+aus den [bestehenden Bruchtests](../backend/tests/test_package_fraction_plan_groundwork.py).
+Lokal bestanden mit den Lernweg-, Paket- und Rückmeldungstests 169 Fälle
+auf PostgreSQL 16. SQLite bestand 163 und übersprang die sechs Prüfungen
+der Zeilensperren.
+[Ablauf, Beobachtungen und Grenzen](SUBJECT_ROUND_COUNTS.md#zwei-heftseiten-zum-erweitern-von-brüchen).
+
+## 21.12.2026 · Getrennte Browserprüfungen in der CI
+
+Im [ersten Versuch von 50725668059](https://github.com/meinzeug/schuleschlau/actions/runs/50725668059/job/156527799827)
+meldete pytest alle 49 Browserfälle als bestanden. Der gesamte Job
+erreichte trotzdem die Zeitgrenze. Der [lokale Runner](../qa/run_notebook_local_browser.py)
+und seine [Prüfungen](../qa/test_run_notebook_local_browser.py) verwenden
+dieselben 15 Testauswahlen mit zwei getrennten Berichten in der CI.
+[Aufruf und Prüfkriterien](OPERATIONS.md#browserprüfungen-für-den-webbuild).
+
+Im ersten parallelen Probelauf zeigten sich ein Verbindungsfehler
+beim Öffnen der Fotoseite und ein Abbruch beim Zuschnitt. Ein separater
+Versuch mit Playwright 1.64.0 und Uvicorn 0.54.0 auf localhost verglich
+je 40 Paare einfacher GETs im Abstand von etwa fünf Sekunden.
+Bei fünf Sekunden Leerlauf brachen sieben zweite Abrufe mit
+`ECONNRESET` ab, bei 150 Sekunden kamen alle an. Es gab keine
+Wiederholungen. Das belegt einen möglichen Auslöser, die Ursache des
+ursprünglichen Abbruchs ist ungesichert. Der
+[lokale Fotoserver](../backend/tests/test_photo_local_browser.py)
+verwendet jetzt dieselbe Leerlaufdauer wie der Test der Lernwoche.
+Der [Fototest](../qa/photo_local_browser.mjs) wartet vor dem einzigen
+Klick zum Zuschneiden, bis der Knopf sichtbar und aktiv ist.
+
+Der vollständige lokale Folgelauf auf zwei logischen CPU-Kernen
+bestand mit 17 und 32 Fällen in zusammen 17 Minuten und 57 Sekunden
+Wandzeit. Gemessen wurde der Browserteil mit vorhandenem Webbuild.
+Die sieben Prüfungen des Browser-Runners und 25 Prüfungen der
+Flutter-Aufteilung bestanden ebenfalls.
+
 ## 21.12.2026 · Release 1.38.196+351
 
 [Produktionsabgleich](STATUS.md) zu `6bf28301` mit dem
@@ -11,6 +63,28 @@ mit Android 15, API 35, Google APIs x86_64, Image-Revision 9.
 Die [Rückkehrprobe](ROADMAP_RESTORE_RELEASE_2026_12_06.md) verwendete
 Ubuntu 24.04 mit KVM, PostgreSQL 16 und den
 [Aktivierer](../deploy/activate.py) aus demselben Commit.
+
+## 21.12.2026 · Geschützte Browserdiagnosen
+
+[Netzwerkschutz](../qa/browser_network_guard.mjs) und
+[Abrufübung](../qa/recall_mobile_browser.mjs) mit
+[isoliertem Testserver](../backend/tests/test_recall_mobile_browser.py).
+Ausgangsstand des beobachteten Abbruchs war `f9987e38`. Die
+[Einzelprüfungen](../qa/test_browser_network_guard_unit.mjs) und der
+[Chrome-Test](../qa/test_browser_network_guard.mjs) liefen mit Node 22.23.1
+und Chrome 159.0.8154.112. [Ergebnis und Grenzen](NOTEBOOK_BROWSING_ACCEPTANCE_2026_11_24.md).
+
+## 21.12.2026 · Künstlicher Fotomonat in Chrome
+
+[30 Tagesbelege](MONTH_REGRESSION_2026_11_25.md) mit
+[Browserablauf](../qa/photo_school_day.mjs),
+[isolierter Familie](../backend/tests/test_photo_month_browser.py),
+[Testuhr und simulierten Antworten](../backend/tests/test_thirty_school_days.py)
+und [Auswertung](../qa/run_photo_browser_month.py).
+Produktstand `a5667e9b`, Web 1.38.197+352, Flutter 3.47.7, Dart 3.13.5,
+Chrome 159.0.8154.112, Node 22.23.1 und Python 3.12.3.
+Der lokal geprüfte JavaScript-Build ist am SHA-256-Präfix
+`12cf24068bfadb37570d` von `main.dart.js` zu erkennen.
 
 ## 21.12.2026 · Lernreise vor dem Versand prüfen
 
@@ -101,6 +175,14 @@ und den [Rückweg zur Heftseite](../app/lib/learning_preparation_screen.dart).
 Lokaler Lauf auf Basis von `beef8979` mit Chrome 159.0.8154.112 und dem
 Flutter-Webbuild 1.38.196+351 aus `3c623219`. Die Dart-Quellen beider
 Stände stimmen überein. [Umfang und Grenzen](AUTO_ROUND_PLAN_2026_11_28.md).
+
+## 21.12.2026 · Arbeitsverzeichnis der temporären Testdienste
+
+Der [lokale Releasewechsel](ROADMAP_RESTORE_RELEASE_2026_12_06.md#arbeitsverzeichnis-der-lokalen-testdienste-am-21122026)
+prüft den gemeldeten Diensttyp und das Arbeitsverzeichnis in
+[test_caddy_release_loopback.py](../scripts/tests/test_caddy_release_loopback.py).
+Geprüft mit Caddy 2.6.2, PostgreSQL 16 und systemd-Benutzerdiensten auf
+Basis von `75c5f05c`.
 
 ## 20.12.2026 · Sieben Lerntage auf dem Android-Emulator
 

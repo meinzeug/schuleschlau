@@ -8,6 +8,33 @@ prüfen. Das aktuelle Direct-Artefakt heißt `artifacts/schulpilot-android.apk`;
 Anweisungen zu früheren Test-APK-Namen oder einem kostenlosen Standard nicht
 unbesehen auf bestehende Installationen anwenden.
 
+## Browserprüfungen für den Webbuild
+
+Der [Browserlauf auf main](https://github.com/meinzeug/schuleschlau/actions/runs/50725668059/job/156527799827)
+meldete in seinem ersten Versuch alle 49 Fälle als bestanden. Trotzdem
+beendete GitHub den Job beim Ablauf der 25 Minuten. Der Job umfasst
+außerdem die Installation der Werkzeuge, die Analyse und den Webbuild.
+
+Die CI führt die Browserfälle in zwei parallelen Prozessen auf demselben
+Runner aus. Beide verwenden den frisch erzeugten Webbuild, aber getrennte
+Testverzeichnisse und SQLite-Datenbanken. Die Gruppe mit der Lernwoche
+und den Abrufübungen umfasst 17 Fälle. Die Gruppe mit Fotoauswahl,
+Elternansichten und Anmeldung umfasst 32 Fälle. Der
+[Runner](../qa/run_notebook_local_browser.py) prüft beide JUnit-Berichte
+zusammen. Ein fehlgeschlagener Prozess, ein Fall in der falschen Gruppe,
+ein Duplikat oder ein fehlender oder übersprungener Fall verhindert die
+Freigabe. Die Zeitgrenze bleibt unverändert.
+
+Lokal nach dem Webbuild und der Installation der Testabhängigkeiten
+aus dem Projektstamm ausführen. Ohne `--parallel` laufen dieselben
+Tests nacheinander. Beide Varianten benötigen ausschließlich künstliche
+Testdaten und keine Anbieterzugänge.
+
+```sh
+python -m unittest discover -s qa -p test_run_notebook_local_browser.py
+python qa/run_notebook_local_browser.py --web-dir app/build/web --parallel
+```
+
 ## Fehlgeschlagene Flutter-Prüfung wiederholen
 
 Zuerst den betroffenen Schritt und den Quellstand prüfen. Bei einem
