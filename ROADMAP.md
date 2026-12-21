@@ -2774,11 +2774,19 @@ Bei der Bestandsaufnahme vom 31.10. waren physische Android- und aktuelle sichtb
   der Elternvorgaben absolvierte ein künstliches Kinderkonto in Flutter Web
   [sieben simulierte Lerntage](docs/SEVEN_DAY_BROWSER_2026_12_20.md).
   In beiden Bildschirmbreiten blieben Schultage, Antworten und Rückmeldungen
-  über Neuanmeldung und Neuladen erhalten. Der Monat mit Fotos bleibt offen.
+  über Neuanmeldung und Neuladen erhalten. Der Fotomonat folgte am 21.12.
   Im separaten Android-15-Emulatorversuch blieb eine Kindersitzung über
   14 Kaltstarts erhalten. Der vollständige zweite Durchlauf verwendete
   eine längere Verbindungsdauer am lokalen Testserver. Ein physisches Gerät
   und die Ursache der Warnungen im ersten Versuch bleiben offen.
+
+  - [x] **30 künstliche Fototage im mobilen Flutter Web prüfen.**
+    Zwei getrennte Läufe mit je einer Elterneinstellung, 60 neuen
+    Kindersitzungen und 60 gespeicherten Antworten bestanden. Nach den
+    Uploads war der Browser geschlossen. Die getrennten Tagesrunden,
+    Anschlussübungen und 120 simulierten Aufträge je Lauf sind im
+    [Tagesbericht](docs/MONTH_REGRESSION_2026_11_25.md) beschrieben.
+    Echte Anbieterleistung und langfristige Lernwirkung bleiben offen.
 
   - [x] **30 künstliche Schultage über API und Worker wiederholbar prüfen.**
     Dreißig getrennte synthetische Fotos aus zwei Fächern durchlaufen je
@@ -2789,9 +2797,8 @@ Bei der Bestandsaufnahme vom 31.10. waren physische Android- und aktuelle sichtb
     Ein geprüftes Runner-Skript ergänzt Fälle für Unterbrechung, Mitternacht,
     Quellenänderung, freiwilliges Lernen und Nachholen. Die Testuhr ist auf
     die dokumentierten Domänenpfade beschränkt; die globale Anbieterperiode
-    bleibt an der Hostuhr. Die 30 Tage wurden nicht durchgehend im mobilen
-    Browser bedient, und echte OCR, echte KI und fachliche Lehrplanabdeckung
-    sind nicht nachgewiesen. Der Hauptpunkt bleibt deshalb offen.
+    bleibt an der Hostuhr. Dieser API-Lauf enthält keine Browserbedienung.
+    Echte OCR, echte KI und fachliche Lehrplanabdeckung sind offen. Der Hauptpunkt bleibt deshalb offen.
     [Testplan und Grenzen](docs/MONTH_REGRESSION_2026_11_25.md).
 
     Wiederholung am 26.11.2026 auf isoliertem PostgreSQL: elf Fälle bestanden,

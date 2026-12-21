@@ -10,7 +10,7 @@ if test_url and any(os.getenv(name) == "1" for name in ("PARENT_MULTICHILD_BROWS
     raise RuntimeError("Browser checks require an automatically isolated SQLite database; unset TEST_DATABASE_URL.")
 if test_url and os.getenv("BETA_LOCAL_BROWSER") == "1":
     raise RuntimeError("Beta browser checks require an automatically isolated SQLite database; unset TEST_DATABASE_URL.")
-if test_url and os.getenv("NOTEBOOK_LOCAL_BROWSER") == "1":
+if test_url and (os.getenv("NOTEBOOK_LOCAL_BROWSER") == "1" or os.getenv("SYNTHETIC_PHOTO_MONTH") == "1"):
     raise RuntimeError(
         "Notebook browser checks require an automatically isolated SQLite database; unset TEST_DATABASE_URL."
     )

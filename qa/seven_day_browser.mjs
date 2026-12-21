@@ -270,13 +270,16 @@ async function resumePhoto() {
 }
 
 try {
-  const receipt = input.resumePhoto ? await resumePhoto() : input.setup ? await setup() : await journey();
+  const receipt = input.photoDay ? await (await import('./photo_school_day.mjs')).photoSchoolDay(input, {
+    login: async width=>{ await login(width); return page; },
+    step: value=>{ phase=value; }, open, reload, observe, tap, type, button, field, text, writes,
+  }) : input.resumePhoto ? await resumePhoto() : input.setup ? await setup() : await journey();
   assert.equal(errors.length,0);
   process.stdout.write(JSON.stringify(receipt));
 } catch (error) {
   if (page && phase !== 'login')
     await page.screenshot({path:input.screens+'/synthetic-week.png'}).catch(()=>{});
-  const line = error.stack?.match(/seven_day_browser\.mjs:(\d+):/)?.[1] ?? '0';
+  const line = error.stack?.match(/(?:seven_day_browser|photo_school_day)\.mjs:(\d+):/)?.[1] ?? '0';
   console.error(`week: ${phase} at ${line}`);
   process.exitCode = 1;
 } finally {
