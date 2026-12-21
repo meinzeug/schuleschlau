@@ -32,7 +32,7 @@ from schulpilot.providers import reserve
 from schulpilot.school_preparation import preparation_data
 from sqlalchemy import func, select
 from test_model_routing import setup_policy
-from test_notifications import device, enable
+from test_notifications import capture_fcm, device, enable
 
 
 def route_case(parent, child, *, remaining=402879, calls=190):
@@ -236,7 +236,7 @@ def test_completion_retries_get_exact_run_status_dedupe_and_same_day_route(compl
     value = completion
     sent = []
     monkeypatch.setattr(n, "now", lambda: value["fixed"])
-    monkeypatch.setattr(n, "send_fcm", lambda *args, **kwargs: sent.append((args, kwargs)))
+    monkeypatch.setattr(n, "send_fcm", capture_fcm(sent))
     for status, new_run in [("needs_review", False), ("ready", False), ("ready", True)]:
         with DB.begin() as db:
             day = db.get(SchoolDay, value["day_id"])
@@ -284,7 +284,7 @@ def test_completion_rechecks_consent_quiet_source_actor_and_exact_run_before_sen
             day.preparation = {**day.preparation, "run_id": uuid.uuid4().hex}
     sent = []
     monkeypatch.setattr(n, "now", lambda: value["fixed"])
-    monkeypatch.setattr(n, "send_fcm", lambda *args, **kwargs: sent.append((args, kwargs)))
+    monkeypatch.setattr(n, "send_fcm", capture_fcm(sent))
     assert n.deliver_one(DB) and sent == []
     with DB() as db:
         assert db.scalar(select(PushDelivery)).status == "suppressed"

@@ -30,7 +30,7 @@ from schulpilot.db import (
 from schulpilot.main import app
 from schulpilot.synthetic import CONTENT
 from sqlalchemy import func, select
-from test_notifications import device, enable
+from test_notifications import capture_fcm, device, enable
 
 
 def make_demo(api, *, parent_grant=True, child_grant=True):
@@ -123,7 +123,7 @@ def test_granted_demo_round_emits_one_real_bound_receipt_and_neutral_push(api, t
     demo, job_id, unit_id, _ = make_demo(api)
     client = child_client(demo)
     sent = []
-    monkeypatch.setattr(notifications, "send_fcm", lambda *args, **kwargs: sent.append((args, kwargs)))
+    monkeypatch.setattr(notifications, "send_fcm", capture_fcm(sent))
     try:
         event = next(x for x in client.get("/api/notifications/inbox").json()["items"] if x["kind"] == "round_ready")
         assert event["route"] == "/unit/" + unit_id

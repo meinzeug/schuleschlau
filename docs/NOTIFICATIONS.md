@@ -141,6 +141,35 @@ eines Workerauftrags geprüft; keine zusätzliche KI-Reservierung.
 Versandstatussummen der letzten 24 Stunden. Eine FCM-Annahme ist ausdrücklich
 kein Zustellbeleg. Private Tokens und Nachrichten sind dort nicht zugänglich.
 
+### Freigabe nach der Google-Anmeldung erneut prüfen
+
+Ein Push-Auftrag kann noch auf die Anmeldung des Servers bei Google
+warten, während sich das Kind abmeldet oder die Eltern ihre Freigabe
+zurücknehmen. Der Worker prüft deshalb denselben Auftrag vor und nach
+der OAuth-Erneuerung. Die zweite Prüfung liest in einer neuen
+Datenbanktransaktion Sitzung, Konto, Gerätezuordnung, Familienrechte
+und den konkreten Anlass. Bei einer vorbereiteten Runde müssen die
+Quellen und die noch offene Runde weiterhin zum selben Ziel passen.
+Für einen Testversand muss die befristete Testfreigabe noch gelten.
+
+Nur wenn auch die öffentliche Firebase-Konfiguration und das Ziel
+übereinstimmen, darf der Worker die Nachricht übermitteln. Die neue
+Prüfung darf die Gültigkeitsdauer bis zur Ruhezeit verkürzen. Bei einem
+Anruf bleibt das ursprüngliche Ablaufdatum erhalten. Ein Widerruf vor
+der zweiten Prüfung unterdrückt die Sendung. Ein noch vorhandener
+Auftrag bleibt dann ohne Versandzeit im Zustand `suppressed`.
+
+Während der Netzaufrufe bleibt keine Datenbanksperre offen. Ein Widerruf
+nach der letzten Prüfung kann eine bereits laufende Übermittlung nicht
+zurückholen. Meldet FCM verspätet `UNREGISTERED`, darf der Worker nur
+die tatsächlich verwendete Registrierung entfernen. Bei einem Timeout
+erfolgt weiterhin keine automatische Wiederholung.
+
+Die [Versandtests](../backend/tests/test_push_refresh.py) ändern
+Freigaben und Daten während einer simulierten OAuth-Erneuerung und
+zählen Anfragen an einen lokalen Testadapter. Sie verwenden ausschließlich
+künstliche Konten. Die Anzeige auf einem Gerät ist gesondert zu prüfen.
+
 ## Prüfung und Betrieb
 
 Die gemeinsame Headerglocke zeigt geladene Neuigkeiten in einem

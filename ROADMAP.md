@@ -3908,6 +3908,13 @@ Bestandteil des bestehenden Buildvertrags.
   war damals offen. Beides wurde später wie oben beschrieben nachgeprüft.
   [Einzelheiten](docs/ANDROID_PUSH_2026_11_05.md).
 
+  - [x] **Widerrufe während der Push-Anmeldung berücksichtigen.**
+    Die [lokale Versandprüfung](docs/NOTIFICATIONS.md#freigabe-nach-der-google-anmeldung-erneut-prüfen)
+    kontrolliert nach der OAuth-Erneuerung noch einmal denselben Auftrag,
+    das Ziel und die Berechtigung. Sie verwendet einen simulierten
+    Transport. Ein Widerruf nach der letzten Prüfung kann einen bereits
+    begonnenen Versand weiterhin nicht zurückholen.
+
   - [x] **Android-Emulator: sichtbare Hintergrundzustellung nach App-Stopp.**
     Mit einem künstlichen Kinderkonto wurde eine neutrale Firebase-Nachricht
     nach nachgewiesenem Stopp des App-Prozesses sichtbar angezeigt und in der
