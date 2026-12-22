@@ -95,7 +95,11 @@ def _exercise(api, household, monkeypatch, tmp_path, *, automatic):
         sock.listen(128)
         base = f"http://127.0.0.1:{sock.getsockname()[1]}"
         monkeypatch.setattr(main, "settings", replace(settings, public_url=base))
-        server = uvicorn.Server(uvicorn.Config(main.app, log_level="error", lifespan="off"))
+        # Playwright reuses idle loopback connections while Flutter shows feedback.
+        # Match the learning-week fixture without retrying application requests.
+        server = uvicorn.Server(
+            uvicorn.Config(main.app, log_level="error", access_log=False, lifespan="off", timeout_keep_alive=150)
+        )
         thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
         thread.start()
         preparation = pool.submit(_prepare_automatic_round, day_id, stop) if automatic else None

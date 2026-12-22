@@ -1,3 +1,31 @@
+## 22.12.2026 · Lokale Verbindungen bei den naturwissenschaftlichen Browserprüfungen
+
+Im [ersten Lauf auf `72e43adc`](https://github.com/meinzeug/schuleschlau/actions/runs/50934594767/job/157235205287)
+meldete die [Netzwerkprüfung](../qa/browser_network_guard.mjs) beim
+Stromkreisversuch einen Verbindungsabbruch mit `ECONNRESET`. Beide
+Physikfälle bestanden lokal mit dem unveränderten Webbuild von `a041a4b4`.
+Welche Anfrage in der CI betroffen war, ist ungeklärt.
+
+Ein separater lokaler Versuch mit Chrome, Playwright 1.64.0 und
+Uvicorn 0.54.0 verwendete je 48 Paare einfacher GET-Anfragen an einen
+temporären Server auf dem Loopback-Interface. Die Netzwerkprüfung blieb
+aktiv. Pro Einstellung bedienten sechs lokale Ports je acht Browserkontexte.
+Der zweite Abruf begann jeweils nahe der Fünf-Sekunden-Grenze.
+Bei fünf Sekunden Leerlauf brachen drei zweite Abrufe ab. Drei nutzten
+die bisherige Verbindung, 42 eine neue. Bei 150 Sekunden nutzten alle
+48 dieselbe Verbindung wie der erste Abruf. Es gab keine Wiederholung
+einzelner Abrufe. Das zeigt einen möglichen Auslöser des CI-Fehlers.
+
+Die lokalen Testserver für [Physik](../backend/tests/test_physics_circuit_entry_browser.py)
+und [Biologie](../backend/tests/test_biology_study_browser.py) verwenden
+für ihren [gemeinsamen Browserablauf](../qa/biology_study_browser.mjs)
+nun die 150 Sekunden aus der [Lernwoche](../backend/tests/test_seven_day_browser.py).
+Die Fristen für einzelne Anfragen und den gesamten Test bleiben erhalten.
+Lokal bestanden die fünf betroffenen Fälle, 13 Prüfungen der Netzwerksperre
+und sieben des [Browser-Runners](../qa/run_notebook_local_browser.py).
+Der vollständige parallele Browserlauf mit demselben Webbuild bestand
+mit 18 und 32 Fällen in zusammen 16 Minuten und 19 Sekunden.
+
 ## 22.12.2026 · Bereitstellung von 1.38.199+354
 
 Für den [Release](STATUS.md) entstand ein neuer Build aus
