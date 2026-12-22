@@ -49,6 +49,9 @@ physischer Hardware. Historische Testangaben bleiben als solche erhalten.
     nach der Speicherung verloren, zeigte Flutter Web beim Neuladen und
     beim bewussten erneuten Prüfen denselben Versuch. Der zweite
     Lernschritt blieb ungestartet.
+    Auch im [Android-Emulator](docs/SUBJECT_ROUND_COUNTS.md#rückmeldung-nach-gestörter-übertragung-auf-android)
+    blieben nach einer simulierten Störung dieselbe Rückmeldung und
+    ein einziger Antwortversuch erhalten.
     [Lokaler Browsernachweis mit simulierten Anbieterantworten](docs/SUBJECT_ROUND_COUNTS.md#vom-foto-zur-zweiten-mathe-runde-in-flutter-web)
 
   - [x] **Mathematik vom Einstieg bis zur automatischen Folgeetappe prüfen.**
@@ -3898,6 +3901,15 @@ Bestandteil des bestehenden Buildvertrags.
   oder erneuten Aufruf der Übersicht. Beide Durchläufe nutzten nur die
   öffentliche Demo ohne Fotoübertragung, externe KI oder echte Konten.
   Der getrennte Firefox wurde jeweils entfernt.
+
+  **Direktes Android-Update 22.12.2026.** Auf dem Galaxy A52 5G mit
+  Android 14 blieben beim [Update von +353 auf +354](docs/ANDROID_UPDATES.md#von-353-auf-354-am-22122026)
+  die Anmeldung und eine offene Rückmeldung erhalten. Der installierte
+  Build entsprach dem öffentlichen Download. Nach Kaltstart sowie nach
+  dem Wechsel zum Android-Startbildschirm und zurück blieben die einzelne
+  Heftseite und der Fotoeinstieg für heute getrennt erreichbar. Für diese
+  Prüfung wurde keine Antwort eingetragen. Die siebentägige Reise auf
+  physischer Hardware und ein Übertragungsabbruch beim Absenden stehen aus.
 
   **Direktes Android-Update 11.12.2026:** Auf demselben Galaxy lud der
   eingebaute Stable-Updater die signierte Version `1.38.186+341` ausgehend

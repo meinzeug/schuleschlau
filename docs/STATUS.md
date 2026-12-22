@@ -1,5 +1,60 @@
 # Produktions- und Prüfstand
 
+## 22.12.2026 · 1.38.199+354
+
+Am 22.12. um 00:20 Uhr MEZ bestätigte der [öffentliche Healthcheck](https://schuleschlau.dorfspy.de/api/health)
+den Release `20261221T231955Z-a041a4b4` aus
+[`a041a4b4`](https://github.com/meinzeug/schuleschlau/commit/a041a4b44a406a40ac51391d2748c7d2cd27d2bb).
+Der [Lauf auf main](https://github.com/meinzeug/schuleschlau/actions/runs/50907819308)
+bestand alle elf Prüfungen einschließlich 50 Chrome-Tests.
+
+- Bei einer [unterbrochenen Rückmeldung](SUBJECT_ROUND_COUNTS.md#verlorene-rückmeldung-nach-dem-speichern)
+  kann das Kind den gespeicherten Stand laden. Die App sendet dieselbe
+  Eingabe bis zur Klärung nicht automatisch als alten Entwurf zurück.
+  Neue Eingaben und echte Konflikte behalten ihren bisherigen Schutz.
+- „Heftseite ansehen“ führt zu einer einzelnen gespeicherten Seite.
+  Für die heutigen Fotos gibt es eine eigene Aktion. Die
+  [zusätzliche siebentägige Browserprobe](SEVEN_DAY_BROWSER_2026_12_20.md#einzelne-heftseite-neben-einer-offenen-rückmeldung)
+  mit künstlichen Daten behielt sieben Tagespläne und 14 eindeutige
+  Antworten. Es gab keine Anbieteraufträge.
+
+**Öffentliche Prüfung.** Startseite, Anmeldung, App-Einstieg, Webversion,
+JavaScript und Google-Nachweis stimmten mit dem Webbuild überein.
+Datenschutzseite ohne JavaScript und Impressum waren erreichbar.
+Die Sitzungsabfrage ohne Anmeldung ergab HTTP 401. In Chrome bei 390
+und 1280 Pixeln führten die öffentlichen Einstiege zur Anmeldung und
+zum richtigen Download.
+
+Das [Manifest](https://schuleschlau.dorfspy.de/api/app-release) meldete
+`stable`, Versionscode 354 und 142.724.032 Bytes. Paketname, Signatur
+und 16-KiB-Ausrichtung der [Direct-APK](https://schuleschlau.dorfspy.de/downloads/schuleschlau-android.apk)
+bestanden die Prüfung. Lokaler Build, öffentlicher Download und die
+[Updates auf dem Galaxy und im Emulator](ANDROID_UPDATES.md#von-353-auf-354-am-22122026)
+hatten denselben SHA-256-Wert
+`285dfdbaaf4bd22ef1cdb0f43cd1dba3f95baf12b573ff7a0ccccd950230dd0a`.
+Auf dem physischen Gerät blieben Anmeldung und offene Rückmeldung
+erhalten. Eine Play-Zustellung steht aus.
+
+**Wiederherstellung und Rückweg.** Vor dem Wechsel wurden 26
+Konfigurationsdateien gesichert. Die getrennten Restore-Umgebungen auf
+Server und Zweitrechner stimmten in 1.221 Quelldateien überein. Beide
+bestanden fünf Prüfungen und wiesen eine unzulässige Testdatenbank ab.
+Verschlüsselte Sicherung, Offsite-Abgleich und authentifizierte
+Wiederherstellung in eine separate Datenbank auf dem Server gelangen
+vor und nach dem Wechsel. Die Kopie sperrte alte Sitzungen und die KI.
+Die Produktionsdatenbank blieb unangetastet.
+
+`20261221T185611Z-5526e2f3` blieb als Rückweg verfügbar.
+Drei [Rückwechsel im Labor](ROADMAP_RESTORE_RELEASE_2026_12_06.md#rückkehr-und-erneute-aktivierung-von-354-am-22122026)
+bestanden auf Schema `0077`. Ein produktiver Rückwechsel und eine
+unabhängige Wiederherstellung aus der ausgelagerten Kopie stehen aus.
+API, Worker, Foto-, TURN- und Reparaturdienste, Caddy sowie alle
+Sicherungs- und Überwachungszeitgeber waren aktiv. Die Überwachung
+meldete um 00:23 Uhr MEZ ausschließlich
+`restore_journal_completeness_unverified` mit Exit 1. Die historische
+Vollständigkeit des Löschjournals ist weiterhin ungeklärt.
+Eine Freigabe zur Rücksicherung liegt nicht vor.
+
 ## 21.12.2026 · 1.38.198+353
 
 Am 21.12. um 19:56 Uhr MEZ bestätigte der [öffentliche Healthcheck](https://schuleschlau.dorfspy.de/api/health)
